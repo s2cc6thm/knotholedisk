@@ -9,7 +9,7 @@
     }
   ],
   "popup": {
-    "enabled": true,
+    "enabled": false,
     "id": "popup-20261224",
     "title": "系统通知",
     "content": "KnotholeDisk v1.0.0 已正式开源发布。如需关闭本弹窗，请编辑仓库根目录 notice.json 将 popup.enabled 设为 false。",
