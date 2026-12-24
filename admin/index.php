@@ -2,7 +2,7 @@
 define('IN_ADMIN', true);
 include("../includes/common.php");
 $title='彩虹外链网盘管理中心';
-$pageCss = 'admin-dashboard.css?v=4';
+$pageCss = 'admin-dashboard.css?v=5';
 include './head.php';
 if($islogin==1){}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
 ?>
@@ -237,19 +237,25 @@ $(document).ready(function(){
     }
 
     function syncNoticeListHeight() {
-        var $list = $('#checkupdate .notice-list');
-        if (!$list.length) return;
-        var $items = $list.children('.notice-item');
-        if ($items.length <= 3) {
-            $list.removeClass('is-scrollable').css('max-height', '');
+        var list = document.querySelector('#checkupdate .notice-list');
+        if (!list) return;
+        var items = [];
+        for (var i = 0; i < list.children.length; i++) {
+            if (list.children[i].classList.contains('notice-item')) {
+                items.push(list.children[i]);
+            }
+        }
+        if (items.length <= 3) {
+            list.classList.remove('is-scrollable');
+            list.style.maxHeight = '';
             return;
         }
-        var maxHeight = 0;
-        for (var i = 0; i < 3; i++) {
-            maxHeight += Math.ceil($items.eq(i).outerHeight());
-        }
+        var listRect = list.getBoundingClientRect();
+        var thirdRect = items[2].getBoundingClientRect();
+        var maxHeight = Math.ceil(thirdRect.bottom - listRect.top + list.scrollTop);
         if (maxHeight > 0) {
-            $list.addClass('is-scrollable').css('max-height', maxHeight + 'px');
+            list.classList.add('is-scrollable');
+            list.style.maxHeight = maxHeight + 'px';
         }
     }
 
@@ -269,6 +275,9 @@ $(document).ready(function(){
                     if (rendered) {
                         $("#checkupdate").html(rendered);
                         syncNoticeListHeight();
+                        if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+                            document.fonts.ready.then(syncNoticeListHeight);
+                        }
                         return;
                     }
                 }

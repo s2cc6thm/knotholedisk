@@ -403,12 +403,16 @@
 }
 
 .od-dash .notice-list {
+    display: block;
+    gap: 0;
     padding: 0;
     font-size: 13.5px;
     line-height: 1.75;
     color: #374151;
     word-break: break-word;
+    overflow-x: hidden;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
