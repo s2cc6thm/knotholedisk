@@ -11,7 +11,7 @@
   <link href="https://s4.zstatic.net/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css" rel="stylesheet"/>
   <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"/>
   <link href="../assets/css/bootstrap-table.css?v=1" rel="stylesheet"/>
-  <link href="../assets/css/admin.css?v=22" rel="stylesheet"/>
+  <link href="../assets/css/admin.css?v=23" rel="stylesheet"/>
   <link href="../assets/css/layer-theme.css?v=11" rel="stylesheet"/>
 <?php if (!empty($pageCss)) { foreach ((array) $pageCss as $pageCssFile) { ?>
   <link href="../assets/css/<?php echo $pageCssFile; ?>" rel="stylesheet"/>
