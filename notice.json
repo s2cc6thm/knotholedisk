@@ -24,7 +24,7 @@
       "title": "KnotholeDisk v1.0.0 正式开源发布",
       "content": "欢迎使用 KnotholeDisk。新版本发布与问题反馈均可在 GitHub 仓库查看。",
       "url": "https://github.com/s2cc6thm/knotholedisk"
-    },
+    }
   ],
   "popup": {
     "enabled": false,
