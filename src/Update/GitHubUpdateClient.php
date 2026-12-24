@@ -493,8 +493,7 @@ final class GitHubUpdateClient
         curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+        $this->applyCurlSslOptions($ch);
         curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk/' . UpdateConfig::APP_VERSION);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept: application/json']);
 
@@ -537,8 +536,7 @@ final class GitHubUpdateClient
         curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+        $this->applyCurlSslOptions($ch);
         curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk/' . UpdateConfig::APP_VERSION);
 
         $ok = curl_exec($ch);
@@ -567,5 +565,18 @@ final class GitHubUpdateClient
         }
 
         return true;
+    }
+
+    private function applyCurlSslOptions(\CurlHandle $ch): void
+    {
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+        if (
+            defined('CURLSSLOPT_NATIVE_CA')
+            && trim((string) ini_get('curl.cainfo')) === ''
+            && trim((string) ini_get('openssl.cafile')) === ''
+        ) {
+            curl_setopt($ch, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+        }
     }
 }
