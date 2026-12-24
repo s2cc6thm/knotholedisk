@@ -9,7 +9,7 @@
     }
   ],
   "popup": {
-    "enabled": false,
+    "enabled": on,
     "id": "popup-20261224",
     "title": "系统通知",
     "content": "",
