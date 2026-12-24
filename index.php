@@ -413,13 +413,13 @@ body.is-home .cb-hero-bubbles {
 })();
 </script>
 <?php if(!empty($conf['gonggao'])){ ?>
-<link rel="stylesheet" href="./assets/css/announcement.css?v=3">
-<script src="./assets/js/announcement.js?v=2"></script>
+<link rel="stylesheet" href="./assets/css/announcement.css?v=4">
+<script src="./assets/js/announcement.js?v=3"></script>
 <script>
 (function() {
     AnnouncementModal.init({
         title: '系统公告',
-        content: <?php echo json_encode(htmlspecialchars_decode($conf['gonggao'], ENT_QUOTES)); ?>,
+        content: <?php echo json_encode(htmlspecialchars_decode($conf['gonggao'], ENT_QUOTES), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
         expireHours: 1
     });
 })();

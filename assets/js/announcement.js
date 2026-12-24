@@ -1,31 +1,19 @@
-
-
-
-
-
-
-(function(window, document) {
+(function (window, document) {
     'use strict';
 
-    
     var CONFIG = {
         cookieName: 'announcement_closed',
         cookieExpireHours: 1,
-        animationDuration: 400,
         overlaySelector: 'announcementOverlay',
         modalSelector: 'announcementModal',
-        version: '2.0.0'
+        closeDuration: 280,
+        version: '3.0.0'
     };
 
-    
     var currentElements = null;
     var isModalOpen = false;
-
-    
-
-
-
-
+    var lastFocusedElement = null;
+    var previousBodyOverflow = '';
 
     function setCookie(name, value, hours) {
         var expires = '';
@@ -34,43 +22,28 @@
             date.setTime(date.getTime() + (hours * 60 * 60 * 1000));
             expires = '; expires=' + date.toUTCString();
         }
-        
         var secure = window.location.protocol === 'https:' ? '; Secure' : '';
         document.cookie = name + '=' + encodeURIComponent(value) + expires + '; path=/; SameSite=Lax' + secure;
     }
 
-    
-
-
-
-
     function getCookie(name) {
         var nameEQ = name + '=';
-        var ca = document.cookie.split(';');
-        for (var i = 0; i < ca.length; i++) {
-            var c = ca[i];
-            while (c.charAt(0) === ' ') {
-                c = c.substring(1);
+        var cookies = document.cookie.split(';');
+        for (var i = 0; i < cookies.length; i++) {
+            var cookie = cookies[i];
+            while (cookie.charAt(0) === ' ') {
+                cookie = cookie.substring(1);
             }
-            if (c.indexOf(nameEQ) === 0) {
-                return decodeURIComponent(c.substring(nameEQ.length));
+            if (cookie.indexOf(nameEQ) === 0) {
+                return decodeURIComponent(cookie.substring(nameEQ.length));
             }
         }
         return null;
     }
 
-    
-
-
-
     function shouldShowAnnouncement() {
         return !getCookie(CONFIG.cookieName);
     }
-
-    
-
-
-
 
     function escapeHtml(text) {
         if (typeof text !== 'string') {
@@ -81,128 +54,148 @@
         return div.innerHTML;
     }
 
-    
-
-
-
-
     function containsHtmlTags(str) {
-        if (typeof str !== 'string') {
-            return false;
-        }
-        
-        var htmlTagPattern = /<[^>]+>/;
-        return htmlTagPattern.test(str);
+        return typeof str === 'string' && /<[^>]+>/.test(str);
     }
-
-    
-
-
-
-
-
 
     function processContent(content) {
         if (typeof content !== 'string' || content.trim() === '') {
             return '';
         }
-
-        
         if (containsHtmlTags(content)) {
-            
             return content;
-        } else {
-            
-            
-            return escapeHtml(content).replace(/\n/g, '<br>');
         }
+        return escapeHtml(content).replace(/\r\n|\r|\n/g, '<br>');
     }
-
-    
-
-
 
     function detectDevice() {
         var width = window.innerWidth || document.documentElement.clientWidth;
         if (width < 480) {
             return 'mobile';
-        } else if (width < 768) {
+        }
+        if (width < 768) {
             return 'tablet';
         }
         return 'desktop';
     }
 
-    
+    function removeExistingModal() {
+        var existingOverlay = document.getElementById(CONFIG.overlaySelector);
+        if (existingOverlay && existingOverlay.parentNode) {
+            existingOverlay.parentNode.removeChild(existingOverlay);
+        }
+        var existingModal = document.getElementById(CONFIG.modalSelector);
+        if (existingModal && existingModal.parentNode) {
+            existingModal.parentNode.removeChild(existingModal);
+        }
+        document.removeEventListener('keydown', handleKeydown);
+        currentElements = null;
+    }
 
+    function getFocusableElements(modal) {
+        var selector = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+        var nodes = modal.querySelectorAll(selector);
+        var focusable = [];
+        for (var i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            if (!node.disabled && node.offsetParent !== null) {
+                focusable.push(node);
+            }
+        }
+        return focusable;
+    }
 
-
-
-
+    function handleKeydown(event) {
+        if (!isModalOpen || !currentElements) {
+            return;
+        }
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeModal();
+            return;
+        }
+        if (event.key === 'Tab') {
+            var focusable = getFocusableElements(currentElements.modal);
+            if (!focusable.length) {
+                event.preventDefault();
+                return;
+            }
+            var first = focusable[0];
+            var last = focusable[focusable.length - 1];
+            var active = document.activeElement;
+            var inside = focusable.indexOf(active) !== -1;
+            if (event.shiftKey && (!inside || active === first)) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && (!inside || active === last)) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+    }
 
     function createModal(title, content, options) {
         options = options || {};
 
-        
         removeExistingModal();
 
-        
         var overlay = document.createElement('div');
         overlay.className = 'announcement-overlay';
         overlay.id = CONFIG.overlaySelector;
-        overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-labelledby', 'announcementTitle');
 
-        
         var modal = document.createElement('div');
         modal.className = 'announcement-modal';
         modal.id = CONFIG.modalSelector;
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'announcementTitle');
+        modal.tabIndex = -1;
 
-        
         if (options.type === 'important') {
             modal.classList.add('important');
         } else if (options.type === 'success') {
             modal.classList.add('success');
         }
 
-        
         var header = document.createElement('div');
         header.className = 'announcement-header';
+
+        var badge = document.createElement('span');
+        badge.className = 'announcement-badge';
+        badge.setAttribute('aria-hidden', 'true');
+        badge.innerHTML = '<i class="fa fa-bullhorn"></i>';
+
+        var heading = document.createElement('div');
+        heading.className = 'announcement-heading';
 
         var titleEl = document.createElement('h3');
         titleEl.className = 'announcement-title';
         titleEl.id = 'announcementTitle';
-        titleEl.innerHTML = '<i class="fa fa-bullhorn" aria-hidden="true"></i> ' + escapeHtml(title || '系统公告');
+        titleEl.textContent = title || '系统公告';
 
         var closeBtn = document.createElement('button');
         closeBtn.className = 'announcement-close';
-        closeBtn.innerHTML = '&times;';
+        closeBtn.type = 'button';
         closeBtn.setAttribute('aria-label', '关闭公告');
-        closeBtn.setAttribute('type', 'button');
-        closeBtn.onclick = function() { closeModal(); };
+        closeBtn.innerHTML = '<i class="fa fa-times" aria-hidden="true"></i>';
+        closeBtn.addEventListener('click', function () {
+            closeModal();
+        });
 
-        header.appendChild(titleEl);
+        heading.appendChild(titleEl);
+        header.appendChild(badge);
+        header.appendChild(heading);
         header.appendChild(closeBtn);
 
-        
         var body = document.createElement('div');
         body.className = 'announcement-body';
 
-        var icon = document.createElement('div');
-        icon.className = 'announcement-icon';
-        icon.setAttribute('aria-hidden', 'true');
-        icon.innerHTML = '<i class="fa fa-info-circle"></i>';
-
         var contentEl = document.createElement('div');
         contentEl.className = 'announcement-content';
-        
-        var processedContent = processContent(content || '');
-        contentEl.innerHTML = processedContent;
+        contentEl.innerHTML = processContent(content || '');
 
-        body.appendChild(icon);
         body.appendChild(contentEl);
 
-        
         var footer = document.createElement('div');
         footer.className = 'announcement-footer';
 
@@ -221,85 +214,32 @@
 
         var confirmBtn = document.createElement('button');
         confirmBtn.className = 'announcement-btn';
+        confirmBtn.type = 'button';
         confirmBtn.textContent = '我知道了';
-        confirmBtn.setAttribute('type', 'button');
-        confirmBtn.onclick = function() { closeModal(); };
+        confirmBtn.addEventListener('click', function () {
+            closeModal();
+        });
 
         footer.appendChild(dontShowLabel);
         footer.appendChild(confirmBtn);
 
-        
         modal.appendChild(header);
         modal.appendChild(body);
         modal.appendChild(footer);
+        overlay.appendChild(modal);
 
-        
-        document.body.appendChild(overlay);
-        document.body.appendChild(modal);
-
-        
-        overlay.onclick = function(e) {
-            if (e.target === overlay) {
+        overlay.addEventListener('click', function (event) {
+            if (event.target === overlay) {
                 closeModal();
             }
-        };
+        });
 
-        
+        document.body.appendChild(overlay);
+
         currentElements = { overlay: overlay, modal: modal };
 
         return currentElements;
     }
-
-    
-
-
-    function removeExistingModal() {
-        var existingOverlay = document.getElementById(CONFIG.overlaySelector);
-        var existingModal = document.getElementById(CONFIG.modalSelector);
-
-        if (existingOverlay && existingOverlay.parentNode) {
-            existingOverlay.parentNode.removeChild(existingOverlay);
-        }
-        if (existingModal && existingModal.parentNode) {
-            existingModal.parentNode.removeChild(existingModal);
-        }
-
-        
-        document.removeEventListener('keydown', handleEscKey);
-        window.removeEventListener('resize', handleResize);
-    }
-
-    
-
-
-
-    function handleEscKey(e) {
-        if (e.key === 'Escape' && isModalOpen) {
-            closeModal();
-        }
-    }
-
-    
-
-
-    function handleResize() {
-        
-        if (isModalOpen && currentElements && currentElements.modal) {
-            
-            var rect = currentElements.modal.getBoundingClientRect();
-            var viewportHeight = window.innerHeight;
-
-            if (rect.height > viewportHeight * 0.9) {
-                currentElements.modal.style.maxHeight = (viewportHeight * 0.88) + 'px';
-            }
-        }
-    }
-
-    
-
-
-
-
 
     function showModal(title, content, options) {
         if (isModalOpen) {
@@ -308,54 +248,33 @@
 
         options = options || {};
 
-        
         if (!options.forceShow && !shouldShowAnnouncement()) {
             return;
         }
 
+        lastFocusedElement = document.activeElement;
+        previousBodyOverflow = document.body.style.overflow;
+
         var elements = createModal(title, content, options);
 
-        
-        void elements.modal.offsetWidth;
+        void elements.overlay.offsetWidth;
 
-        
-        elements.overlay.classList.add('active', 'animating-in');
-        elements.modal.classList.add('active', 'animating-in');
-
+        elements.overlay.classList.add('active');
         isModalOpen = true;
 
-        
-        setTimeout(function() {
-            elements.modal.classList.remove('animating-in');
-            elements.overlay.classList.remove('animating-in');
-        }, CONFIG.animationDuration);
-
-        
         document.body.style.overflow = 'hidden';
+        document.addEventListener('keydown', handleKeydown);
 
-        
-        document.addEventListener('keydown', handleEscKey);
+        setTimeout(function () {
+            if (elements.modal && typeof elements.modal.focus === 'function') {
+                elements.modal.focus();
+            }
+        }, 120);
 
-        
-        window.addEventListener('resize', handleResize);
-
-        
         if (typeof options.onShow === 'function') {
             options.onShow();
         }
-
-        
-        setTimeout(function() {
-            var confirmBtn = elements.modal.querySelector('.announcement-btn');
-            if (confirmBtn) {
-                confirmBtn.focus();
-            }
-        }, 100);
     }
-
-    
-
-
 
     function closeModal(callback) {
         if (!isModalOpen || !currentElements) {
@@ -365,57 +284,38 @@
             return;
         }
 
-        var overlay = currentElements.overlay;
-        var modal = currentElements.modal;
-        var checkbox = document.getElementById('announcementDontShow');
+        var elements = currentElements;
+        var checkbox = elements.modal.querySelector('#announcementDontShow');
 
-        if (!overlay || !modal) {
-            isModalOpen = false;
-            if (typeof callback === 'function') {
-                callback();
-            }
-            return;
-        }
-
-        
         if (checkbox && checkbox.checked) {
             setCookie(CONFIG.cookieName, 'true', CONFIG.cookieExpireHours);
         }
 
-        
-        modal.classList.add('animating-out');
-        overlay.classList.add('animating-out');
-        overlay.classList.remove('active');
-
         isModalOpen = false;
+        currentElements = null;
+        document.removeEventListener('keydown', handleKeydown);
+        elements.overlay.classList.remove('active');
 
-        
-        setTimeout(function() {
-            removeExistingModal();
-            document.body.style.overflow = '';
-
-            
+        setTimeout(function () {
+            if (elements.overlay && elements.overlay.parentNode) {
+                elements.overlay.parentNode.removeChild(elements.overlay);
+            }
+            if (!isModalOpen) {
+                document.body.style.overflow = previousBodyOverflow;
+            }
+            if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+                lastFocusedElement.focus();
+            }
+            lastFocusedElement = null;
             if (typeof callback === 'function') {
                 callback();
             }
-        }, 250);
+        }, CONFIG.closeDuration);
     }
-
-    
-
-
-
-
-
-
-
-
-
 
     function init(options) {
         options = options || {};
 
-        
         if (options.expireHours && typeof options.expireHours === 'number') {
             CONFIG.cookieExpireHours = options.expireHours;
         }
@@ -424,18 +324,14 @@
             CONFIG.cookieName = options.cookieName;
         }
 
-        
         if (options.forceShow) {
             setCookie(CONFIG.cookieName, '', -1);
         }
 
-        
-        if (!options.content || options.content.trim() === '') {
-            console.warn('AnnouncementModal: 公告内容为空，不显示弹窗');
+        if (typeof options.content !== 'string' || options.content.trim() === '') {
             return;
         }
 
-        
         function show() {
             showModal(options.title, options.content, {
                 type: options.type || 'normal',
@@ -448,36 +344,22 @@
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', show);
         } else {
-            
             setTimeout(show, 0);
         }
     }
 
-    
-
-
     function reset() {
         setCookie(CONFIG.cookieName, '', -1);
-        console.log('AnnouncementModal: 公告状态已重置');
     }
-
-    
-
-
 
     function getVersion() {
         return CONFIG.version;
     }
 
-    
-
-
-
     function isOpen() {
         return isModalOpen;
     }
 
-    
     window.AnnouncementModal = {
         init: init,
         show: showModal,
@@ -487,11 +369,5 @@
         isOpen: isOpen,
         getDevice: detectDevice
     };
-
-    
-    document.addEventListener('DOMContentLoaded', function() {
-        
-        console.log('AnnouncementModal v' + CONFIG.version + ' 已加载');
-    });
 
 })(window, document);
