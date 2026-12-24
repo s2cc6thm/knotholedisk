@@ -78,12 +78,15 @@ final class UpdateConfig
         $repoName = trim($repo ?? self::repo(), '/');
         $branchName = trim($branch ?? self::noticeBranch(), '/');
         $cleanFile = ltrim($fileName, '/');
+        $rawUrl = "https://raw.githubusercontent.com/{$repoName}/{$branchName}/{$cleanFile}";
 
         return [
+            "https://gh-proxy.com/{$rawUrl}",
+            "https://gh-proxy.org/{$rawUrl}",
+            $rawUrl,
             "https://fastly.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
             "https://gcore.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
             "https://testingcf.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
-            "https://raw.githubusercontent.com/{$repoName}/{$branchName}/{$cleanFile}",
         ];
     }
 
