@@ -1,6 +1,7 @@
 <?php
 use RainbowDrive\Update\DatabaseMigrator;
 use RainbowDrive\Update\GitHubUpdateClient;
+use RainbowDrive\Update\MarkdownRenderer;
 use RainbowDrive\Update\PackageExtractor;
 use RainbowDrive\Update\UpdateConfig;
 
@@ -357,7 +358,7 @@ try {
             <h3><i class="fa fa-file-text-o"></i> 更新说明（v<?php echo htmlspecialchars($remoteName, ENT_QUOTES, 'UTF-8'); ?>）</h3>
         </div>
         <div class="card-body">
-            <div class="changelog-content"><?php echo nl2br(htmlspecialchars($changelog, ENT_QUOTES, 'UTF-8')); ?></div>
+            <div class="changelog-content"><?php echo MarkdownRenderer::render($changelog); ?></div>
         </div>
     </div>
     <?php endif; ?>
@@ -428,10 +429,98 @@ try {
     color: var(--text-primary);
     word-break: break-word;
     text-align: left;
-    padding: 16px 18px;
+    padding: 18px 20px;
     background: #f8fafc;
     border-radius: 10px;
     border: 1px solid #edf1f6;
+}
+
+.changelog-content h1,
+.changelog-content h2,
+.changelog-content h3,
+.changelog-content h4 {
+    margin: 14px 0 8px;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.4;
+}
+
+.changelog-content h1:first-child,
+.changelog-content h2:first-child,
+.changelog-content h3:first-child,
+.changelog-content h4:first-child {
+    margin-top: 0;
+}
+
+.changelog-content h1 { font-size: 18px; }
+.changelog-content h2 { font-size: 16px; }
+.changelog-content h3 { font-size: 15px; }
+.changelog-content h4 { font-size: 14px; }
+
+.changelog-content p {
+    margin: 0 0 10px;
+}
+
+.changelog-content p:last-child,
+.changelog-content ul:last-child,
+.changelog-content ol:last-child,
+.changelog-content pre:last-child,
+.changelog-content blockquote:last-child {
+    margin-bottom: 0;
+}
+
+.changelog-content ul,
+.changelog-content ol {
+    margin: 0 0 10px;
+    padding-left: 20px;
+}
+
+.changelog-content li {
+    margin: 4px 0;
+}
+
+.changelog-content code {
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: #e2e8f0;
+    color: #0f172a;
+    font-size: 12.5px;
+    font-family: Consolas, Monaco, monospace;
+}
+
+.changelog-content pre {
+    margin: 10px 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #e2e8f0;
+    overflow-x: auto;
+}
+
+.changelog-content pre code {
+    padding: 0;
+    background: transparent;
+    color: inherit;
+}
+
+.changelog-content blockquote {
+    margin: 10px 0;
+    padding: 8px 14px;
+    border-left: 3px solid var(--primary-color);
+    background: #ffffff;
+    color: #475569;
+    border-radius: 0 8px 8px 0;
+}
+
+.changelog-content hr {
+    border: 0;
+    border-top: 1px solid #e2e8f0;
+    margin: 14px 0;
+}
+
+.changelog-content a {
+    color: var(--primary-color);
+    text-decoration: underline;
 }
 
 .update-progress-card {

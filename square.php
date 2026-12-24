@@ -231,8 +231,8 @@ if ($page < $pages) {
 </div>
 <?php include SYSTEM_ROOT.'footer.php'; ?>
 <?php if(!empty($conf['gonggao'])){ ?>
-<link rel="stylesheet" href="./assets/css/announcement-modal.css?v=3">
-<script src="./assets/js/announcement-modal.js?v=2"></script>
+<link rel="stylesheet" href="./assets/css/announcement.css?v=3">
+<script src="./assets/js/announcement.js?v=2"></script>
 <script>
 (function() {
     AnnouncementModal.init({

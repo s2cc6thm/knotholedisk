@@ -1,0 +1,21 @@
+{
+  "updated_at": "2026-12-24T22:20:00+08:00",
+  "notices": [
+    {
+      "id": "20261224-v100",
+      "title": "KnotholeDisk v1.0.0 正式开源发布",
+      "content": "欢迎使用 KnotholeDisk。新版本发布与问题反馈均可在 GitHub 仓库查看。",
+      "url": "https://github.com/s2cc6thm/knotholedisk"
+    }
+  ],
+  "popup": {
+    "enabled": false,
+    "id": "popup-20261224",
+    "title": "系统通知",
+    "content": "",
+    "url": "",
+    "url_text": "查看详情",
+    "max_version_code": 0,
+    "expires_at": ""
+  }
+}

@@ -406,7 +406,7 @@ if($islogin==1){}else exit("<script language='javascript'>window.location.href='
                         </div>
                         <div class="form-group">
                             <label class="form-label">Endpoint</label>
-                            <input type="text" name="rainyun_endpoint" value="<?php echo htmlspecialchars($conf['rainyun_endpoint']); ?>" class="form-control" placeholder="如：s3.example.com"/>
+                            <?php $s3EndpointVal = (string) ($conf['rainyun_endpoint'] ?? ''); if ($s3EndpointVal === 's3.rainyun.com' && empty($conf['rainyun_ak']) && empty($conf['rainyun_sk']) && empty($conf['rainyun_bucket'])) { $s3EndpointVal = ''; } ?><input type="text" name="rainyun_endpoint" value="<?php echo htmlspecialchars($s3EndpointVal); ?>" class="form-control" placeholder="如：s3.example.com"/>
                             <span class="help-text">填写服务商提供的 S3 API 端点，支持不带协议的域名</span>
                         </div>
                     </div>

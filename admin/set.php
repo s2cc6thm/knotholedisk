@@ -240,7 +240,7 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
             </div>
             <div class="card-footer info-footer">
                 <i class="fa fa-info-circle"></i>
-                <span>请勿随意更换快捷登录接口，以免导致用户无法登录。<br>推荐登录接口，注册就送无限QQ额度，<a href="https://log.knight.vin" target="_blank" rel="noreferrer">点击进入</a></span>
+                <span>请勿随意更换快捷登录接口，以免导致用户无法登录。</span>
             </div>
         </div>
 

@@ -76,7 +76,7 @@ INSERT INTO `pre_config` VALUES ('qiniu_domain', '');
 INSERT INTO `pre_config` VALUES ('rainyun_ak', '');
 INSERT INTO `pre_config` VALUES ('rainyun_sk', '');
 INSERT INTO `pre_config` VALUES ('rainyun_bucket', '');
-INSERT INTO `pre_config` VALUES ('rainyun_endpoint', 's3.rainyun.com');
+INSERT INTO `pre_config` VALUES ('rainyun_endpoint', '');
 
 DROP TABLE IF EXISTS `pre_file`;
 CREATE TABLE `pre_file` (

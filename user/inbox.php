@@ -1088,7 +1088,7 @@ html.cb-dark .inbox-bubble.is-user {
 </div>
 
 <script>window.CB_VERIFY = <?php echo json_encode(human_verify_client_config(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
-<script src="../assets/js/verify-modal.js?v=2"></script>
+<script src="../assets/js/verify.js?v=2"></script>
 <script>
 (function () {
     var initialOpenId = <?php echo intval($initialOpenId); ?>;

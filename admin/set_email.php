@@ -102,7 +102,7 @@ $stats = [
     'expired' => $DB->getColumn("SELECT COUNT(*) FROM pre_email_verify WHERE expire_at < NOW() AND is_used=0"),
 ];
 ?>
-<link rel="stylesheet" href="./assets/css/email_config.css">
+<link rel="stylesheet" href="../assets/css/admin-email.css">
 
 <div class="main-content">
     <div class="page-header">

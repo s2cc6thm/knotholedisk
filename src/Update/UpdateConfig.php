@@ -7,6 +7,7 @@ namespace RainbowDrive\Update;
 final class UpdateConfig
 {
     public const DEFAULT_REPO = 's2cc6thm/knotholedisk';
+    public const DEFAULT_MAIN_BRANCH = 'main';
     public const DEFAULT_META_BRANCH = 'meta';
     public const APP_VERSION = '1.0.0';
     public const VERSION_CODE = 1001;
@@ -36,6 +37,15 @@ final class UpdateConfig
         return self::DEFAULT_REPO;
     }
 
+    public static function noticeBranch(): string
+    {
+        if (defined('UPDATE_NOTICE_BRANCH') && is_string(UPDATE_NOTICE_BRANCH) && trim(UPDATE_NOTICE_BRANCH) !== '') {
+            return trim(UPDATE_NOTICE_BRANCH);
+        }
+
+        return self::DEFAULT_MAIN_BRANCH;
+    }
+
     public static function metaBranch(): string
     {
         if (defined('UPDATE_META_BRANCH') && is_string(UPDATE_META_BRANCH) && trim(UPDATE_META_BRANCH) !== '') {
@@ -52,6 +62,20 @@ final class UpdateConfig
         }
 
         return '';
+    }
+
+    public static function noticeFileUrls(string $fileName = 'notice.json', ?string $repo = null, ?string $branch = null): array
+    {
+        $repoName = trim($repo ?? self::repo(), '/');
+        $branchName = trim($branch ?? self::noticeBranch(), '/');
+        $cleanFile = ltrim($fileName, '/');
+
+        return [
+            "https://fastly.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
+            "https://gcore.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
+            "https://testingcf.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
+            "https://raw.githubusercontent.com/{$repoName}/{$branchName}/{$cleanFile}",
+        ];
     }
 
     public static function metaFileUrls(string $fileName, ?string $repo = null, ?string $branch = null): array

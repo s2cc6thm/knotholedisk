@@ -172,7 +172,7 @@ $csrf_token = csrf_token();
     <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
     <link href="../assets/css/layer-theme.css?v=12" rel="stylesheet">
     <link href="../assets/css/auth-split.css?v=1" rel="stylesheet">
-    <link href="../assets/css/verify-modal.css?v=2" rel="stylesheet">
+    <link href="../assets/css/verify.css?v=2" rel="stylesheet">
 </head>
 <body>
 <div class="auth-page">
@@ -254,7 +254,7 @@ $csrf_token = csrf_token();
 <script src="https://s4.zstatic.net/ajax/libs/layer/2.3/layer.js"></script>
 <script>var emailEnabled = <?php echo $emailEnabled ? 'true' : 'false'; ?>;</script>
 <script>window.CB_VERIFY = <?php echo json_encode(human_verify_client_config(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
-<script src="../assets/js/verify-modal.js?v=2"></script>
+<script src="../assets/js/verify.js?v=2"></script>
 <script src="../assets/js/register.js?v=4"></script>
 </body>
 </html>

@@ -75,7 +75,7 @@ $brandName = trim((string) ($conf['site_name'] ?? '')) ?: '彩虹外链网盘';
 	<meta name="robots" content="noindex, nofollow">
 	<title>管理员登录 - <?php echo htmlspecialchars($brandName);?></title>
 	<link href="../assets/css/admin-login.css?v=1" rel="stylesheet">
-	<link href="../assets/css/verify-modal.css?v=2" rel="stylesheet">
+	<link href="../assets/css/verify.css?v=2" rel="stylesheet">
 </head>
 <body>
 	<main class="ol-shell">
@@ -142,7 +142,7 @@ $brandName = trim((string) ($conf['site_name'] ?? '')) ?: '彩虹外链网盘';
 		<p class="ol-foot">&copy; <?php echo date('Y');?> <?php echo htmlspecialchars($brandName);?> &middot; 仅限授权管理员访问</p>
 	</main>
 	<script>window.CB_VERIFY = <?php echo json_encode(human_verify_client_config(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
-	<script src="../assets/js/verify-modal.js?v=2"></script>
+	<script src="../assets/js/verify.js?v=2"></script>
 	<script>
 	(function () {
 		var pass = document.getElementById('pass');

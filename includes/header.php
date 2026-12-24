@@ -58,7 +58,7 @@ $isAuthEntryActive = ($isUserRoute && checkIfActive('login,register') === 'activ
   <link href="<?php echo $assetPrefix; ?>css/ol-ui.css?v=6" rel="stylesheet">
   <link href="<?php echo $assetPrefix; ?>css/layer-theme.css?v=12" rel="stylesheet">
   <link href="<?php echo $assetPrefix; ?>css/codebase-theme.css?v=9" rel="stylesheet">
-  <?php if($isInboxActive): ?><link href="<?php echo $assetPrefix; ?>css/verify-modal.css?v=2" rel="stylesheet"><?php endif; ?>
+  <?php if($isInboxActive): ?><link href="<?php echo $assetPrefix; ?>css/verify.css?v=2" rel="stylesheet"><?php endif; ?>
   <script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
 </head>
 <?php

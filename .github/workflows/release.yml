@@ -30,16 +30,14 @@ jobs:
           rsync -a \
             --exclude='.git/' \
             --exclude='.github/' \
-            --exclude='tests/' \
-            --exclude='scripts/' \
             --exclude='config.php' \
             --exclude='install/install.lock' \
             --exclude='private_uploads/' \
+            --exclude='file/' \
             --exclude='includes/cache/' \
-            --exclude='phpunit.xml.dist' \
-            --exclude='phpcs.xml' \
-            --exclude='.editorconfig' \
-            --exclude='.gitignore' \
+            --exclude='notice.json' \
+            --exclude='LICENSE' \
+            --exclude='README.md' \
             --exclude='.env' \
             ./ /tmp/release-stage/
           ASSET_NAME="knotholedisk-update-${RELEASE_TAG}.zip"
@@ -54,12 +52,67 @@ jobs:
           UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
         run: |
           printf '%s' "$RELEASE_BODY" > /tmp/release-notes.txt
-          php scripts/build_release_manifest.php \
-            --tag="$RELEASE_TAG" \
-            --zip="$ASSET_PATH" \
-            --output=/tmp/release-out/manifest.json \
-            --repo="$GITHUB_REPOSITORY" \
-            --notes-file=/tmp/release-notes.txt
+          php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          require_once __DIR__ . '/src/Support/Psr4Autoloader.php';
+          $loader = new \RainbowDrive\Support\Psr4Autoloader();
+          $loader->addNamespace('RainbowDrive\\', __DIR__ . '/src');
+          $loader->register();
+
+          use RainbowDrive\Update\ManifestSigner;
+          use RainbowDrive\Update\UpdateConfig;
+
+          $tag = trim((string) getenv('RELEASE_TAG'));
+          $zipPath = trim((string) getenv('ASSET_PATH'));
+          $repo = trim((string) getenv('GITHUB_REPOSITORY'));
+          $privateKey = trim((string) getenv('UPDATE_SIGNING_PRIVATE_KEY'));
+          $notes = trim((string) file_get_contents('/tmp/release-notes.txt'));
+
+          $commonCode = (string) file_get_contents(__DIR__ . '/includes/common.php');
+          preg_match("/define\(\s*'APP_VERSION'\s*,\s*'([^']+)'\s*\)/", $commonCode, $verMatch);
+          preg_match("/define\(\s*'VERSION_CODE'\s*,\s*(\d+)\s*\)/", $commonCode, $codeMatch);
+          $versionName = trim((string) ($verMatch[1] ?? ''));
+          $versionCode = (int) ($codeMatch[1] ?? 0);
+
+          if ($versionName === '' || $versionCode <= 0 || ltrim($tag, 'vV') !== $versionName) {
+              fwrite(STDERR, "Version mismatch: tag={$tag}, APP_VERSION={$versionName}, VERSION_CODE={$versionCode}\n");
+              exit(1);
+          }
+
+          $assetName = basename($zipPath);
+          $manifest = [
+              'schema_version' => 1,
+              'repo' => $repo,
+              'version_name' => $versionName,
+              'version_code' => $versionCode,
+              'tag' => $tag,
+              'published_at' => gmdate('c'),
+              'min_php' => '8.0.0',
+              'changelog' => $notes,
+              'release_url' => "https://github.com/{$repo}/releases/tag/{$tag}",
+              'asset' => [
+                  'name' => $assetName,
+                  'size' => (int) filesize($zipPath),
+                  'sha256' => strtolower((string) hash_file('sha256', $zipPath)),
+                  'download_url' => "https://github.com/{$repo}/releases/download/{$tag}/{$assetName}",
+              ],
+              'download_mirrors' => UpdateConfig::defaultDownloadMirrors(),
+          ];
+
+          $signed = ManifestSigner::sign($manifest, $privateKey);
+          require_once __DIR__ . '/includes/update_config.php';
+          $err = null;
+          if (!ManifestSigner::verify($signed, UpdateConfig::manifestPublicKey(), $err)) {
+              fwrite(STDERR, "Self-verification failed: {$err}\n");
+              exit(1);
+          }
+
+          file_put_contents(
+              '/tmp/release-out/manifest.json',
+              json_encode($signed, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n"
+          );
+          PHP
 
       - name: Upload update zip to GitHub Release
         env:
@@ -85,28 +138,11 @@ jobs:
           else
             git checkout --orphan meta
           fi
-          if [ ! -f notice.json ]; then
-            cat <<'JSON' > notice.json
-          {
-            "updated_at": "",
-            "notices": [],
-            "popup": {
-              "enabled": false,
-              "id": "",
-              "title": "",
-              "content": "",
-              "url": "",
-              "url_text": "查看详情",
-              "max_version_code": 0,
-              "expires_at": ""
-            }
-          }
-          JSON
-          fi
           mkdir -p .github/workflows
           cp /tmp/purge-meta-cache.yml .github/workflows/purge-meta-cache.yml
           cp /tmp/release-out/manifest.json manifest.json
-          git add manifest.json notice.json .github/workflows/purge-meta-cache.yml
+          git rm -f --ignore-unmatch notice.json >/dev/null 2>&1 || true
+          git add manifest.json .github/workflows/purge-meta-cache.yml
           if ! git diff --cached --quiet; then
             git commit -m "chore(meta): update manifest for ${RELEASE_TAG}"
             git push origin meta
@@ -115,4 +151,4 @@ jobs:
       - name: Purge jsDelivr CDN cache
         run: |
           curl -fsSL "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@meta/manifest.json" || true
-          curl -fsSL "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@meta/notice.json" || true
+          curl -fsSL "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/notice.json" || true

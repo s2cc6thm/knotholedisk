@@ -45,7 +45,7 @@ final class GitHubUpdateClient
         }
 
         $lastError = 'notice_fetch_failed';
-        foreach (UpdateConfig::metaFileUrls('notice.json', $this->repo, $this->metaBranch) as $url) {
+        foreach (UpdateConfig::noticeFileUrls('notice.json', $this->repo) as $url) {
             $err = null;
             $raw = ($this->httpGet)($url, $err, 6);
             if (!is_string($raw) || trim($raw) === '') {
