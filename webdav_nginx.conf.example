@@ -1,0 +1,3 @@
+location ^~ /webdav {
+    rewrite ^/webdav(?:/.*)?$ /webdav.php?$query_string last;
+}

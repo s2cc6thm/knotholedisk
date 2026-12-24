@@ -1,0 +1,247 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RainbowDrive\Update;
+
+use PDO;
+use RuntimeException;
+use Throwable;
+
+final class DatabaseMigrator
+{
+    private object $db;
+    private string $migrationsDir;
+    private string $driver;
+
+    public function __construct(object $db, string $migrationsDir)
+    {
+        $this->db = $db;
+        $this->migrationsDir = rtrim($migrationsDir, '/\\');
+        $this->driver = $this->detectDriver($db);
+    }
+
+    public function ensureTable(): void
+    {
+        if ($this->driver === 'sqlite') {
+            $sql = "CREATE TABLE IF NOT EXISTS pre_migrations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                version VARCHAR(120) NOT NULL UNIQUE,
+                executed_at VARCHAR(32) NOT NULL
+            )";
+        } else {
+            $sql = "CREATE TABLE IF NOT EXISTS `pre_migrations` (
+                `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
+                `version` varchar(120) NOT NULL,
+                `executed_at` datetime NOT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_version` (`version`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        }
+
+        $result = $this->execSql($sql);
+        if ($result === false) {
+            throw new RuntimeException('create_migrations_table_failed:' . $this->lastError());
+        }
+    }
+
+    public function listMigrationFiles(): array
+    {
+        if (!is_dir($this->migrationsDir)) {
+            return [];
+        }
+
+        $entries = scandir($this->migrationsDir);
+        if (!is_array($entries)) {
+            return [];
+        }
+
+        $files = [];
+        foreach ($entries as $entry) {
+            if (!preg_match('/^\d{4}_[a-zA-Z0-9_]+\.php$/', $entry)) {
+                continue;
+            }
+            $fullPath = $this->migrationsDir . DIRECTORY_SEPARATOR . $entry;
+            if (!is_file($fullPath)) {
+                continue;
+            }
+            $version = substr($entry, 0, -4);
+            $files[$version] = $fullPath;
+        }
+
+        uksort($files, 'strnatcasecmp');
+
+        $result = [];
+        foreach ($files as $version => $path) {
+            $result[] = [
+                'version' => $version,
+                'path' => $path,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function getExecutedVersions(): array
+    {
+        $this->ensureTable();
+        $rows = $this->fetchAll('SELECT version FROM pre_migrations ORDER BY version ASC');
+        $versions = [];
+        foreach ($rows as $row) {
+            if (isset($row['version']) && is_string($row['version'])) {
+                $versions[] = $row['version'];
+            }
+        }
+
+        return $versions;
+    }
+
+    public function getPendingMigrations(): array
+    {
+        $executed = array_flip($this->getExecutedVersions());
+        $pending = [];
+        foreach ($this->listMigrationFiles() as $migration) {
+            if (!isset($executed[$migration['version']])) {
+                $pending[] = $migration;
+            }
+        }
+
+        return $pending;
+    }
+
+    public function runPending(?callable $onProgress = null): array
+    {
+        $pending = $this->getPendingMigrations();
+        $executed = [];
+
+        foreach ($pending as $migration) {
+            $version = $migration['version'];
+            $path = $migration['path'];
+
+            if ($onProgress !== null) {
+                $onProgress('running', $version, null);
+            }
+
+            try {
+                $handler = require $path;
+                if (!is_callable($handler)) {
+                    throw new RuntimeException('migration_must_return_callable');
+                }
+
+                $handler($this->db);
+
+                if (!$this->recordExecuted($version)) {
+                    throw new RuntimeException('record_migration_failed:' . $this->lastError());
+                }
+
+                $executed[] = $version;
+                if ($onProgress !== null) {
+                    $onProgress('done', $version, null);
+                }
+            } catch (Throwable $e) {
+                $message = $e->getMessage() !== '' ? $e->getMessage() : $e::class;
+                if ($onProgress !== null) {
+                    $onProgress('error', $version, $message);
+                }
+
+                return [
+                    'ok' => false,
+                    'executed' => $executed,
+                    'failed' => $version,
+                    'error' => $message,
+                ];
+            }
+        }
+
+        return [
+            'ok' => true,
+            'executed' => $executed,
+            'failed' => null,
+            'error' => null,
+        ];
+    }
+
+    public function markAllAsExecuted(): int
+    {
+        $pending = $this->getPendingMigrations();
+        $count = 0;
+        foreach ($pending as $migration) {
+            if ($this->recordExecuted($migration['version'])) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    private function recordExecuted(string $version): bool
+    {
+        $now = date('Y-m-d H:i:s');
+        if ($this->driver === 'sqlite') {
+            $sql = 'INSERT OR IGNORE INTO pre_migrations (version, executed_at) VALUES (:version, :executed_at)';
+        } else {
+            $sql = 'INSERT IGNORE INTO `pre_migrations` (`version`, `executed_at`) VALUES (:version, :executed_at)';
+        }
+
+        $result = $this->execSql($sql, [
+            ':version' => $version,
+            ':executed_at' => $now,
+        ]);
+
+        return $result !== false;
+    }
+
+    private function detectDriver(object $db): string
+    {
+        if ($db instanceof PDO) {
+            return (string) $db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        }
+
+        return 'mysql';
+    }
+
+    private function execSql(string $sql, ?array $params = null): mixed
+    {
+        if ($this->db instanceof PDO) {
+            if ($params === null) {
+                return $this->db->exec($sql);
+            }
+            $stmt = $this->db->prepare($sql);
+            if (!$stmt) {
+                return false;
+            }
+            return $stmt->execute($params);
+        }
+
+        return $this->db->exec($sql, $params);
+    }
+
+    private function fetchAll(string $sql): array
+    {
+        if ($this->db instanceof PDO) {
+            $stmt = $this->db->query($sql);
+            if (!$stmt) {
+                return [];
+            }
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            return is_array($rows) ? $rows : [];
+        }
+
+        $rows = $this->db->getAll($sql);
+        return is_array($rows) ? $rows : [];
+    }
+
+    private function lastError(): string
+    {
+        if ($this->db instanceof PDO) {
+            $info = $this->db->errorInfo();
+            return isset($info[2]) ? (string) $info[2] : 'pdo_error';
+        }
+
+        if (method_exists($this->db, 'error')) {
+            return (string) ($this->db->error() ?? 'db_error');
+        }
+
+        return 'db_error';
+    }
+}

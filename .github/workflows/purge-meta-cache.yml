@@ -1,0 +1,18 @@
+name: Purge Meta CDN Cache
+
+on:
+  push:
+    branches:
+      - meta
+    paths:
+      - notice.json
+      - manifest.json
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Purge jsDelivr cache for meta files
+        run: |
+          curl -fsSL "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@meta/notice.json" || true
+          curl -fsSL "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@meta/manifest.json" || true

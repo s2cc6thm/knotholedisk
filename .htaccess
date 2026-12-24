@@ -1,0 +1,31 @@
+RewriteEngine On
+
+
+RewriteRule ^user/assets/(.*)$ assets/$1 [L]
+RewriteRule ^user/square\.php$ square.php [L]
+RewriteRule ^user/tour/(.*)$ tour/$1 [L]
+RewriteRule ^user/file\.php$ file.php [L]
+RewriteRule ^user/view\.php$ view.php [L]
+
+
+RewriteRule ^file/[a-f0-9]{32}$ - [F,L,NC]
+RewriteRule ^private_uploads/ - [F,L,NC]
+
+RewriteRule ^webdav(?:/.*)?$ webdav.php [L,QSA]
+
+RewriteRule ^file/ - [L]
+RewriteRule ^assets/ - [L]
+RewriteRule ^includes/ - [L]
+RewriteRule ^install/ - [L]
+RewriteRule ^user/ - [L]
+RewriteRule ^admin/ - [L]
+
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^down\.php/(.+)$ down.php/$1 [L]
+
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([a-zA-Z0-9_\-]+)$ $1.php [L]
