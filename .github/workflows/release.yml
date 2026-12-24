@@ -114,41 +114,9 @@ jobs:
           );
           PHP
 
-      - name: Upload update zip to GitHub Release
+      - name: Upload update zip and signed manifest.json to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release upload "$RELEASE_TAG" "$ASSET_PATH" --clobber
-
-      - name: Publish manifest.json to meta branch
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: |
-          mkdir -p /tmp/meta-repo
-          cp .github/workflows/purge-meta-cache.yml /tmp/purge-meta-cache.yml
-          cd /tmp/meta-repo
-          git init
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
-          if git ls-remote --exit-code --heads origin meta >/dev/null 2>&1; then
-            git fetch --depth=1 origin meta
-            git checkout -B meta FETCH_HEAD
-          else
-            git checkout --orphan meta
-          fi
-          mkdir -p .github/workflows
-          cp /tmp/purge-meta-cache.yml .github/workflows/purge-meta-cache.yml
-          cp /tmp/release-out/manifest.json manifest.json
-          git rm -f --ignore-unmatch notice.json >/dev/null 2>&1 || true
-          git add manifest.json .github/workflows/purge-meta-cache.yml
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(meta): update manifest for ${RELEASE_TAG}"
-            git push origin meta
-          fi
-
-      - name: Purge jsDelivr CDN cache
-        run: |
-          curl -fsSL "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@meta/manifest.json" || true
-          curl -fsSL "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/notice.json" || true
+          gh release upload "$RELEASE_TAG" "$ASSET_PATH" /tmp/release-out/manifest.json --clobber

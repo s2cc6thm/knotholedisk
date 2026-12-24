@@ -8,7 +8,7 @@ final class GitHubUpdateClient
 {
     private string $cacheDir;
     private string $repo;
-    private string $metaBranch;
+    private string $noticeBranch;
     private string $publicKey;
     private $httpGet;
     private $httpDownload;
@@ -16,20 +16,20 @@ final class GitHubUpdateClient
     public function __construct(
         string $cacheDir,
         ?string $repo = null,
-        ?string $metaBranch = null,
+        ?string $noticeBranch = null,
         ?string $publicKey = null,
         ?callable $httpGet = null,
         ?callable $httpDownload = null
     ) {
         $this->cacheDir = rtrim($cacheDir, '/\\');
         $this->repo = $repo ?? UpdateConfig::repo();
-        $this->metaBranch = $metaBranch ?? UpdateConfig::metaBranch();
+        $this->noticeBranch = $noticeBranch ?? UpdateConfig::noticeBranch();
         $this->publicKey = $publicKey ?? UpdateConfig::manifestPublicKey();
         $this->httpGet = $httpGet ?? [$this, 'curlGet'];
         $this->httpDownload = $httpDownload ?? [$this, 'curlDownload'];
     }
 
-    public function fetchNoticeBundle(bool $forceRefresh = false, int $ttlSeconds = 3600): array
+    public function fetchNoticeBundle(bool $forceRefresh = false, int $ttlSeconds = 600): array
     {
         $cacheFile = $this->cacheDir . DIRECTORY_SEPARATOR . 'github_notice.json';
         $cached = $this->readCache($cacheFile);
@@ -45,7 +45,7 @@ final class GitHubUpdateClient
         }
 
         $lastError = 'notice_fetch_failed';
-        foreach (UpdateConfig::noticeFileUrls('notice.json', $this->repo) as $url) {
+        foreach (UpdateConfig::noticeFileUrls('notice.json', $this->repo, $this->noticeBranch) as $url) {
             $err = null;
             $raw = ($this->httpGet)($url, $err, 6);
             if (!is_string($raw) || trim($raw) === '') {
@@ -158,9 +158,9 @@ final class GitHubUpdateClient
         }
 
         $lastError = 'manifest_fetch_failed';
-        foreach (UpdateConfig::metaFileUrls('manifest.json', $this->repo, $this->metaBranch) as $url) {
+        foreach (UpdateConfig::manifestUrls($this->repo) as $url) {
             $err = null;
-            $raw = ($this->httpGet)($url, $err, 6);
+            $raw = ($this->httpGet)($url, $err, 10);
             if (!is_string($raw) || trim($raw) === '') {
                 $lastError = is_string($err) && $err !== '' ? $err : 'empty_response';
                 continue;
@@ -397,8 +397,12 @@ final class GitHubUpdateClient
         $popup = null;
         if (isset($decoded['popup']) && is_array($decoded['popup'])) {
             $rawPopup = $decoded['popup'];
+            $rawEnabled = $rawPopup['enabled'] ?? false;
+            $enabled = is_bool($rawEnabled)
+                ? $rawEnabled
+                : in_array(strtolower(trim((string) $rawEnabled)), ['1', 'true', 'on', 'yes'], true);
             $popup = [
-                'enabled' => !empty($rawPopup['enabled']),
+                'enabled' => $enabled,
                 'id' => $this->sanitizePopupId((string) ($rawPopup['id'] ?? '')),
                 'title' => trim((string) ($rawPopup['title'] ?? '')),
                 'content' => trim((string) ($rawPopup['content'] ?? '')),
@@ -492,7 +496,7 @@ final class GitHubUpdateClient
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(4, $timeout));
         curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
+        curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
         $this->applyCurlSslOptions($ch);
         curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk/' . UpdateConfig::APP_VERSION);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept: application/json']);

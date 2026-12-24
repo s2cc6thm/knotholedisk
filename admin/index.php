@@ -2,7 +2,7 @@
 define('IN_ADMIN', true);
 include("../includes/common.php");
 $title='彩虹外链网盘管理中心';
-$pageCss = 'admin-dashboard.css?v=3';
+$pageCss = 'admin-dashboard.css?v=4';
 include './head.php';
 if($islogin==1){}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
 ?>
@@ -236,6 +236,23 @@ $(document).ready(function(){
         return count > 0 ? html : '';
     }
 
+    function syncNoticeListHeight() {
+        var $list = $('#checkupdate .notice-list');
+        if (!$list.length) return;
+        var $items = $list.children('.notice-item');
+        if ($items.length <= 3) {
+            $list.removeClass('is-scrollable').css('max-height', '');
+            return;
+        }
+        var maxHeight = 0;
+        for (var i = 0; i < 3; i++) {
+            maxHeight += Math.ceil($items.eq(i).outerHeight());
+        }
+        if (maxHeight > 0) {
+            $list.addClass('is-scrollable').css('max-height', maxHeight + 'px');
+        }
+    }
+
     function loadNotices(forceRefresh) {
         var $btn = $('#refreshNoticeBtn');
         $btn.addClass('is-loading').prop('disabled', true);
@@ -251,6 +268,7 @@ $(document).ready(function(){
                     var rendered = renderNotices(data.data);
                     if (rendered) {
                         $("#checkupdate").html(rendered);
+                        syncNoticeListHeight();
                         return;
                     }
                 }
@@ -270,68 +288,75 @@ $(document).ready(function(){
         });
     }
 
+    function loadPopupNotice(forceRefresh) {
+        if ($("#popupNoticeModal").length) return;
+        $.ajax({
+            url: 'ajax.php?act=get_popup_notice' + (forceRefresh ? '&refresh=1' : ''),
+            type: 'get',
+            dataType: 'json',
+            success: function(data){
+                if(!data || data.code !== 0 || !data.data) return;
+                var popup = data.data;
+                if (isPopupDismissed(popup.id)) return;
+                var title = escapeHtml(popup.title ? popup.title : '系统通知');
+                var content = formatMultiline(popup.content ? popup.content : '');
+                var link = sanitizeUrl(popup.url);
+                var linkText = escapeHtml(popup.url_text ? popup.url_text : '查看详情');
+                var footerLink = link ? '<a class="popup-notice-btn-link" href="' + escapeHtml(link) + '" target="_blank" rel="noopener noreferrer">' + linkText + ' <i class="fa fa-external-link"></i></a>' : '';
+                var html = '<div class="popup-notice-modal-wrapper" id="popupNoticeModal" role="dialog" aria-modal="true" aria-labelledby="popupNoticeTitle">' +
+                    '<div class="popup-notice-modal">' +
+                    '<div class="popup-notice-header">' +
+                    '<div class="popup-notice-icon"><i class="fa fa-bell-o"></i></div>' +
+                    '<h4 class="popup-notice-title" id="popupNoticeTitle">' + title + '</h4>' +
+                    '<button type="button" class="popup-notice-close" id="popupNoticeX" aria-label="关闭"><i class="fa fa-times"></i></button>' +
+                    '</div>' +
+                    '<div class="popup-notice-body">' +
+                    '<div class="popup-notice-content">' + content + '</div>' +
+                    '</div>' +
+                    '<div class="popup-notice-footer">' +
+                    footerLink +
+                    '<button type="button" class="popup-notice-btn-confirm" id="popupNoticeConfirm">我知道了</button>' +
+                    '</div>' +
+                    '</div>' +
+                    '</div>';
+                $("#popup-notice-modal").html(html);
+
+                var closed = false;
+                function closePopup() {
+                    if (closed) return;
+                    closed = true;
+                    markPopupDismissed(popup.id);
+                    $(document).off('keydown.popupNotice');
+                    $("#popupNoticeModal").removeClass('show');
+                    setTimeout(function() {
+                        $("#popup-notice-modal").html('');
+                    }, 220);
+                }
+
+                setTimeout(function() {
+                    $("#popupNoticeModal").addClass('show');
+                }, 60);
+
+                $("#popupNoticeConfirm, #popupNoticeX").on('click', closePopup);
+                $("#popupNoticeModal").on('click', function(e) {
+                    if (e.target === this) closePopup();
+                });
+                $(document).on('keydown.popupNotice', function(e) {
+                    if (e.key === 'Escape') closePopup();
+                });
+            }
+        });
+    }
+
+    $(window).on('resize', syncNoticeListHeight);
+
     $('#refreshNoticeBtn').on('click', function(){
         loadNotices(true);
+        loadPopupNotice(true);
     });
 
     loadNotices(false);
-
-    $.ajax({
-        url: 'ajax.php?act=get_popup_notice',
-        type: 'get',
-        dataType: 'json',
-        success: function(data){
-            if(!data || data.code !== 0 || !data.data) return;
-            var popup = data.data;
-            if (isPopupDismissed(popup.id)) return;
-            var title = escapeHtml(popup.title ? popup.title : '系统通知');
-            var content = formatMultiline(popup.content ? popup.content : '');
-            var link = sanitizeUrl(popup.url);
-            var linkText = escapeHtml(popup.url_text ? popup.url_text : '查看详情');
-            var footerLink = link ? '<a class="popup-notice-btn-link" href="' + escapeHtml(link) + '" target="_blank" rel="noopener noreferrer">' + linkText + ' <i class="fa fa-external-link"></i></a>' : '';
-            var html = '<div class="popup-notice-modal-wrapper" id="popupNoticeModal" role="dialog" aria-modal="true" aria-labelledby="popupNoticeTitle">' +
-                '<div class="popup-notice-modal">' +
-                '<div class="popup-notice-header">' +
-                '<div class="popup-notice-icon"><i class="fa fa-bell-o"></i></div>' +
-                '<h4 class="popup-notice-title" id="popupNoticeTitle">' + title + '</h4>' +
-                '<button type="button" class="popup-notice-close" id="popupNoticeX" aria-label="关闭"><i class="fa fa-times"></i></button>' +
-                '</div>' +
-                '<div class="popup-notice-body">' +
-                '<div class="popup-notice-content">' + content + '</div>' +
-                '</div>' +
-                '<div class="popup-notice-footer">' +
-                footerLink +
-                '<button type="button" class="popup-notice-btn-confirm" id="popupNoticeConfirm">我知道了</button>' +
-                '</div>' +
-                '</div>' +
-                '</div>';
-            $("#popup-notice-modal").html(html);
-
-            var closed = false;
-            function closePopup() {
-                if (closed) return;
-                closed = true;
-                markPopupDismissed(popup.id);
-                $(document).off('keydown.popupNotice');
-                $("#popupNoticeModal").removeClass('show');
-                setTimeout(function() {
-                    $("#popup-notice-modal").html('');
-                }, 220);
-            }
-
-            setTimeout(function() {
-                $("#popupNoticeModal").addClass('show');
-            }, 60);
-
-            $("#popupNoticeConfirm, #popupNoticeX").on('click', closePopup);
-            $("#popupNoticeModal").on('click', function(e) {
-                if (e.target === this) closePopup();
-            });
-            $(document).on('keydown.popupNotice', function(e) {
-                if (e.key === 'Escape') closePopup();
-            });
-        }
-    });
+    loadPopupNotice(false);
 });
 </script>
 <script>

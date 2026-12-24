@@ -8,14 +8,19 @@ final class UpdateConfig
 {
     public const DEFAULT_REPO = 's2cc6thm/knotholedisk';
     public const DEFAULT_MAIN_BRANCH = 'main';
-    public const DEFAULT_META_BRANCH = 'meta';
     public const APP_VERSION = '1.0.0';
     public const VERSION_CODE = 1001;
 
     private const DEFAULT_DOWNLOAD_MIRRORS = [
         'https://gh-proxy.com/',
         'https://gh-proxy.org/',
+        'https://ghproxy.net/',
         'https://github.akams.cn/',
+    ];
+
+    private const MANIFEST_RELEASE_MIRRORS = [
+        'https://gh-proxy.com/',
+        'https://gh-proxy.org/',
         'https://ghproxy.net/',
     ];
 
@@ -46,13 +51,17 @@ final class UpdateConfig
         return self::DEFAULT_MAIN_BRANCH;
     }
 
-    public static function metaBranch(): string
+    public static function manifestUrls(?string $repo = null): array
     {
-        if (defined('UPDATE_META_BRANCH') && is_string(UPDATE_META_BRANCH) && trim(UPDATE_META_BRANCH) !== '') {
-            return trim(UPDATE_META_BRANCH);
+        $repoName = trim($repo ?? self::repo(), '/');
+        $official = "https://github.com/{$repoName}/releases/latest/download/manifest.json";
+        $urls = [];
+        foreach (self::MANIFEST_RELEASE_MIRRORS as $prefix) {
+            $urls[] = $prefix . $official;
         }
+        $urls[] = $official;
 
-        return self::DEFAULT_META_BRANCH;
+        return $urls;
     }
 
     public static function manifestPublicKey(): string
@@ -68,20 +77,6 @@ final class UpdateConfig
     {
         $repoName = trim($repo ?? self::repo(), '/');
         $branchName = trim($branch ?? self::noticeBranch(), '/');
-        $cleanFile = ltrim($fileName, '/');
-
-        return [
-            "https://fastly.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
-            "https://gcore.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
-            "https://testingcf.jsdelivr.net/gh/{$repoName}@{$branchName}/{$cleanFile}",
-            "https://raw.githubusercontent.com/{$repoName}/{$branchName}/{$cleanFile}",
-        ];
-    }
-
-    public static function metaFileUrls(string $fileName, ?string $repo = null, ?string $branch = null): array
-    {
-        $repoName = trim($repo ?? self::repo(), '/');
-        $branchName = trim($branch ?? self::metaBranch(), '/');
         $cleanFile = ltrim($fileName, '/');
 
         return [

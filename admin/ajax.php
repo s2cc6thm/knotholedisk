@@ -22,8 +22,9 @@ case 'getcount':
 	exit(json_encode($result));
 	break;
 case 'get_popup_notice':
+	$forceRefresh = isset($_GET['refresh']) && (string) $_GET['refresh'] === '1';
 	$client = new \RainbowDrive\Update\GitHubUpdateClient(SYSTEM_ROOT . 'cache');
-	$bundleResult = $client->fetchNoticeBundle(false);
+	$bundleResult = $client->fetchNoticeBundle($forceRefresh);
 	if (!$bundleResult['ok'] || !is_array($bundleResult['data'])) {
 		exit(json_encode(['code' => -1, 'msg' => '弹窗公告请求失败']));
 	}

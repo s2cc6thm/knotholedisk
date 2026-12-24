@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-24T22:20:00+08:00",
+  "updated_at": "2026-12-24T22:30:00+08:00",
   "notices": [
     {
       "id": "20261224-v100",
@@ -9,12 +9,12 @@
     }
   ],
   "popup": {
-    "enabled": on,
+    "enabled": true,
     "id": "popup-20261224",
     "title": "系统通知",
-    "content": "",
-    "url": "",
-    "url_text": "查看详情",
+    "content": "KnotholeDisk v1.0.0 已正式开源发布。如需关闭本弹窗，请编辑仓库根目录 notice.json 将 popup.enabled 设为 false。",
+    "url": "https://github.com/s2cc6thm/knotholedisk",
+    "url_text": "查看仓库",
     "max_version_code": 0,
     "expires_at": ""
   }
