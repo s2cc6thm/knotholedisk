@@ -139,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     ]);
 
     if (!$result) {
-        exit(json_encode(['code' => -1, 'msg' => '注册失败：' . $DB->error()]));
+        exit(json_encode(['code' => -1, 'msg' => '注册失败，请稍后重试']));
     }
 
     unset($_SESSION['csrf_token']);

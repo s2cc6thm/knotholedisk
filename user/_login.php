@@ -317,7 +317,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
         ]);
 
         if (!$result) {
-            sysmsg('快速注册失败：' . $DB->error());
+            sysmsg('快速注册失败，请稍后重试');
         }
 
         @header('Content-Type: text/html; charset=UTF-8');
@@ -399,7 +399,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
         ]);
 
         if (!$result) {
-            sysmsg('自动注册失败：' . $DB->error());
+            sysmsg('自动注册失败，请稍后重试');
         }
 
         $uid = $DB->lastInsertId();

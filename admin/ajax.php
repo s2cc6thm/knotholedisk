@@ -1,13 +1,24 @@
 <?php
+
+declare(strict_types=1);
+
+use RainbowDrive\Core\Auth;
+use RainbowDrive\Core\JsonResponse;
+use RainbowDrive\Core\Request;
+
 define('IN_ADMIN', true);
 include("../includes/common.php");
-if($islogin==1){}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
-$act=isset($_GET['act'])?daddslashes($_GET['act']):null;
+
+if (!Auth::isAdmin()) {
+    exit("<script language='javascript'>window.location.href='./login.php';</script>");
+}
+
+$act = Request::str($_GET, 'act');
 $admin_uid = 0;
 
-if(!checkRefererHost())exit('{"code":403}');
-
-@header('Content-Type: application/json; charset=UTF-8');
+if (!checkRefererHost()) {
+    JsonResponse::send(['code' => 403]);
+}
 
 define('IN_ADMIN_ACTION', true);
 
@@ -34,7 +45,30 @@ $actionGroups = [
     'check_traffic_reset_status' => 'traffic.php',
     'fix_traffic_reset' => 'traffic.php',
 ];
+
 if (!isset($actionGroups[$act])) {
-    exit('{"code":-4,"msg":"No Act"}');
+    JsonResponse::error('No Act', -4);
 }
+
+$readOnlyActs = [
+    'getcount',
+    'get_popup_notice',
+    'get_update_notice',
+    'iptype',
+    'userList',
+    'card_statistics',
+    'export_unused_cards',
+    'export_unused_cards_txt',
+    'check_traffic_reset_status',
+];
+
+if (!in_array($act, $readOnlyActs, true)) {
+    if (!Request::isPost()) {
+        JsonResponse::error('仅支持 POST 请求');
+    }
+    if (!csrf_verify()) {
+        JsonResponse::error('CSRF TOKEN ERROR');
+    }
+}
+
 require __DIR__ . '/actions/' . $actionGroups[$act];

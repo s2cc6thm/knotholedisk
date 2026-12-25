@@ -140,6 +140,7 @@ final class Http
     	$panel="warning";
     break;
     case 4:
+    default:
     	$panel="danger";
     break;
     }

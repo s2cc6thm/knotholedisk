@@ -68,11 +68,12 @@ final class Security
     	return $_SESSION['csrf_token'];
     }
 
-    public static function csrfVerify($token = null) {
-    	if ($token === null) {
-    		$token = $_POST['csrf_token'] ?? '';
-    	}
-    	return isset($_SESSION['csrf_token']) && is_string($token) && hash_equals((string) $_SESSION['csrf_token'], $token);
+    public static function csrfVerify($token = null): bool
+    {
+        if ($token === null) {
+            $token = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        }
+        return isset($_SESSION['csrf_token']) && is_string($token) && $token !== '' && hash_equals((string) $_SESSION['csrf_token'], $token);
     }
 
     public static function humanVerifyProvider() {

@@ -4,23 +4,6 @@ $nosecu = true;
 include("./includes/common.php");
 if(!isset($_SESSION)) session_start();
 
-function ensure_folder_share_columns_for_view($DB){
-    static $inited = false;
-    if($inited) return;
-    $inited = true;
-    $columns = $DB->getAll("SHOW COLUMNS FROM pre_folder");
-    $exists = [];
-    foreach((array)$columns as $col){
-        if(isset($col['Field'])) $exists[$col['Field']] = true;
-    }
-    if(!isset($exists['share_key'])) $DB->exec("ALTER TABLE pre_folder ADD COLUMN share_key varchar(64) DEFAULT NULL");
-    if(!isset($exists['share_need_pwd'])) $DB->exec("ALTER TABLE pre_folder ADD COLUMN share_need_pwd tinyint(1) NOT NULL DEFAULT 0");
-    if(!isset($exists['share_pwd'])) $DB->exec("ALTER TABLE pre_folder ADD COLUMN share_pwd varchar(255) DEFAULT NULL");
-    if(!isset($exists['share_notice'])) $DB->exec("ALTER TABLE pre_folder ADD COLUMN share_notice text");
-}
-
-ensure_folder_share_columns_for_view($DB);
-
 function generate_share_key($DB, $folder_id) {
     $key = md5($folder_id . time() . rand());
     $DB->exec("UPDATE pre_folder SET share_key=:k WHERE folder_id=:id", [':k'=>$key, ':id'=>$folder_id]);

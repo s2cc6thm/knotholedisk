@@ -36,7 +36,7 @@
                         if($result){
                             showmsg('添加公告成功！', 1);
                         }else{
-                            showmsg('添加失败：'.$DB->error(), 3);
+                            showmsg('添加失败，请稍后重试！', 3);
                         }
                     }else{
                         $data[':id'] = $id;
@@ -45,7 +45,7 @@
                         if($result !== false){
                             showmsg('修改公告成功！', 1);
                         }else{
-                            showmsg('修改失败：'.$DB->error(), 3);
+                            showmsg('修改失败，请稍后重试！', 3);
                         }
                     }
                 }elseif($do == 'delete'){

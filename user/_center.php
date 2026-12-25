@@ -60,7 +60,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
                 $new_csrf = csrf_token();
                 exit(json_encode(['code'=>0, 'msg'=>'资料更新成功', 'new_csrf'=>$new_csrf]));
             } else {
-                exit(json_encode(['code'=>-1, 'msg'=>'更新失败：'.$DB->error()]));
+                exit(json_encode(['code'=>-1, 'msg'=>'更新失败，请稍后重试']));
             }
             break;
             
@@ -102,7 +102,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
                 ]);
                 exit(json_encode(['code'=>0, 'msg'=>'密码修改成功，请重新登录', 'redirect'=>'login.php', 'new_csrf'=>$new_csrf]));
             } else {
-                exit(json_encode(['code'=>-1, 'msg'=>'密码修改失败：'.$DB->error()]));
+                exit(json_encode(['code'=>-1, 'msg'=>'密码修改失败，请稍后重试']));
             }
             break;
             
@@ -136,7 +136,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
                 $new_csrf = csrf_token();
                 exit(json_encode(['code'=>0, 'msg'=>'解绑成功', 'new_csrf'=>$new_csrf]));
             } else {
-                exit(json_encode(['code'=>-1, 'msg'=>'解绑失败：'.$DB->error()]));
+                exit(json_encode(['code'=>-1, 'msg'=>'解绑失败，请稍后重试']));
             }
             break;
 
@@ -197,7 +197,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
                 $new_csrf = csrf_token();
                 exit(json_encode(['code'=>0, 'msg'=>'邮箱绑定成功', 'new_csrf'=>$new_csrf]));
             } else {
-                exit(json_encode(['code'=>-1, 'msg'=>'邮箱绑定失败：'.$DB->error()]));
+                exit(json_encode(['code'=>-1, 'msg'=>'邮箱绑定失败，请稍后重试']));
             }
             break;
             
@@ -257,7 +257,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
                 $new_csrf = csrf_token();
                 exit(json_encode(['code'=>0, 'msg'=>'邮箱解绑成功', 'new_csrf'=>$new_csrf]));
             } else {
-                exit(json_encode(['code'=>-1, 'msg'=>'邮箱解绑失败：'.$DB->error()]));
+                exit(json_encode(['code'=>-1, 'msg'=>'邮箱解绑失败，请稍后重试']));
             }
             break;
 

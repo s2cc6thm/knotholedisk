@@ -14,9 +14,9 @@ final class FileDelivery
     	$apiurl = $conf['apiurl']?$conf['apiurl']:$siteurl;
     	$fileurl = $apiurl.'view.php?hash='.$hash.'.'.$ext.'&greencheck=1';
     	if($conf['green_check'] == 1){
-    		return checkImage_aliyun($fileurl);
+    		return self::checkImageAliyun($fileurl);
     	}elseif($conf['green_check'] == 2){
-    		return checkImage_qcloud($fileurl);
+    		return self::checkImageQcloud($fileurl);
     	}
     	return false;
     }
@@ -24,13 +24,15 @@ final class FileDelivery
     public static function checkImageAliyun($fileurl) {
     	global $conf;
     	$scenes = [];
+    	$label_porn = [];
+    	$label_terrorism = [];
     	if ($conf['green_check_porn']==1) {
     		$scenes[] = 'porn';
-    		$label_porn = explode(',', $conf['green_label_porn']);
+    		$label_porn = explode(',', (string) $conf['green_label_porn']);
     	}
     	if ($conf['green_check_terrorism']==1) {
     		$scenes[] = 'terrorism';
-    		$label_terrorism = explode(',', $conf['green_label_terrorism']);
+    		$label_terrorism = explode(',', (string) $conf['green_label_terrorism']);
     	}
     	if(count($scenes)==0)return false;
 
@@ -88,11 +90,14 @@ final class FileDelivery
     }
 
     public static function getFileExt($name) {
-    	$extension=explode('.',$name);
+    	$ext = '';
+    	$extension = explode('.', (string) $name);
     	if (($length = count($extension)) > 1) {
     		$ext = strtolower($extension[$length - 1]);
     	}
-    	if(strlen($ext)>6)$ext='';
+    	if (strlen($ext) > 6) {
+    		$ext = '';
+    	}
     	return $ext;
     }
 

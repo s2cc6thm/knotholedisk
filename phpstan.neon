@@ -1,10 +1,13 @@
 parameters:
-    level: 0
+    level: 3
     paths:
         - src
+    bootstrapFiles:
+        - tests/phpstan-bootstrap.php
     scanDirectories:
         - includes/lib
     scanFiles:
+        - includes/version.php
         - includes/status_page.php
         - includes/autoloader.php
         - includes/functions.php

@@ -152,7 +152,7 @@ function social_send_message($senderUid, $type, $targetId, $messageType, $conten
         $params = [':type'=>'group', ':sender'=>$senderUid, ':recipient'=>null, ':group_id'=>$targetId, ':message_type'=>$messageType, ':content'=>$content, ':file_id'=>$fileId, ':amount'=>$amount, ':reference_id'=>$referenceId];
     } else return ['code'=>-1,'msg'=>'会话不存在'];
     if ($DB->exec("INSERT INTO pre_social_message (conversation_type,sender_uid,recipient_uid,group_id,message_type,content,file_id,amount,reference_id,created_at) VALUES (:type,:sender,:recipient,:group_id,:message_type,:content,:file_id,:amount,:reference_id,NOW())", $params) === false) {
-        return ['code'=>-1,'msg'=>'消息发送失败'.($DB->error() ? '：'.$DB->error() : '')];
+        return ['code'=>-1,'msg'=>'消息发送失败，请稍后重试'];
     }
     return ['code'=>0,'id'=>intval($DB->lastInsertId()),'msg'=>'发送成功'];
 }

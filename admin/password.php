@@ -29,7 +29,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'migrate') {
             $message = '迁移成功！密码已加密存储';
             $success = true;
         } else {
-            $message = '迁移失败：' . $DB->error();
+            $message = '迁移失败，请查看系统日志后重试';
         }
     }
 }

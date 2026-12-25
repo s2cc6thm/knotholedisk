@@ -217,32 +217,47 @@ final class FileFormatter
     	}
     }
 
-    public static function isView($type) {
-    	global $conf;
-    	$type_image = explode('|',$conf['type_image']);
-    	$type_audio = explode('|',$conf['type_audio']);
-    	$type_video = explode('|',$conf['type_video']);
-    	if (in_array($type, $type_image) || in_array($type, $type_audio) || in_array($type, $type_video)) {
-    		return true;
-    	}
-    	return false;
+    public static function isView($type, ?array $confOverride = null): bool
+    {
+        $type = strtolower(trim((string) $type));
+        if ($type === '') {
+            return false;
+        }
+        $config = $confOverride;
+        if ($config === null) {
+            global $conf;
+            $config = is_array($conf) ? $conf : [];
+        }
+        $typeImage = array_filter(explode('|', (string) ($config['type_image'] ?? '')), static fn (string $v): bool => $v !== '');
+        $typeAudio = array_filter(explode('|', (string) ($config['type_audio'] ?? '')), static fn (string $v): bool => $v !== '');
+        $typeVideo = array_filter(explode('|', (string) ($config['type_video'] ?? '')), static fn (string $v): bool => $v !== '');
+        return in_array($type, $typeImage, true) || in_array($type, $typeAudio, true) || in_array($type, $typeVideo, true);
     }
 
-    public static function getViewType($type) {
-    	global $conf;
-    	$type_image = explode('|',$conf['type_image']);
-    	$type_audio = explode('|',$conf['type_audio']);
-    	$type_video = explode('|',$conf['type_video']);
-    	$type_office = ['doc','docx','xps','rtf','wps','xls','xlsx','ppt','pptx'];
-    	if (in_array($type, $type_image)) {
-    		return 'image';
-    	}elseif (in_array($type, $type_audio)) {
-    		return 'audio';
-    	}elseif (in_array($type, $type_video)) {
-    		return 'video';
-    	}elseif (in_array($type, $type_office)) {
-    		return 'office';
-    	}
-    	return false;
+    public static function getViewType($type, ?array $confOverride = null)
+    {
+        $type = strtolower(trim((string) $type));
+        if ($type === '') {
+            return false;
+        }
+        $config = $confOverride;
+        if ($config === null) {
+            global $conf;
+            $config = is_array($conf) ? $conf : [];
+        }
+        $typeImage = array_filter(explode('|', (string) ($config['type_image'] ?? '')), static fn (string $v): bool => $v !== '');
+        $typeAudio = array_filter(explode('|', (string) ($config['type_audio'] ?? '')), static fn (string $v): bool => $v !== '');
+        $typeVideo = array_filter(explode('|', (string) ($config['type_video'] ?? '')), static fn (string $v): bool => $v !== '');
+        $typeOffice = ['doc', 'docx', 'xps', 'rtf', 'wps', 'xls', 'xlsx', 'ppt', 'pptx'];
+        if (in_array($type, $typeImage, true)) {
+            return 'image';
+        } elseif (in_array($type, $typeAudio, true)) {
+            return 'audio';
+        } elseif (in_array($type, $typeVideo, true)) {
+            return 'video';
+        } elseif (in_array($type, $typeOffice, true)) {
+            return 'office';
+        }
+        return false;
     }
 }

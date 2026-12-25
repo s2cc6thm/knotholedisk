@@ -466,7 +466,7 @@ class UploadController {
     }
 
     private function checkCsrf() {
-        if(!isset($_POST['csrf_token']) || $_POST['csrf_token'] != $_SESSION['csrf_token']) {
+        if (!csrf_verify()) {
             throw new Exception("CSRF TOKEN ERROR", -1);
         }
     }

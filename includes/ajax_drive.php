@@ -54,7 +54,6 @@ function ajax_drive_guest_verify_pwd(string $input, string $stored): bool
 
 try {
     if (!$islogin2) {
-        file_share_install_schema();
         switch ($driveAct) {
             case 'list': {
                 $parentId = max(0, intval($in['parent_id'] ?? 0));

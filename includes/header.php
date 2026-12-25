@@ -41,6 +41,7 @@ $isAuthEntryActive = ($isUserRoute && checkIfActive('login,register') === 'activ
   <meta name="description" content="<?php echo htmlspecialchars((string)($conf['description'] ?? '')); ?>">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="format-detection" content="telephone=no">
+  <meta name="csrf-token" content="<?php echo htmlspecialchars((string)csrf_token(), ENT_QUOTES, 'UTF-8'); ?>">
   <script>
   (function() {
     try {
@@ -63,6 +64,7 @@ $isAuthEntryActive = ($isUserRoute && checkIfActive('login,register') === 'activ
   <link href="<?php echo asset_url('css/' . $pageCssFile, $assetPrefix); ?>" rel="stylesheet">
   <?php } } ?>
   <script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
+  <script src="<?php echo asset_url('js/csrf-setup.js', $assetPrefix); ?>"></script>
 </head>
 <?php
 $bodyClass = $isHomePage ? 'is-home' : 'is-inner';

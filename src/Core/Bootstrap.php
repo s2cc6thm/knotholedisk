@@ -62,10 +62,7 @@ final class Bootstrap
 
         include_once SYSTEM_ROOT . 'status_page.php';
 
-        $dbconfig = ['host' => '', 'port' => 3306, 'user' => '', 'pwd' => '', 'dbname' => ''];
-        if (is_file(ROOT . 'config.php')) {
-            require ROOT . 'config.php';
-        }
+        $dbconfig = self::loadDbConfig();
         $GLOBALS['dbconfig'] = $dbconfig;
 
         if (empty($dbconfig['user']) || empty($dbconfig['pwd']) || empty($dbconfig['dbname'])) {
@@ -172,6 +169,15 @@ final class Bootstrap
 
         self::publish($context);
         return $context;
+    }
+
+    private static function loadDbConfig(): array
+    {
+        $dbconfig = ['host' => '', 'port' => 3306, 'user' => '', 'pwd' => '', 'dbname' => ''];
+        if (is_file(ROOT . 'config.php')) {
+            require ROOT . 'config.php';
+        }
+        return $dbconfig;
     }
 
     private static function publish(array $context): void

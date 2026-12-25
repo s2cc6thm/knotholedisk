@@ -8,6 +8,7 @@ class PdoHelper
     private $fetchStyle = \PDO::FETCH_ASSOC;
     private $prefix;
     private $errorInfo;
+    private int $lastRowCount = 0;
 
     public function __construct($dbconfig)
     {
@@ -125,6 +126,7 @@ class PdoHelper
     public function exec($_sql, $_array = null)
     {
         $_sql = $this->dealPrefix($_sql);
+        $this->lastRowCount = 0;
         if (is_array($_array)) {
             $stmt = $this->db->prepare($_sql);
             if (!$stmt) {
@@ -132,6 +134,7 @@ class PdoHelper
                 return false;
             }
             if ($stmt->execute($_array)) {
+                $this->lastRowCount = $stmt->rowCount();
                 return true;
             }
             $this->errorInfo = $stmt->errorInfo();
@@ -140,11 +143,26 @@ class PdoHelper
         }
         $result = $this->db->exec($_sql);
         if ($result !== false) {
+            $this->lastRowCount = (int) $result;
             return $result;
         }
         $this->errorInfo = $this->db->errorInfo();
         $this->logError($_sql);
         return false;
+    }
+
+    public function execAffected($_sql, $_array = null)
+    {
+        $result = $this->exec($_sql, $_array);
+        if ($result === false) {
+            return false;
+        }
+        return $this->lastRowCount;
+    }
+
+    public function rowCount(): int
+    {
+        return $this->lastRowCount;
     }
 
     public function query($_sql, $_array = null)

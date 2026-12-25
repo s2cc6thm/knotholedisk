@@ -20,28 +20,12 @@ final class MarkdownRenderer
         $listType = null;
         $paragraphLines = [];
 
-        $flushParagraph = static function () use (&$paragraphLines, &$html): void {
-            if (empty($paragraphLines)) {
-                return;
-            }
-            $joined = implode('<br>', array_map([self::class, 'renderInline'], $paragraphLines));
-            $html[] = '<p>' . $joined . '</p>';
-            $paragraphLines = [];
-        };
-
-        $closeList = static function () use (&$listType, &$html): void {
-            if ($listType !== null) {
-                $html[] = '</' . $listType . '>';
-                $listType = null;
-            }
-        };
-
         foreach ($lines as $rawLine) {
             $trimmed = trim($rawLine);
 
             if (preg_match('/^```/', $trimmed)) {
-                $flushParagraph();
-                $closeList();
+                self::flushParagraph($paragraphLines, $html);
+                self::closeList($listType, $html);
                 if (!$inCodeBlock) {
                     $inCodeBlock = true;
                     $codeLines = [];
@@ -59,37 +43,37 @@ final class MarkdownRenderer
             }
 
             if ($trimmed === '') {
-                $flushParagraph();
-                $closeList();
+                self::flushParagraph($paragraphLines, $html);
+                self::closeList($listType, $html);
                 continue;
             }
 
             if (preg_match('/^(#{1,4})\s+(.+)$/', $trimmed, $hMatch)) {
-                $flushParagraph();
-                $closeList();
+                self::flushParagraph($paragraphLines, $html);
+                self::closeList($listType, $html);
                 $level = strlen($hMatch[1]);
                 $html[] = '<h' . $level . '>' . self::renderInline(trim($hMatch[2])) . '</h' . $level . '>';
                 continue;
             }
 
             if (preg_match('/^(-{3,}|\*{3,}|_{3,})$/', $trimmed)) {
-                $flushParagraph();
-                $closeList();
+                self::flushParagraph($paragraphLines, $html);
+                self::closeList($listType, $html);
                 $html[] = '<hr>';
                 continue;
             }
 
             if (preg_match('/^>\s?(.*)$/', $trimmed, $qMatch)) {
-                $flushParagraph();
-                $closeList();
+                self::flushParagraph($paragraphLines, $html);
+                self::closeList($listType, $html);
                 $html[] = '<blockquote>' . self::renderInline($qMatch[1]) . '</blockquote>';
                 continue;
             }
 
             if (preg_match('/^[-*+]\s+(.+)$/', $trimmed, $ulMatch)) {
-                $flushParagraph();
+                self::flushParagraph($paragraphLines, $html);
                 if ($listType !== 'ul') {
-                    $closeList();
+                    self::closeList($listType, $html);
                     $listType = 'ul';
                     $html[] = '<ul>';
                 }
@@ -98,9 +82,9 @@ final class MarkdownRenderer
             }
 
             if (preg_match('/^\d+\.\s+(.+)$/', $trimmed, $olMatch)) {
-                $flushParagraph();
+                self::flushParagraph($paragraphLines, $html);
                 if ($listType !== 'ol') {
-                    $closeList();
+                    self::closeList($listType, $html);
                     $listType = 'ol';
                     $html[] = '<ol>';
                 }
@@ -108,17 +92,35 @@ final class MarkdownRenderer
                 continue;
             }
 
-            $closeList();
+            self::closeList($listType, $html);
             $paragraphLines[] = $trimmed;
         }
 
         if ($inCodeBlock) {
             $html[] = '<pre><code>' . htmlspecialchars(implode("\n", $codeLines), ENT_QUOTES, 'UTF-8') . '</code></pre>';
         }
-        $flushParagraph();
-        $closeList();
+        self::flushParagraph($paragraphLines, $html);
+        self::closeList($listType, $html);
 
         return implode("\n", $html);
+    }
+
+    private static function flushParagraph(array &$paragraphLines, array &$html): void
+    {
+        if (count($paragraphLines) === 0) {
+            return;
+        }
+        $joined = implode('<br>', array_map([self::class, 'renderInline'], $paragraphLines));
+        $html[] = '<p>' . $joined . '</p>';
+        $paragraphLines = [];
+    }
+
+    private static function closeList(?string &$listType, array &$html): void
+    {
+        if ($listType !== null) {
+            $html[] = '</' . $listType . '>';
+            $listType = null;
+        }
     }
 
     private static function renderInline(string $text): string

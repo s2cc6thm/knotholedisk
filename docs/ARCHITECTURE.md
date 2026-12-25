@@ -72,12 +72,16 @@ return static function (object $db): void {
 - 资源 URL 统一用 `asset_url('css/disk.css', $assetPrefix)` 生成，自动附带 `filemtime` 版本号。
 - 新代码不要把大段 CSS/JS 内联回 PHP 模板；需要从 PHP 注入的配置写到 `window.XXX = ...` 的独立 `<script>` 块中，主体逻辑放 `assets/js/`。
 - 站内信后台与用户端共享纯工具 `assets/js/message-utils.js`；两端各自的交互逻辑在 `assets/js/admin-messages.js` 与 `assets/js/inbox.js`。
+- 后台基础样式拆分为 `assets/css/admin/{base,layout-components,tables-modals,responsive-grid,dashboard-modules}.css`，由 `admin/head.php` 按序引入（`assets/css/admin.css` 保留为 `@import` 兼容聚合入口）。
+- 全站前台与后台均通过 `<meta name="csrf-token">` + `assets/js/csrf-setup.js` 自动为同源非 GET 请求注入 `X-CSRF-Token` 头，后端 `csrf_verify()` 同时支持表单字段与 `X-CSRF-Token`。
 - 主题层叠顺序：`bootstrap.min.css` -> `style.css` -> `ol-ui.css` -> `layer-theme.css` -> `codebase-theme.css` -> 页面样式（`$pageCss`）。深色模式通过 `html.cb-dark` 与 CSS 变量（`--cb-*`）切换，新样式应优先复用这些变量，避免写死颜色或滥用 `!important`。
 
 ## 6. 请求与响应辅助
 
 - `RainbowDrive\Core\Request`：`isPost()`、`isAjax()`、`get()`、`post()`、`str()`、`int()`、`csrfToken()`。
 - `RainbowDrive\Core\JsonResponse`：`send($payload, $status)`、`success($data, $msg)`、`error($msg, $code, $status, $extra)`。
+- `RainbowDrive\Api\CloudApiDrive` 作为门面委托给 `DriveContext`、`DriveFileService`、`DriveFolderService`、`DriveRecycleService` 与 `DriveTransferService`。
+- `lib\PdoHelper` 提供 `execAffected()` 与 `rowCount()` 用于乐观锁与原子状态更新校验。
 - AJAX 写操作必须同时满足：`checkRefererHost()` + CSRF 校验（`csrf_verify()`）；不得用 GET 修改数据。
 - SQL 一律使用参数绑定；动态 `IN` 列表用占位符数组，动态排序字段使用白名单映射。
 

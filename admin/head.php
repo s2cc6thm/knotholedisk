@@ -7,17 +7,23 @@
   <meta charset="utf-8"/>
   <meta name="renderer" content="webkit">
   <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+  <meta name="csrf-token" content="<?php echo htmlspecialchars((string)csrf_token(), ENT_QUOTES, 'UTF-8'); ?>"/>
   <title><?php echo $title ?></title>
   <link href="https://s4.zstatic.net/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css" rel="stylesheet"/>
   <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"/>
   <link href="<?php echo asset_url('css/bootstrap-table.css', '../assets/'); ?>" rel="stylesheet"/>
-  <link href="<?php echo asset_url('css/admin.css', '../assets/'); ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/admin/base.css', '../assets/'); ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/admin/layout-components.css', '../assets/'); ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/admin/tables-modals.css', '../assets/'); ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/admin/responsive-grid.css', '../assets/'); ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/admin/dashboard-modules.css', '../assets/'); ?>" rel="stylesheet"/>
   <link href="<?php echo asset_url('css/layer-theme.css', '../assets/'); ?>" rel="stylesheet"/>
 <?php if (!empty($pageCss)) { foreach ((array) $pageCss as $pageCssFile) { ?>
   <link href="<?php echo asset_url('css/' . $pageCssFile, '../assets/'); ?>" rel="stylesheet"/>
 <?php } } ?>
   <link href="<?php echo asset_url('css/admin-select.css', '../assets/'); ?>" rel="stylesheet"/>
   <script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
+  <script src="<?php echo asset_url('js/csrf-setup.js', '../assets/'); ?>"></script>
   <script src="https://s4.zstatic.net/ajax/libs/twitter-bootstrap/3.4.1/js/bootstrap.min.js"></script>
   <script src="https://s4.zstatic.net/ajax/libs/layer/3.5.1/layer.js"></script>
 </head>

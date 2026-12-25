@@ -114,42 +114,23 @@ if($view_type == 'image'){
 }
 ?>
 <?php
-$is_owner = ($islogin2 && $row['uid']==$uid) || (!$islogin2 && ((isset($_SESSION['fileids']) && in_array($row['id'], $_SESSION['fileids'])) || in_array($row['id'], get_guest_file_ids())) && strtotime($row['addtime'])>strtotime("-7 days"));
-if($row['pwd']!=null && !$is_owner){
-    $is_valid = false;
-    $info = password_get_info($row['pwd']);
-    $input_pwd = isset($_GET['pwd']) ? $_GET['pwd'] : '';
-    if ($info['algo'] != 0) {
-        if (password_verify($input_pwd, $row['pwd'])) {
-            $is_valid = true;
-        }
-    } else {
-        if ($row['pwd'] == $input_pwd) {
-            $is_valid = true;
-        }
-    }
+if ($row['pwd'] != null && !$is_share_owner) {
+    $input_pwd = isset($_POST['pwd']) ? (string) $_POST['pwd'] : (isset($_GET['pwd']) ? (string) $_GET['pwd'] : '');
+    $is_valid = $input_pwd !== '' && \RainbowDrive\File\FileAccessPolicy::verifyPassword($input_pwd, (string) $row['pwd']);
+    $pwdSubmitted = isset($_POST['pwd']) || isset($_GET['pwd']);
 
     if (!$is_valid) { ?>
   <div class="pwd-overlay">
     <div class="pwd-modal">
       <div class="icon"><i class="fa fa-lock"></i></div>
       <h3>请输入访问密码</h3>
-      <form method="get" action="">
-        <input type="hidden" name="hash" value="<?php echo htmlspecialchars((string)$row['hash'], ENT_QUOTES, 'UTF-8'); ?>">
+      <form method="post" action="file.php?hash=<?php echo rawurlencode((string)$row['hash']); ?>">
         <input type="password" name="pwd" id="pwd-input" placeholder="请输入密码" autofocus required>
         <button type="submit" id="pwd-submit" class="cb-btn cb-btn-alt-primary">确认访问</button>
       </form>
-      <div class="error-msg" id="pwd-error"></div>
+      <div class="error-msg" id="pwd-error"<?php echo $pwdSubmitted ? ' style="display:block"' : ''; ?>><?php echo $pwdSubmitted ? '密码错误，请重试' : ''; ?></div>
     </div>
   </div>
-  <script>
-  $(function() {
-    var urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.has('pwd')) {
-      $('#pwd-error').text('密码错误，请重试').show();
-    }
-  });
-  </script>
 <?php
   include SYSTEM_ROOT.'footer.php';
   exit;
