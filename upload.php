@@ -233,13 +233,9 @@ class UploadController {
         if ($this->uid) {
             $user = $this->db->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $this->uid]);
             if ($user) {
-                $quota = check_user_quota($user, false, 'storage');
+                $quota = check_user_quota($user, false, 'storage', $size);
                 if ($quota['code'] !== 0) {
                     throw new Exception($quota['msg'] . "，请联系管理员");
-                }
-
-                if ($user['storage_limit'] > 0 && ($user['storage_used'] + $size) > ($user['storage_limit'] * 1024 * 1024)) {
-                    throw new Exception("存储空间已不足");
                 }
             }
         }
@@ -272,6 +268,7 @@ class UploadController {
 
                 if($this->uid){
                     $this->db->exec("UPDATE pre_user SET storage_used=storage_used+:size WHERE uid=:uid", [':size'=>$row['size'], ':uid'=>$this->uid]);
+                    check_and_send_quota_alert($this->uid, 'storage');
                 }
 
                 echo json_encode([
@@ -431,6 +428,7 @@ class UploadController {
 
         if($this->uid){
             $this->db->exec("UPDATE pre_user SET storage_used=storage_used+:size WHERE uid=:uid", [':size'=>$session_data['size'], ':uid'=>$this->uid]);
+            check_and_send_quota_alert($this->uid, 'storage');
         }
 
         $this->checkContentSafety($id, $hash, $session_data['ext']);

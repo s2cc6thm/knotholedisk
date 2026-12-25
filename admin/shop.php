@@ -3,8 +3,10 @@ include '../includes/common.php';
 if($islogin!=1){header('Location: login.php');exit;}
 $title='套餐管理';
 $flash='';
+$shopCsrf = csrf_token();
 if($_SERVER['REQUEST_METHOD']==='POST'){
     try {
+        if(!checkRefererHost() || !isset($_POST['csrf_token']) || !hash_equals($shopCsrf, (string)$_POST['csrf_token'])) throw new Exception('请求已失效，请刷新页面后重试');
         $action=$_POST['action']??'';
         if($action==='save_product'){
             $id=intval($_POST['id']??0);
@@ -52,6 +54,7 @@ include './head.php';
     <section class="admin-panel">
         <h3><?php echo $edit?'编辑套餐':'上架套餐'; ?></h3>
         <form method="post">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($shopCsrf); ?>">
             <input type="hidden" name="action" value="save_product">
             <input type="hidden" name="id" value="<?php echo intval($edit['id']??0); ?>">
             <label>套餐名称<input class="form-control" name="title" required value="<?php echo htmlspecialchars($edit['title']??''); ?>"></label>
@@ -101,6 +104,7 @@ include './head.php';
                             <div class="inline-action">
                                 <a class="btn btn-xs btn-default" href="?edit=<?php echo $p['id']; ?>">编辑</a>
                                 <form method="post" onsubmit="return confirm('确定删除？')">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($shopCsrf); ?>">
                                     <input type="hidden" name="action" value="delete_product">
                                     <input type="hidden" name="id" value="<?php echo $p['id']; ?>">
                                     <button class="btn btn-xs btn-danger">删除</button>

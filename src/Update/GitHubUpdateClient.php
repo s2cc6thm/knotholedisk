@@ -498,7 +498,7 @@ final class GitHubUpdateClient
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
         $this->applyCurlSslOptions($ch);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk/' . UpdateConfig::APP_VERSION);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk/' . UpdateConfig::appVersion());
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept: application/json']);
 
         $data = curl_exec($ch);
@@ -541,7 +541,7 @@ final class GitHubUpdateClient
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
         curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
         $this->applyCurlSslOptions($ch);
-        curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk/' . UpdateConfig::APP_VERSION);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk/' . UpdateConfig::appVersion());
 
         $ok = curl_exec($ch);
         $errno = curl_errno($ch);

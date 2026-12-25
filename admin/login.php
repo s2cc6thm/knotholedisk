@@ -11,7 +11,12 @@ if ($humanVerifyEnabled) {
 	$verifycode = 0;
 }
 if(isset($_POST['user']) && isset($_POST['pass'])){
+	if (!\lib\LoginRateLimiter::isAllowed('admin', (string) $clientip, 6, 900)) {
+		@header('Content-Type: text/html; charset=UTF-8');
+		exit("<script language='javascript'>alert('登录尝试过多，请 15 分钟后重试！');history.go(-1);</script>");
+	}
 	if ($humanVerifyEnabled && !human_verify_verify(human_verify_read_payload($_POST), 'admin_login')) {
+		\lib\LoginRateLimiter::recordFailure('admin', (string) $clientip, 6, 900);
 		@header('Content-Type: text/html; charset=UTF-8');
 		exit("<script language='javascript'>alert('人机验证未通过，请重试！');history.go(-1);</script>");
 	}
@@ -36,12 +41,14 @@ if(isset($_POST['user']) && isset($_POST['pass'])){
 				$password_valid = ($pass === $stored_password);
 				if ($password_valid) {
 					$new_hash = password_hash_bcrypt($pass);
-					$DB->exec("UPDATE pre_config SET v='$new_hash' WHERE k='admin_pwd'");
+					$DB->exec("UPDATE pre_config SET v=:v WHERE k='admin_pwd'", [':v'=>$new_hash]);
 					$stored_password = $new_hash;
 				}
 			}
 		}
 		if ($password_valid) {
+			\lib\LoginRateLimiter::reset('admin', (string) $clientip, 6, 900);
+			$_SESSION['pass_error'] = 0;
 			$admin_pwd_for_session = $stored_password;
 			$session=md5($user.$admin_pwd_for_session.$password_hash);
 			$expiretime=time()+2592000;
@@ -51,6 +58,7 @@ if(isset($_POST['user']) && isset($_POST['pass'])){
 			@header('Content-Type: text/html; charset=UTF-8');
 			exit("<script language='javascript'>alert('登陆管理中心成功！');window.location.href='./';</script>");
 		} else {
+			\lib\LoginRateLimiter::recordFailure('admin', (string) $clientip, 6, 900);
 			$_SESSION['pass_error']++;
 			@header('Content-Type: text/html; charset=UTF-8');
 			exit("<script language='javascript'>alert('用户名或密码不正确！');history.go(-1);</script>");
@@ -64,7 +72,7 @@ if(isset($_POST['user']) && isset($_POST['pass'])){
 	exit("<script language='javascript'>alert('您已登陆！');window.location.href='./';</script>");
 }
 $title='用户登录';
-$brandName = trim((string) ($conf['site_name'] ?? '')) ?: '彩虹外链网盘';
+$brandName = trim((string) ($conf['site_name'] ?? '')) ?: '树洞网盘';
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN" class="admin-login">

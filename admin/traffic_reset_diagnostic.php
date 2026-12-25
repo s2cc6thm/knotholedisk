@@ -1,173 +1,133 @@
 <?php
+define('IN_ADMIN', true);
+$nosession = (php_sapi_name() === 'cli');
+include_once(dirname(__DIR__) . "/includes/common.php");
 
-
-
-
-
- 
-include_once("./includes/common.php");
-
- 
-if (!$islogin) {
-    echo "请先登录管理员账号！\n";
-    exit;
+$isCli = (php_sapi_name() === 'cli');
+if (!$isCli && $islogin != 1) {
+    http_response_code(403);
+    exit("请先登录管理员账号！");
 }
 
-echo "=== 彩虹外链网盘流量配额重置问题诊断工具 ===\n\n";
+if (!$isCli) {
+    header('Content-Type: text/plain; charset=UTF-8');
+}
 
- 
-echo "1. 检查系统配置:\n";
+echo "=== 树洞网盘流量配额重置诊断工具 ===\n\n";
+
+echo "1. 系统配置:\n";
 echo "   traffic_quota_reset_interval: " . ($conf['traffic_quota_reset_interval'] ?? '未设置') . " 天\n";
 echo "   user_traffic_quota: " . ($conf['user_traffic_quota'] ?? '未设置') . " MB\n";
-echo "   traffic_log_enabled: " . ($conf['traffic_log_enabled'] ?? '未设置') . "\n\n";
+echo "   traffic_log_enabled: " . ($conf['traffic_log_enabled'] ?? '未设置') . "\n";
+echo "   traffic_alert_enabled: " . ($conf['traffic_alert_enabled'] ?? '未设置') . "\n";
+echo "   traffic_alert_threshold: " . ($conf['traffic_alert_threshold'] ?? '未设置') . " %\n\n";
 
- 
-echo "2. 检查数据库字段:\n";
+echo "2. 数据库字段检查:\n";
 $columns = $DB->getAll("SHOW COLUMNS FROM pre_user");
-$required_fields = ['traffic_used', 'last_traffic_reset_time', 'u_traffic_quota'];
+$colNames = [];
+foreach ((array)$columns as $col) {
+    if (isset($col['Field'])) $colNames[$col['Field']] = true;
+}
+$required_fields = ['traffic_used', 'last_traffic_reset_time', 'u_traffic_quota', 'u_traffic_expire', 'ban_until'];
 
 foreach ($required_fields as $field) {
-    $exists = false;
-    foreach ($columns as $col) {
-        if ($col['Field'] == $field) {
-            $exists = true;
-            break;
-        }
-    }
-    echo "   {$field}: " . ($exists ? "✅ 存在" : "❌ 缺失") . "\n";
+    echo "   {$field}: " . (isset($colNames[$field]) ? "存在" : "缺失") . "\n";
 }
 
- 
-echo "\n3. 检查用户重置状态:\n";
-$users = $DB->getAll("SELECT uid, username, traffic_used, last_traffic_reset_time FROM pre_user LIMIT 10");
+echo "\n3. 用户重置状态（前 10 位）:\n";
+$users = $DB->getAll("SELECT uid, username, traffic_used, u_traffic_quota, last_traffic_reset_time FROM pre_user LIMIT 10");
+$reset_interval = isset($conf['traffic_quota_reset_interval']) ? intval($conf['traffic_quota_reset_interval']) : 30;
 
-foreach ($users as $user) {
-    echo "   用户ID: {$user['uid']} ({$user['username']})\n";
-    echo "     已用流量: " . round($user['traffic_used'] / 1048576, 2) . " MB\n";
-    echo "     上次重置: " . ($user['last_traffic_reset_time'] ?? '从未重置') . "\n";
-    
-    if ($user['last_traffic_reset_time']) {
-        $reset_interval = isset($conf['traffic_quota_reset_interval']) ? intval($conf['traffic_quota_reset_interval']) : 30;
-        if ($reset_interval > 0) {
-            $last_reset = strtotime($user['last_traffic_reset_time']);
-            $next_reset = $last_reset + ($reset_interval * 86400);
-            $days_until = ceil(($next_reset - time()) / 86400);
-            echo "     下次重置: " . date('Y-m-d H:i:s', $next_reset) . " ({$days_until}天后)\n";
-        }
+foreach ((array)$users as $user) {
+    echo "   UID {$user['uid']} ({$user['username']}): 已用 " . round(intval($user['traffic_used']) / 1048576, 2) . " MB, 额外 " . round(intval($user['u_traffic_quota']) / 1048576, 2) . " MB, 上次重置 " . ($user['last_traffic_reset_time'] ?? '未设置') . "\n";
+    if (!empty($user['last_traffic_reset_time']) && $reset_interval > 0) {
+        $next_reset = strtotime($user['last_traffic_reset_time']) + ($reset_interval * 86400);
+        $days_until = max(0, ceil(($next_reset - time()) / 86400));
+        echo "     下次重置: " . date('Y-m-d H:i:s', $next_reset) . " ({$days_until}天后)\n";
     }
-    echo "\n";
 }
 
- 
-echo "4. 检查流量日志:\n";
-$log_count = $DB->getColumn("SELECT COUNT(*) FROM pre_traffic_log");
+echo "\n4. 流量日志统计:\n";
+$log_count = intval($DB->getColumn("SELECT COUNT(*) FROM pre_traffic_log"));
 echo "   总日志条数: {$log_count}\n";
-
 if ($log_count > 0) {
-    $recent_log = $DB->getRow("SELECT created_at FROM pre_traffic_log ORDER BY created_at DESC LIMIT 1");
-    echo "   最近记录时间: {$recent_log['created_at']}\n";
+    $recent_log = $DB->getRow("SELECT created_at FROM pre_traffic_log ORDER BY id DESC LIMIT 1");
+    echo "   最近记录时间: " . ($recent_log['created_at'] ?? '无') . "\n";
 }
-echo "\n";
 
- 
-echo "5. 修复选项:\n";
-echo "   [1] 修复缺失的数据库字段\n";
-echo "   [2] 重置所有用户的重置时间\n";
-echo "   [3] 检查特定用户的状态\n";
-echo "   [4] 测试重置功能\n";
-echo "   [0] 退出\n\n";
+if ($isCli) {
+    echo "\n5. CLI 修复选项:\n";
+    echo "   [1] 修复缺失的数据库字段\n";
+    echo "   [2] 为缺失基准时间的用户补充重置时间\n";
+    echo "   [3] 检查指定用户状态\n";
+    echo "   [4] 执行一次到期用户重置检查\n";
+    echo "   [0] 退出\n\n";
+    echo "请选择操作 (0-4): ";
 
-echo "请选择操作 (0-4): ";
-
- 
-if (php_sapi_name() === 'cli') {
     $handle = fopen("php://stdin", "r");
-    $choice = trim(fgets($handle));
+    $choice = trim((string)fgets($handle));
     fclose($handle);
-    
+
     switch ($choice) {
         case '1':
-            echo "\n正在修复数据库字段...\n";
-            
-             
-            foreach ($required_fields as $field) {
-                $exists = false;
-                foreach ($columns as $col) {
-                    if ($col['Field'] == $field) {
-                        $exists = true;
-                        break;
-                    }
-                }
-                
-                if (!$exists) {
-                    switch ($field) {
-                        case 'traffic_used':
-                            $DB->exec("ALTER TABLE pre_user ADD `traffic_used` bigint(20) unsigned NOT NULL DEFAULT '0'");
-                            echo "   ✅ 添加了 traffic_used 字段\n";
-                            break;
-                        case 'last_traffic_reset_time':
-                            $DB->exec("ALTER TABLE pre_user ADD `last_traffic_reset_time` datetime DEFAULT NULL");
-                            $DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE last_traffic_reset_time IS NULL");
-                            echo "   ✅ 添加了 last_traffic_reset_time 字段\n";
-                            break;
-                        case 'u_traffic_quota':
-                            $DB->exec("ALTER TABLE pre_user ADD `u_traffic_quota` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '用户额外流量配额'");
-                            echo "   ✅ 添加了 u_traffic_quota 字段\n";
-                            break;
-                    }
-                }
+            if (!isset($colNames['traffic_used'])) {
+                $DB->exec("ALTER TABLE pre_user ADD `traffic_used` bigint(20) unsigned NOT NULL DEFAULT '0'");
+                echo "   已添加 traffic_used\n";
             }
-            echo "数据库字段修复完成！\n";
+            if (!isset($colNames['last_traffic_reset_time'])) {
+                $DB->exec("ALTER TABLE pre_user ADD `last_traffic_reset_time` datetime DEFAULT NULL");
+                $DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE last_traffic_reset_time IS NULL");
+                echo "   已添加 last_traffic_reset_time\n";
+            }
+            if (!isset($colNames['u_traffic_quota'])) {
+                $DB->exec("ALTER TABLE pre_user ADD `u_traffic_quota` bigint(20) unsigned NOT NULL DEFAULT '0'");
+                echo "   已添加 u_traffic_quota\n";
+            }
+            if (!isset($colNames['ban_until'])) {
+                $DB->exec("ALTER TABLE pre_user ADD `ban_until` datetime DEFAULT NULL AFTER `enable`");
+                echo "   已添加 ban_until\n";
+            }
+            echo "完成。\n";
             break;
-            
+
         case '2':
-            echo "\n正在重置所有用户的重置时间...\n";
-            $result = $DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW()");
-            echo "   ✅ 重置了 {$result} 个用户的重置时间\n";
+            $result = $DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE last_traffic_reset_time IS NULL");
+            echo "   已补充 " . intval($result) . " 个用户的基准时间\n";
             break;
-            
+
         case '3':
-            echo "\n请输入用户ID: ";
+            echo "请输入用户ID: ";
             $handle = fopen("php://stdin", "r");
-            $uid = intval(trim(fgets($handle)));
+            $targetUid = intval(trim((string)fgets($handle)));
             fclose($handle);
-            
-            if ($uid > 0) {
-                $status = get_traffic_reset_status($uid);
+            if ($targetUid > 0) {
+                $status = get_traffic_reset_status($targetUid);
                 if ($status) {
-                    echo "用户 {$uid} 的流量重置状态:\n";
                     echo "   重置周期: {$status['reset_interval_days']} 天\n";
-                    echo "   上次重置: {$status['last_reset_time']}\n";
-                    echo "   已用流量: " . round($status['traffic_used'] / 1048576, 2) . " MB\n";
-                    echo "   下次重置: {$status['next_reset_time']}\n";
-                    echo "   距离重置: {$status['days_until_reset']} 天\n";
+                    echo "   上次重置: " . ($status['last_reset_time'] ?? '无') . "\n";
+                    echo "   已用流量: " . round(intval($status['traffic_used']) / 1048576, 2) . " MB\n";
+                    echo "   下次重置: " . ($status['next_reset_time'] ?? '无') . "\n";
                 } else {
-                    echo "用户 {$uid} 不存在！\n";
+                    echo "   用户不存在\n";
                 }
             }
             break;
-            
+
         case '4':
-            echo "\n正在测试重置功能...\n";
-             
-            $test_user = $DB->getRow("SELECT uid FROM pre_user LIMIT 1");
-            if ($test_user) {
-                $result = reset_traffic_quota_if_needed($test_user['uid']);
-                echo "   测试用户 {$test_user['uid']}: " . ($result ? "需要重置" : "无需重置") . "\n";
-            } else {
-                echo "   没有找到测试用户\n";
+            $all = $DB->getAll("SELECT uid FROM pre_user");
+            $resetCount = 0;
+            foreach ((array)$all as $u) {
+                if (reset_traffic_quota_if_needed(intval($u['uid']))) {
+                    $resetCount++;
+                }
             }
+            echo "   已重置 {$resetCount} 个到期用户\n";
             break;
-            
+
         default:
-            echo "退出\n";
+            echo "已退出\n";
             break;
     }
 }
 
 echo "\n=== 诊断完成 ===\n";
-echo "如果问题仍然存在，请检查:\n";
-echo "1. 系统日志文件\n";
-echo "2. 数据库错误日志\n";
-echo "3. PHP错误日志\n";
-?>

@@ -29,10 +29,28 @@ function generate_share_key($DB, $folder_id) {
 
 $shareKey = isset($_GET['key']) ? trim($_GET['key']) : '';
 $inputPwd = isset($_GET['pwd']) ? trim($_GET['pwd']) : null;
-if($shareKey === '') exit('分享链接无效');
+if($shareKey === ''){
+    render_status_page([
+        'code' => 400,
+        'badge' => '400',
+        'tone' => 'warning',
+        'icon' => 'fa-folder-open-o',
+        'title' => '分享链接无效',
+        'message' => '缺少文件夹分享标识，请检查链接是否完整。',
+    ]);
+}
 
 $folderRow = $DB->getRow("SELECT * FROM pre_folder WHERE share_key=:k LIMIT 1", [':k'=>$shareKey]);
-if(!$folderRow) exit('分享链接不存在或已失效');
+if(!$folderRow){
+    render_status_page([
+        'code' => 404,
+        'badge' => '404',
+        'tone' => 'primary',
+        'icon' => 'fa-folder-open-o',
+        'title' => '文件夹分享不存在或已失效',
+        'message' => '该文件夹分享可能已被取消或目录已被移除。',
+    ]);
+}
 
 $isOwner = $islogin2 && intval($uid) === intval($folderRow['uid']);
 if(intval($folderRow['share_need_pwd']) === 1 && !$isOwner){
@@ -46,127 +64,7 @@ if(intval($folderRow['share_need_pwd']) === 1 && !$isOwner){
     <title>请输入访问密码 - <?php echo $conf['title']; ?></title>
     <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
     <link href="./assets/css/folder-share.css" rel="stylesheet">
-    <style>
-        .pwd-body {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            padding: 20px;
-        }
-        .pwd-card {
-            background: #ffffff;
-            border: 1px solid #e4e7ed;
-            border-radius: 8px;
-            padding: 40px 32px;
-            width: 100%;
-            max-width: 400px;
-            text-align: center;
-            box-shadow: 0 4px 16px rgba(31, 35, 39, 0.08);
-        }
-        .pwd-icon {
-            width: 64px;
-            height: 64px;
-            background: #c0e0f1;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 20px;
-            color: #014f77;
-            font-size: 26px;
-        }
-        .pwd-title {
-            font-size: 22px;
-            font-weight: 700;
-            color: #1f2327;
-            margin-bottom: 8px;
-        }
-        .pwd-subtitle {
-            font-size: 14px;
-            color: #6c757d;
-            margin-bottom: 24px;
-        }
-        .pwd-input-group {
-            position: relative;
-            margin-bottom: 16px;
-        }
-        .pwd-input {
-            width: 100%;
-            height: 48px;
-            padding: 0 16px;
-            border: 1px solid #d8dde5;
-            border-radius: 6px;
-            font-size: 15px;
-            outline: none;
-            background: #ffffff;
-            color: #1f2327;
-        }
-        .pwd-input:focus {
-            border-color: #0284c7;
-            box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
-        }
-        .pwd-btn {
-            width: 100%;
-            height: 44px;
-            background: #c0e0f1;
-            color: #014f77;
-            border: 1px solid #c0e0f1;
-            border-radius: 6px;
-            font-size: 15px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background-color 0.15s ease;
-        }
-        .pwd-btn:hover {
-            background: #9fd0ea;
-            color: #013550;
-        }
-        .pwd-back {
-            margin-top: 24px;
-            font-size: 14px;
-        }
-        .pwd-back a {
-            color: var(--primary);
-            text-decoration: none;
-            font-weight: 500;
-        }
-        .pwd-back a:hover {
-            text-decoration: underline;
-        }
-        .pwd-error {
-            background: #fee2e2;
-            color: #dc2626;
-            padding: 14px;
-            border-radius: var(--radius);
-            margin-bottom: 20px;
-            font-size: 14px;
-            display: none;
-            font-weight: 500;
-        }
-        .pwd-error.show {
-            display: block;
-            animation: shake 0.5s ease;
-        }
-        @keyframes shake {
-            0%, 100% { transform: translateX(0); }
-            25% { transform: translateX(-10px); }
-            75% { transform: translateX(10px); }
-        }
-        @media (max-width: 480px) {
-            .pwd-card {
-                padding: 36px 24px;
-            }
-            .pwd-icon {
-                width: 72px;
-                height: 72px;
-                font-size: 28px;
-            }
-            .pwd-title {
-                font-size: 22px;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="assets/css/folder.css?v=1">
 </head>
 <body class="pwd-body">
     <div class="pwd-card">
@@ -306,7 +204,7 @@ function getFileIconClass($type) {
                     公告
                 </div>
                 <div class="notice-content">
-                    <?php echo $folderRow['share_notice']; ?>
+                    <?php echo \lib\HtmlSanitizer::sanitize((string) $folderRow['share_notice']); ?>
                 </div>
             </div>
             <?php } ?>

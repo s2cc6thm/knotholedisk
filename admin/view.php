@@ -5,26 +5,39 @@ include("../includes/common.php");
 if ($islogin == 1) {
 } else exit();
 
-$urlarr = explode('/', $_SERVER['PATH_INFO']);
-if (($length = count($urlarr)) > 1) {
-    $url = $urlarr[$length - 1];
-}
-$extension = explode('&', $url);
-if (($length = count($extension)) > 1) {
-    $pwd = $extension[$length - 1];
+$hash = isset($_GET['hash']) ? trim((string) $_GET['hash']) : '';
+if ($hash === '') {
+    $url = '';
+    if (!empty($_SERVER['PATH_INFO'])) {
+        $urlarr = explode('/', $_SERVER['PATH_INFO']);
+        $url = $urlarr[count($urlarr) - 1];
+    } elseif (!empty($_SERVER['REQUEST_URI'])) {
+        $requestUri = explode('?', $_SERVER['REQUEST_URI'])[0];
+        if (preg_match('#/view\.php/(.+)$#', $requestUri, $matches)) {
+            $url = $matches[1];
+        }
+    }
+    $extension = explode('&', $url);
     $url = $extension[0];
-}
-
-if (strpos($url, ".")) {
-    $hash = substr($url, 0, strpos($url, "."));
-    $type = substr($url, strpos($url, ".") + 1);
-} else {
     $hash = $url;
+}
+if (strpos($hash, '.') !== false) {
+    $hash = substr($hash, 0, strpos($hash, '.'));
 }
 
 $row = $DB->getRow("SELECT * FROM `pre_file` WHERE `hash`=:hash limit 1", [':hash' => $hash]);
 if (!$row || !$stor->exists($row['hash'])) {
-    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><title>文件不存在</title></head><body style="display:flex;justify-content:center;align-items:center;height:100vh;margin:0;font-family:sans-serif;"><div style="text-align:center;"><h1 style="color:#ef4444;">文件不存在</h1><p>该文件可能已被删除或不存在</p></div></body></html>');
+    render_status_page([
+        'code' => 404,
+        'badge' => '404',
+        'tone' => 'primary',
+        'icon' => 'fa-file-o',
+        'title' => '文件不存在',
+        'message' => '该文件可能已被删除或存储实体已丢失。',
+        'actions' => [
+            ['label' => '返回文件管理', 'href' => './file.php', 'icon' => 'fa-arrow-left', 'variant' => 'primary'],
+        ],
+    ]);
 }
 
 $isViewable = is_view($row['type']);

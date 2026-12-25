@@ -11,60 +11,72 @@ if($islogin==1){
 $days = isset($_GET['days']) ? intval($_GET['days']) : 7;
 $days = max(1, min(30, $days));
 
+$date_start = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+$range_start = $date_start . ' 00:00:00';
 
-$date_start = date('Y-m-d', strtotime("-{$days} days"));
+$upload_map = [];
+$upload_rows = $DB->getAll(
+    "SELECT DATE(addtime) AS stat_date, COALESCE(SUM(size), 0) AS total_size FROM pre_file WHERE lifecycle_status='active' AND addtime >= :start GROUP BY DATE(addtime)",
+    [':start' => $range_start]
+);
+foreach ((array)$upload_rows as $r) {
+    $upload_map[$r['stat_date']] = intval($r['total_size']);
+}
 
+$download_map = [];
+$download_rows = $DB->getAll(
+    "SELECT DATE(created_at) AS stat_date, COALESCE(SUM(traffic_size), 0) AS total_size FROM pre_traffic_log WHERE access_type IN ('download','preview') AND created_at >= :start GROUP BY DATE(created_at)",
+    [':start' => $range_start]
+);
+foreach ((array)$download_rows as $r) {
+    $download_map[$r['stat_date']] = intval($r['total_size']);
+}
 
 $daily_stats = [];
 for($i=$days-1; $i>=0; $i--){
     $date = date('Y-m-d', strtotime("-{$i} days"));
-    $upload = $DB->getColumn("SELECT SUM(size) FROM pre_file WHERE addtime LIKE '{$date}%'");
-    $download = $DB->getColumn("SELECT SUM(traffic_size) FROM pre_traffic_log WHERE access_type='download' AND created_at LIKE '{$date}%'");
     $daily_stats[] = [
         'date' => $date,
-        'upload' => $upload ?: 0,
-        'download' => $download ?: 0
+        'upload' => $upload_map[$date] ?? 0,
+        'download' => $download_map[$date] ?? 0
     ];
 }
 
+$today_start = date('Y-m-d') . ' 00:00:00';
+$today_upload = intval($DB->getColumn("SELECT COALESCE(SUM(size), 0) FROM pre_file WHERE lifecycle_status='active' AND addtime >= :start", [':start' => $today_start]));
+$today_download = intval($DB->getColumn("SELECT COALESCE(SUM(traffic_size), 0) FROM pre_traffic_log WHERE access_type IN ('download','preview') AND created_at >= :start", [':start' => $today_start]));
 
-$today = date('Y-m-d');
-$today_upload = $DB->getColumn("SELECT SUM(size) FROM pre_file WHERE addtime LIKE '{$today}%'");
-$today_download = $DB->getColumn("SELECT SUM(traffic_size) FROM pre_traffic_log WHERE access_type='download' AND created_at LIKE '{$today}%'");
-
-
-$total_upload = $DB->getColumn("SELECT SUM(size) FROM pre_file");
-$total_download = $DB->getColumn("SELECT SUM(traffic_size) FROM pre_traffic_log WHERE access_type='download'");
-$total_files = $DB->getColumn("SELECT COUNT(*) FROM pre_file");
-$total_users = $DB->getColumn("SELECT COUNT(*) FROM pre_user");
+$total_upload = intval($DB->getColumn("SELECT COALESCE(SUM(size), 0) FROM pre_file WHERE lifecycle_status='active'"));
+$total_download = intval($DB->getColumn("SELECT COALESCE(SUM(traffic_size), 0) FROM pre_traffic_log WHERE access_type IN ('download','preview')"));
+$total_files = intval($DB->getColumn("SELECT COUNT(*) FROM pre_file WHERE lifecycle_status='active'"));
+$total_users = intval($DB->getColumn("SELECT COUNT(*) FROM pre_user"));
 
 
 function formatBytes($bytes){
-    $bytes = intval($bytes);
+    $bytes = floatval($bytes);
     if($bytes >= 1073741824) return round($bytes / 1073741824, 2) . ' GB';
     if($bytes >= 1048576) return round($bytes / 1048576, 2) . ' MB';
     if($bytes >= 1024) return round($bytes / 1024, 2) . ' KB';
-    if($bytes > 0) return $bytes . ' B';
+    if($bytes > 0) return intval($bytes) . ' B';
     return '0 B';
 }
 
 
-$download_top = $DB->query("SELECT f.name, f.hash, f.size, COUNT(d.id) as download_count, SUM(d.traffic_size) as total_size 
+$download_top = $DB->query("SELECT f.name, f.hash, f.size, COUNT(d.id) as download_count, COALESCE(SUM(d.traffic_size), 0) as total_size 
     FROM pre_file f 
-    LEFT JOIN pre_traffic_log d ON f.hash=d.file_hash AND d.access_type='download' AND d.created_at>='{$date_start}'
+    INNER JOIN pre_traffic_log d ON f.hash=d.file_hash AND d.access_type IN ('download','preview') AND d.created_at>='{$range_start}'
+    WHERE f.lifecycle_status='active'
     GROUP BY f.hash, f.name, f.size
-    HAVING download_count > 0
-    ORDER BY download_count DESC 
+    ORDER BY total_size DESC, download_count DESC 
     LIMIT 10");
 if($download_top === false) $download_top = [];
 
 
-$user_top = $DB->query("SELECT u.uid, u.username, u.nickname, COUNT(f.id) as file_count, SUM(f.size) as total_size 
+$user_top = $DB->query("SELECT u.uid, u.username, u.nickname, COUNT(f.id) as file_count, COALESCE(SUM(f.size), 0) as total_size 
     FROM pre_user u 
-    LEFT JOIN pre_file f ON u.uid=f.uid AND f.addtime>='{$date_start} 00:00:00'
+    INNER JOIN pre_file f ON u.uid=f.uid AND f.lifecycle_status='active' AND f.addtime>='{$range_start}'
     GROUP BY u.uid, u.username, u.nickname
-    HAVING file_count > 0
-    ORDER BY file_count DESC 
+    ORDER BY total_size DESC, file_count DESC 
     LIMIT 10");
 if($user_top === false) $user_top = [];
 ?>
@@ -195,7 +207,7 @@ if($user_top === false) $user_top = [];
                             </td>
                             <td>
                                 <div class="file-name" style="max-width: 200px;">
-                                    <a href="<?php echo $row['hash'].'.'.(pathinfo($row['name'], PATHINFO_EXTENSION)?:'file'); ?>" target="_blank">
+                                    <a href="../file.php?hash=<?php echo urlencode($row['hash']); ?>" target="_blank">
                                         <?php echo htmlspecialchars($row['name']); ?>
                                     </a>
                                 </div>
@@ -380,9 +392,9 @@ var pieCtx = document.getElementById('pieChart').getContext('2d');
 var pieChart = new Chart(pieCtx, {
     type: 'doughnut',
     data: {
-        labels: ['上传流量', '下载流量'],
+        labels: ['上传流量 (MB)', '下载/预览流量 (MB)'],
         datasets: [{
-            data: [<?php echo $total_upload ?: 0; ?>, <?php echo $total_download ?: 0; ?>],
+            data: [<?php echo round($total_upload / 1048576, 2); ?>, <?php echo round($total_download / 1048576, 2); ?>],
             backgroundColor: ['#0d9488', '#3b82f6'],
             borderWidth: 0
         }]

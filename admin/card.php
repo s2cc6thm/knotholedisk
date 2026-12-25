@@ -4,76 +4,81 @@ include("../includes/common.php");
 $title='卡密管理';
 
 
-
-
-if($islogin!=1){
-	if(isset($_POST['action']) || isset($_POST['do']) || (isset($_GET['do']) && $_GET['do']=='del')){
-		exit('{"code":-1,"msg":"未登录"}');
-	}
+function card_json(array $payload, int $status = 200): void
+{
+	header('Content-Type: application/json; charset=UTF-8');
+	http_response_code($status);
+	echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+	exit;
 }
 
+if ($islogin != 1) {
+	if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' || isset($_GET['do'])) {
+		card_json(['code' => -1, 'msg' => '未登录'], 401);
+	}
+	header('Location: ./login.php');
+	exit;
+}
 
-if(isset($_POST['ids']) && isset($_POST['do'])){
-	$ids = $_POST['ids'];
-	$do = $_POST['do'];
-	if($do=='del'){
-		$quoted = array();
-		foreach($ids as $id){
-			$quoted[] = "'".intval($id)."'";
+$csrf = csrf_token();
+
+if (isset($_GET['do']) && $_GET['do'] === 'del') {
+	card_json(['code' => -1, 'msg' => '请使用受保护的 POST 请求'], 405);
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+	if (!checkRefererHost() || !isset($_POST['csrf_token']) || !hash_equals($csrf, (string) $_POST['csrf_token'])) {
+		card_json(['code' => -1, 'msg' => '请求验证失败，请刷新页面后重试'], 403);
+	}
+	if (isset($_POST['ids'], $_POST['do']) && $_POST['do'] === 'del') {
+		$ids = is_array($_POST['ids']) ? array_values(array_unique(array_filter(array_map('intval', $_POST['ids']), static fn($id) => $id > 0))) : [];
+		if (!$ids) card_json(['code' => -1, 'msg' => '请选择要删除的卡密'], 400);
+		$marks = [];
+		$params = [];
+		foreach ($ids as $index => $id) {
+			$marks[] = ':id' . $index;
+			$params[':id' . $index] = $id;
 		}
-		$DB->exec("DELETE FROM pre_card WHERE id IN (" . implode(',', $quoted) . ")");
-		exit('{"code":0,"msg":"删除成功"}');
+		$DB->exec('DELETE FROM pre_card WHERE id IN (' . implode(',', $marks) . ')', $params);
+		card_json(['code' => 0, 'msg' => '删除成功']);
 	}
-}
-
-
-if(isset($_GET['do']) && $_GET['do']=='del'){
-	$id = intval($_GET['id']);
-	$DB->exec("DELETE FROM pre_card WHERE id='{$id}'");
-	exit('{"code":0,"msg":"删除成功"}');
-}
-
-
-if(isset($_POST['action']) && $_POST['action']=='generate'){
-	try {
-		$count = intval($_POST['count']);
-		$type = $_POST['type'];
-		$value = intval($_POST['value']);
-		$days = intval($_POST['days']);
-		
-		if($count<1 || $count>100) exit('{"code":-1,"msg":"生成数量必须在1-100之间"}');
-		if($value<1) exit('{"code":-1,"msg":"数值必须大于0"}');
-		
-		$generated = 0;
-		for($i=0; $i<$count; $i++){
-			$card_code = strtoupper(md5(uniqid(rand(), true)));
-			$card_code = substr($card_code, 0, 4).'-'.substr($card_code, 4, 4).'-'.substr($card_code, 8, 4).'-'.substr($card_code, 12, 4);
-			
-			$storage_quota = 0;
-			$traffic_quota = 0;
-			if($type=='storage') $storage_quota = $value * 1024 * 1024;
-			elseif($type=='traffic') $traffic_quota = $value * 1024 * 1024;
-			elseif($type=='both') { $storage_quota = $value * 1024 * 1024; $traffic_quota = $value * 1024 * 1024; }
-			
-			$admin_uid = 1;
-			$result = $DB->exec("INSERT INTO pre_card (card_code,card_type,storage_quota,traffic_quota,expire_days,created_by,created_at) VALUES ('{$card_code}','{$type}',{$storage_quota},{$traffic_quota},{$days},{$admin_uid},NOW())");
-			if($result === false) {
-				throw new Exception('数据库插入失败');
-			}
-			$generated++;
+	if (($_POST['action'] ?? '') === 'delete') {
+		$id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if ($id === false) card_json(['code' => -1, 'msg' => '卡密记录无效'], 400);
+		$DB->exec('DELETE FROM pre_card WHERE id=:id', [':id' => $id]);
+		card_json(['code' => 0, 'msg' => '删除成功']);
+	}
+	if (($_POST['action'] ?? '') === 'generate') {
+		$count = intval($_POST['count'] ?? 0);
+		$type = (string) ($_POST['type'] ?? '');
+		$value = intval($_POST['value'] ?? 0);
+		$days = intval($_POST['days'] ?? 0);
+		if ($count < 1 || $count > 100) card_json(['code' => -1, 'msg' => '生成数量必须在 1-100 之间'], 400);
+		if (!in_array($type, ['storage', 'traffic', 'both', 'vip'], true)) card_json(['code' => -1, 'msg' => '卡密类型无效'], 400);
+		if ($value < 1 || $value > 1000000) card_json(['code' => -1, 'msg' => '数值必须在 1-1000000 之间'], 400);
+		if ($days < 0 || $days > 36500) card_json(['code' => -1, 'msg' => '有效期无效'], 400);
+		$storageQuota = in_array($type, ['storage', 'both'], true) ? $value * 1048576 : 0;
+		$trafficQuota = in_array($type, ['traffic', 'both'], true) ? $value * 1048576 : 0;
+		for ($i = 0; $i < $count; $i++) {
+			$rawCode = strtoupper(bin2hex(random_bytes(8)));
+			$cardCode = substr($rawCode, 0, 4) . '-' . substr($rawCode, 4, 4) . '-' . substr($rawCode, 8, 4) . '-' . substr($rawCode, 12, 4);
+			$result = $DB->exec('INSERT INTO pre_card (card_code,card_type,storage_quota,traffic_quota,expire_days,created_by,created_at) VALUES (:card_code,:card_type,:storage_quota,:traffic_quota,:expire_days,:created_by,NOW())', [
+				':card_code' => $cardCode,
+				':card_type' => $type,
+				':storage_quota' => $storageQuota,
+				':traffic_quota' => $trafficQuota,
+				':expire_days' => $days,
+				':created_by' => 1,
+			]);
+			if ($result === false) card_json(['code' => -1, 'msg' => '生成失败，请稍后重试'], 500);
 		}
-		
-		exit('{"code":0,"msg":"成功生成 '.$generated.' 张卡密"}');
-	} catch (Exception $e) {
-		exit('{"code":-1,"msg":"'.$e->getMessage().'"}');
+		card_json(['code' => 0, 'msg' => '成功生成 ' . $count . ' 张卡密']);
 	}
+	card_json(['code' => -1, 'msg' => '无效操作'], 400);
 }
 
 
 include './head.php';
-
-if($islogin==1){
-}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
 
 function display_status($status){
 	if($status=='0')return '<span class="status-badge unused">未使用</span>';
@@ -88,32 +93,41 @@ function display_type($type){
 }
 
 
-$kw = isset($_GET['kw']) ? trim($_GET['kw']) : '';
+$kw = isset($_GET['kw']) ? trim((string) $_GET['kw']) : '';
 $status = isset($_GET['status']) ? intval($_GET['status']) : -1;
-$type = isset($_GET['type']) ? $_GET['type'] : '';
+if (!in_array($status, [-1, 0, 1, 2], true)) $status = -1;
+$type = isset($_GET['type']) ? (string) $_GET['type'] : '';
+$allowedTypes = ['storage', 'traffic', 'both', 'vip'];
+if (!in_array($type, $allowedTypes, true)) $type = '';
 
 
-$sql = "1=1";
+$where = [];
+$params = [];
 if($kw){
-	$sql .= " AND (card_code LIKE '%{$kw}%' OR used_uid LIKE '%{$kw}%')";
+	$where[] = '(card_code LIKE :kw_card OR used_uid LIKE :kw_uid)';
+	$params[':kw_card'] = '%' . $kw . '%';
+	$params[':kw_uid'] = '%' . $kw . '%';
 }
 if($status>=0){
-	$sql .= " AND status={$status}";
+	$where[] = 'status=:status';
+	$params[':status'] = $status;
 }
 if($type){
-	$sql .= " AND card_type='{$type}'";
+	$where[] = 'card_type=:card_type';
+	$params[':card_type'] = $type;
 }
+$sql = $where ? implode(' AND ', $where) : '1=1';
 
 
 $page = isset($_GET['page']) ? intval($_GET['page']) : 1;
 $pagesize = 20;
-$total = $DB->getColumn("SELECT count(*) FROM pre_card WHERE {$sql}");
+$total = $DB->getColumn("SELECT count(*) FROM pre_card WHERE {$sql}", $params);
 $pages = ceil($total / $pagesize);
 $page = max(1, min($page, $pages));
 $offset = ($page - 1) * $pagesize;
 
 
-$rs = $DB->query("SELECT * FROM pre_card WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pagesize}");
+$rs = $DB->query("SELECT * FROM pre_card WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pagesize}", $params);
 
 
 function formatBytes($bytes){
@@ -244,7 +258,7 @@ function formatBytes($bytes){
                     <?php $rowCount = 0; while($row = $rs->fetch()): $rowCount++; ?>
                     <tr>
                         <td><input type="checkbox" name="ids[]" value="<?php echo $row['id']; ?>"></td>
-                        <td class="col-id"><?php echo $row['id']; ?></td>
+                        <td class="col-id"><?php echo intval($row['id']); ?></td>
                         <td>
                             <code style="font-family: monospace; background: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-size: 13px;"><?php echo htmlspecialchars($row['card_code']); ?></code>
                         </td>
@@ -260,11 +274,11 @@ function formatBytes($bytes){
                             <div><i class="fa fa-clock-o"></i> <?php echo $row['expire_days']; ?> 天</div>
                             <?php endif; ?>
                         </td>
-                        <td><?php echo $row['created_at']; ?></td>
+                        <td><?php echo htmlspecialchars((string) $row['created_at'], ENT_QUOTES, 'UTF-8'); ?></td>
                         <td class="col-status"><?php echo display_status($row['status']); ?></td>
                         <td class="col-date">
                             <?php if($row['status']==1): ?>
-                            <div class="primary"><?php echo $row['used_time']; ?></div>
+                            <div class="primary"><?php echo htmlspecialchars((string) $row['used_time'], ENT_QUOTES, 'UTF-8'); ?></div>
                             <div class="secondary"><?php echo htmlspecialchars($row['used_uid']); ?></div>
                             <?php else: ?>
                             <span class="text-muted">-</span>
@@ -272,7 +286,7 @@ function formatBytes($bytes){
                         </td>
                         <td class="col-actions">
                             <div class="action-group">
-                                <button type="button" class="btn-action delete" onclick="delCard('<?php echo $row['id']; ?>')" title="删除"><i class="fa fa-trash"></i></button>
+                                <button type="button" class="btn-action delete" onclick="delCard(<?php echo intval($row['id']); ?>)" title="删除"><i class="fa fa-trash"></i></button>
                             </div>
                         </td>
                     </tr>
@@ -333,6 +347,7 @@ function formatBytes($bytes){
         </div>
         <div class="custom-modal-body">
             <form id="generateForm">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="form-row">
                     <label class="form-label">生成数量</label>
                     <input type="number" class="form-input" name="count" value="10" min="1" max="100" required>
@@ -408,7 +423,7 @@ function batchAction(action) {
     
     if(!confirm('确定要删除选中的 ' + ids.length + ' 张卡密吗？')) return;
     
-    $.post('./card.php', {ids: ids, do: action}, function(data) {
+    $.post('./card.php', {ids: ids, do: action, csrf_token: document.querySelector('#generateForm [name="csrf_token"]').value}, function(data) {
         if(data.code === 0) {
             alert(data.msg);
             location.reload();
@@ -423,7 +438,7 @@ function batchAction(action) {
 
 function delCard(id) {
     if(!confirm('确定要删除该卡密吗？')) return;
-    $.get('./card.php?do=del&id=' + id, function(data) {
+    $.post('./card.php', {action: 'delete', id: id, csrf_token: document.querySelector('#generateForm [name="csrf_token"]').value}, function(data) {
         if(data.code === 0) {
             alert(data.msg);
             location.reload();
@@ -473,6 +488,7 @@ function generateCards() {
         type: 'POST',
         data: {
             action: 'generate',
+            csrf_token: formData.get('csrf_token'),
             count: formData.get('count'),
             type: formData.get('type'),
             value: formData.get('value'),

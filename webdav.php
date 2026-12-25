@@ -28,15 +28,25 @@ function webdav_request_path() {
 }
 
 function webdav_account() {
-    global $DB;
+    global $DB, $clientip;
     $username = $_SERVER['PHP_AUTH_USER'] ?? '';
     $password = $_SERVER['PHP_AUTH_PW'] ?? '';
     if ($username === '' && !empty($_SERVER['HTTP_AUTHORIZATION']) && stripos($_SERVER['HTTP_AUTHORIZATION'], 'Basic ') === 0) {
         $decoded = base64_decode(substr($_SERVER['HTTP_AUTHORIZATION'], 6), true);
         if ($decoded !== false && strpos($decoded, ':') !== false) list($username, $password) = explode(':', $decoded, 2);
     }
+    if ($username !== '' && !\lib\LoginRateLimiter::isAllowed('webdav', (string) $clientip, 30, 900)) {
+        header('WWW-Authenticate: Basic realm="WebDAV", charset="UTF-8"');
+        webdav_fail(429, 'Too many authentication attempts');
+    }
     $account = $username === '' ? false : $DB->getRow('SELECT * FROM pre_webdav_account WHERE username=:username AND enabled=1 LIMIT 1', [':username'=>$username]);
-    if ($account && password_verify($password, $account['password_hash'])) return $account;
+    if ($account && password_verify($password, $account['password_hash'])) {
+        \lib\LoginRateLimiter::reset('webdav', (string) $clientip, 30, 900);
+        return $account;
+    }
+    if ($username !== '') {
+        \lib\LoginRateLimiter::recordFailure('webdav', (string) $clientip, 30, 900);
+    }
     header('WWW-Authenticate: Basic realm="WebDAV", charset="UTF-8"');
     webdav_fail(401);
 }
@@ -125,7 +135,7 @@ function webdav_put($account, $parts) {
     $hash = md5_file($tmp);
     $oldSize = $old ? intval($old['size']) : 0;
     $user = $DB->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid'=>$account['uid']]);
-    $limit = max(0, floatval($GLOBALS['conf']['user_storage_quota'] ?? 0) * 1048576 + intval($user['u_storage_quota'] ?? 0));
+    $limit = get_user_storage_limit_bytes($user);
     if ($limit > 0 && intval($user['storage_used']) + $size - $oldSize > $limit) { unlink($tmp); webdav_fail(507); }
     $type = get_file_ext($name);
     if (!$stor->exists($hash) && !$stor->savefile($hash, $tmp, $_SERVER['CONTENT_TYPE'] ?? minetype($type))) { unlink($tmp); webdav_fail(500); }
@@ -134,10 +144,12 @@ function webdav_put($account, $parts) {
         $DB->exec('UPDATE pre_file SET type=:type,size=:size,hash=:hash,addtime=NOW(),lasttime=NOW(),ip=:ip WHERE id=:id AND uid=:uid', [':type'=>$type, ':size'=>$size, ':hash'=>$hash, ':ip'=>$clientip, ':id'=>$old['id'], ':uid'=>$account['uid']]);
         $DB->exec('UPDATE pre_user SET storage_used=GREATEST(0,storage_used+:delta) WHERE uid=:uid', [':delta'=>$size-$oldSize, ':uid'=>$account['uid']]);
         if ($old['hash'] !== $hash && intval($DB->getColumn('SELECT COUNT(*) FROM pre_file WHERE hash=:hash', [':hash'=>$old['hash']])) === 1 && $stor->exists($old['hash'])) $stor->delete($old['hash']);
+        if ($size > $oldSize) check_and_send_quota_alert(intval($account['uid']), 'storage');
         http_response_code(204);
     } else {
         $DB->exec('INSERT INTO pre_file (name,type,size,hash,addtime,ip,hide,pwd,uid,folder_id,direct_share_enabled,normal_share_enabled) VALUES (:name,:type,:size,:hash,NOW(),:ip,0,NULL,:uid,:folder,0,0)', [':name'=>$name, ':type'=>$type, ':size'=>$size, ':hash'=>$hash, ':ip'=>$clientip, ':uid'=>$account['uid'], ':folder'=>$folderId]);
         $DB->exec('UPDATE pre_user SET storage_used=storage_used+:size WHERE uid=:uid', [':size'=>$size, ':uid'=>$account['uid']]);
+        check_and_send_quota_alert(intval($account['uid']), 'storage');
         http_response_code(201);
     }
 }
@@ -170,17 +182,11 @@ if ($method === 'PROPFIND') {
 if ($method === 'GET' || $method === 'HEAD') {
     if (!$target) webdav_fail(404);
     if ($target['kind'] === 'folder') { header('Content-Type: httpd/unix-directory'); exit; }
-    $webdavUser = $DB->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid'=>$account['uid']]);
-    if ($method === 'GET') {
-        $quota = check_user_quota($webdavUser, false, 'traffic');
-        if ($quota['code'] !== 0) webdav_fail(403, $quota['msg'] ?? 'Traffic quota exceeded');
-    }
     header('Content-Type: ' . minetype($target['row']['type']));
     header('Content-Length: ' . intval($target['row']['size']));
     header('ETag: "' . $target['row']['hash'] . '"');
     if ($method === 'GET') {
         $DB->exec('UPDATE pre_file SET count=count+1,lasttime=NOW() WHERE id=:id', [':id'=>$target['row']['id']]);
-        update_traffic_usage($account['uid'], $clientip, intval($target['row']['size']));
         $stor->downfile($target['row']['hash']);
     }
     exit;
@@ -236,10 +242,11 @@ elseif ($method === 'MKCOL') {
     if ($method === 'COPY') {
         $file = $target['row'];
         $copyUser = $DB->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid'=>$account['uid']]);
-        $copyLimit = max(0, floatval($conf['user_storage_quota'] ?? 0) * 1048576 + intval($copyUser['u_storage_quota'] ?? 0));
+        $copyLimit = get_user_storage_limit_bytes($copyUser);
         if ($copyLimit > 0 && intval($copyUser['storage_used']) + intval($file['size']) > $copyLimit) webdav_fail(507);
         $DB->exec('INSERT INTO pre_file (name,type,size,hash,addtime,ip,hide,pwd,uid,folder_id,direct_share_enabled,normal_share_enabled) VALUES (:name,:type,:size,:hash,NOW(),:ip,:hide,:pwd,:uid,:folder,0,0)', [':name'=>$destinationName, ':type'=>$file['type'], ':size'=>$file['size'], ':hash'=>$file['hash'], ':ip'=>$clientip, ':hide'=>$file['hide'], ':pwd'=>$file['pwd'], ':uid'=>$account['uid'], ':folder'=>$destinationFolderId]);
         $DB->exec('UPDATE pre_user SET storage_used=storage_used+:size WHERE uid=:uid', [':size'=>$file['size'], ':uid'=>$account['uid']]);
+        check_and_send_quota_alert(intval($account['uid']), 'storage');
     } elseif ($target['kind'] === 'file') {
         $DB->exec('UPDATE pre_file SET name=:name,folder_id=:folder WHERE id=:id AND uid=:uid', [':name'=>$destinationName, ':folder'=>$destinationFolderId, ':id'=>$target['row']['id'], ':uid'=>$account['uid']]);
     } else {

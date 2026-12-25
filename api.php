@@ -223,9 +223,17 @@ function cloud_api_login_user(array $params): array
     $username = trim((string)($params['username'] ?? ''));
     $password = (string)($params['password'] ?? '');
     if ($username === '' || $password === '') cloud_api_error(-2, '用户名和密码不能为空');
+    if (!\lib\LoginRateLimiter::isAllowed('user', (string) $clientip, 10, 900)) cloud_api_error(-8, '登录尝试过多，请 15 分钟后重试');
     $user = $DB->getRow("SELECT * FROM pre_user WHERE username=:username LIMIT 1", [':username' => $username]);
-    if (!$user || !password_verify($password, (string)$user['password'])) cloud_api_error(-1, '用户名或密码错误');
-    if (intval($user['enable']) !== 1) cloud_api_error(-4, '账号已被禁用');
+    if (!$user || !password_verify($password, (string)$user['password'])) {
+        \lib\LoginRateLimiter::recordFailure('user', (string) $clientip, 10, 900);
+        cloud_api_error(-1, '用户名或密码错误');
+    }
+    if (intval($user['enable']) !== 1) {
+        \lib\LoginRateLimiter::recordFailure('user', (string) $clientip, 10, 900);
+        cloud_api_error(-4, '账号已被禁用');
+    }
+    \lib\LoginRateLimiter::reset('user', (string) $clientip, 10, 900);
     $DB->exec("UPDATE pre_user SET loginip=:loginip, login_count=login_count+1, lasttime=NOW() WHERE uid=:uid", [':loginip' => $clientip, ':uid' => intval($user['uid'])]);
     $issued = cloud_api_issue_token($user);
     return [

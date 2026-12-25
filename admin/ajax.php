@@ -14,8 +14,8 @@ case 'getcount':
 	$thtime=date("Y-m-d").' 00:00:00';
 	$lastday=date("Y-m-d",strtotime("-1 day")).' 00:00:00';
 	$count1=$DB->getColumn("SELECT count(*) from pre_file");
-	$count2=$DB->getColumn("SELECT count(*) from pre_file WHERE addtime>='$thtime'");
-	$count3=$DB->getColumn("SELECT count(*) from pre_file WHERE addtime>='$lastday' AND addtime<'$thtime'");
+	$count2=$DB->getColumn("SELECT count(*) from pre_file WHERE addtime>=:thtime", [':thtime'=>$thtime]);
+	$count3=$DB->getColumn("SELECT count(*) from pre_file WHERE addtime>=:lastday AND addtime<:thtime", [':lastday'=>$lastday, ':thtime'=>$thtime]);
 	$count4=$DB->getColumn("SELECT count(*) from pre_user");
 
 	$result=["code"=>0,"count1"=>$count1,"count2"=>$count2,"count3"=>$count3,"count4"=>$count4];
@@ -117,6 +117,21 @@ case 'set':
 		if(!preg_match('/^\d{1,4}$/', $messageRateLimit) || intval($messageRateLimit) > 1000) exit('{"code":-1,"msg":"消息发送频率限制无效"}');
 		$_POST['message_rate_limit'] = (string) intval($messageRateLimit);
 	}
+	if(isset($_POST['ip_type'])){
+		$ipType = filter_var($_POST['ip_type'], FILTER_VALIDATE_INT);
+		if($ipType === false || !in_array($ipType, [0, 1, 2], true)) exit('{"code":-1,"msg":"访客 IP 来源无效"}');
+		$_POST['ip_type'] = (string) $ipType;
+	}
+	if(isset($_POST['trusted_proxy_ips'])){
+		$rawTrustedProxyIps = trim((string) $_POST['trusted_proxy_ips']);
+		$trustedProxyIps = [];
+		foreach($rawTrustedProxyIps === '' ? [] : preg_split('/[\s,;|]+/', $rawTrustedProxyIps) as $proxyIp){
+			$proxyIp = trim($proxyIp);
+			if(!filter_var($proxyIp, FILTER_VALIDATE_IP)) exit('{"code":-1,"msg":"可信代理地址无效，请填写 IP 地址并用逗号或换行分隔"}');
+			$trustedProxyIps[$proxyIp] = true;
+		}
+		$_POST['trusted_proxy_ips'] = implode(',', array_keys($trustedProxyIps));
+	}
 	unset($_POST['csrf_token']);
 	foreach($_POST as $k=>$v){
 		saveSetting($k, $v);
@@ -164,10 +179,7 @@ case 'userList':
 	$total = $DB->getColumn("SELECT count(*) from pre_user WHERE{$where}", $params);
 	$list = $DB->getAll("SELECT * FROM pre_user WHERE{$where} order by uid desc limit {$offset},{$limit}", $params);
 	foreach($list as &$u){
-		$storage_quota_mb = isset($conf['user_storage_quota']) ? $conf['user_storage_quota'] : null;
-		$storage_total = ($storage_quota_mb !== null && $storage_quota_mb > 0) ? $storage_quota_mb * 1048576 : 0;
-		$storage_total += isset($u['u_storage_quota']) ? intval($u['u_storage_quota']) : 0;
-		$u['storage_total'] = $storage_total;
+		$u['storage_total'] = get_user_storage_limit_bytes($u);
 		$traffic_info = get_traffic_quota($u['uid']);
 		$u['traffic_total'] = isset($traffic_info['quota_limit']) ? intval($traffic_info['quota_limit']) : 0;
 	}
@@ -176,15 +188,18 @@ case 'userList':
 case 'setUserEnable':
 	$uid=intval($_POST['uid']);
 	$enable=intval($_POST['enable']);
-	$sql = "UPDATE pre_user SET enable='$enable' WHERE uid='$uid'";
-	if($DB->exec($sql)!==false)exit('{"code":0,"msg":"修改用户成功！"}');
+	$sql = $enable === 1
+		? "UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid=:uid"
+		: "UPDATE pre_user SET enable=:enable WHERE uid=:uid";
+	$params = $enable === 1 ? [':uid' => $uid] : [':enable' => $enable, ':uid' => $uid];
+	if($DB->exec($sql, $params)!==false)exit('{"code":0,"msg":"修改用户成功！"}');
 	else exit('{"code":-1,"msg":"修改用户失败['.$DB->error().']"}');
 break;
 case 'saveUserInfo':
 	$uid=intval($_POST['uid']);
 	$level=intval($_POST['level']);
-	$sql = "UPDATE pre_user SET level='$level' WHERE uid='$uid'";
-	if($DB->exec($sql)!==false)exit('{"code":0,"msg":"修改用户成功！"}');
+	$result = $DB->exec("UPDATE pre_user SET level=:level WHERE uid=:uid", [':level'=>$level, ':uid'=>$uid]);
+	if($result!==false)exit('{"code":0,"msg":"修改用户成功！"}');
 	else exit('{"code":-1,"msg":"修改用户失败['.$DB->error().']"}');
 break;
 case 'saveUserQuota':
@@ -209,16 +224,15 @@ case 'saveUserQuota':
 break;
 case 'delUser':
 	$uid=intval($_POST['uid']);
-	$row=$DB->getRow("select * from pre_user where uid='$uid' limit 1");
+	$row=$DB->getRow("select * from pre_user where uid=:uid limit 1", [':uid'=>$uid]);
 	if(!$row)
 		exit('{"code":-1,"msg":"当前用户不存在！"}');
-	$sql = "DELETE FROM pre_user WHERE uid='$uid'";
-	if($DB->exec($sql))exit('{"code":0,"msg":"删除用户成功！"}');
+	if($DB->exec("DELETE FROM pre_user WHERE uid=:uid", [':uid'=>$uid]))exit('{"code":0,"msg":"删除用户成功！"}');
 	else exit('{"code":-1,"msg":"删除用户失败['.$DB->error().']"}');
 break;
 
 case 'create_card':
-	if(!$_POST['csrf_token'] || $_POST['csrf_token']!=$_SESSION['csrf_token'])exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
+	if(!csrf_verify())exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 	
 	$card_type = isset($_POST['card_type']) ? $_POST['card_type'] : 'storage';
@@ -256,7 +270,7 @@ case 'create_card':
 break;
 
 case 'disable_card':
-	if(!$_POST['csrf_token'] || $_POST['csrf_token']!=$_SESSION['csrf_token'])exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
+	if(!csrf_verify())exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 	
 	$card_id = isset($_POST['id']) ? intval($_POST['id']) : 0;
@@ -273,7 +287,7 @@ case 'disable_card':
 break;
 
 case 'enable_card':
-	if(!$_POST['csrf_token'] || $_POST['csrf_token']!=$_SESSION['csrf_token'])exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
+	if(!csrf_verify())exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 	
 	$card_id = isset($_POST['id']) ? intval($_POST['id']) : 0;
@@ -290,7 +304,7 @@ case 'enable_card':
 break;
 
 case 'delete_card':
-	if(!$_POST['csrf_token'] || $_POST['csrf_token']!=$_SESSION['csrf_token'])exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
+	if(!csrf_verify())exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 	
 	$card_id = isset($_POST['id']) ? intval($_POST['id']) : 0;
@@ -307,7 +321,7 @@ case 'delete_card':
 break;
 
 case 'delete_used_cards':
-	if(!$_POST['csrf_token'] || $_POST['csrf_token']!=$_SESSION['csrf_token'])exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
+	if(!csrf_verify())exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 	$result = $DB->exec("DELETE FROM pre_card WHERE status=1");
 	if($result!==false) exit(json_encode(['code'=>0,'msg'=>'已删除已使用卡密']));
@@ -363,6 +377,7 @@ case 'card_statistics':
 break;
 
 case 'test_traffic_log':
+	if(!isset($_POST['csrf_token'], $_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], (string)$_POST['csrf_token']))exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 
 	$file_id = intval($_POST['file_id']);
@@ -385,6 +400,7 @@ case 'test_traffic_log':
 break;
 
 	case 'clear_test_traffic':
+		if(!isset($_POST['csrf_token'], $_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], (string)$_POST['csrf_token']))exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 		if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 
 		$sql = "DELETE FROM pre_traffic_log WHERE file_hash LIKE 'test_hash_%'";
@@ -434,7 +450,7 @@ break;
 	break;
 
 case 'check_traffic_reset_status':
-	if(!$_POST['csrf_token'] || $_POST['csrf_token']!=$_SESSION['csrf_token'])exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
+	if(!csrf_verify())exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 	
 	$reset_interval = isset($conf['traffic_quota_reset_interval']) ? intval($conf['traffic_quota_reset_interval']) : 30;
@@ -459,10 +475,11 @@ case 'check_traffic_reset_status':
 	}
 	
 	 
-	if($last_reset && $reset_interval > 0) {
-		$days_since_reset = (time() - strtotime($last_reset['last_traffic_reset_time'])) / 86400;
-		if($days_since_reset < 1) {
-			$issues[] = "检测到最近24小时内有重置操作，可能存在异常";
+	if($reset_interval > 0) {
+		$due_cutoff = date('Y-m-d H:i:s', time() - $reset_interval * 86400);
+		$due_users = intval($DB->getColumn("SELECT COUNT(*) FROM pre_user WHERE last_traffic_reset_time IS NOT NULL AND last_traffic_reset_time <= :cutoff AND traffic_used > 0", [':cutoff' => $due_cutoff]));
+		if($due_users > 0) {
+			$issues[] = "有 " . $due_users . " 个用户的流量周期已到期，将在下次访问或执行修复时自动重置";
 		}
 	}
 	
@@ -483,16 +500,22 @@ case 'check_traffic_reset_status':
 break;
 
 case 'fix_traffic_reset':
-	if(!$_POST['csrf_token'] || $_POST['csrf_token']!=$_SESSION['csrf_token'])exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
+	if(!csrf_verify())exit('{"code":-1,"msg":"CSRF TOKEN ERROR"}');
 	if(!$islogin)exit('{"code":-1,"msg":"请先登录"}');
 	
 	$fixed_count = 0;
 	$reset_interval = isset($conf['traffic_quota_reset_interval']) ? intval($conf['traffic_quota_reset_interval']) : 30;
 	
 	if($reset_interval > 0) {
-		 
 		$result = $DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE last_traffic_reset_time IS NULL");
-		$fixed_count = $result !== false ? $result : 0;
+		$fixed_count = $result !== false ? intval($result) : 0;
+		$due_cutoff = date('Y-m-d H:i:s', time() - $reset_interval * 86400);
+		$due_rows = $DB->getAll("SELECT uid FROM pre_user WHERE last_traffic_reset_time IS NOT NULL AND last_traffic_reset_time <= :cutoff", [':cutoff' => $due_cutoff]);
+		foreach ((array)$due_rows as $due_row) {
+			if (reset_traffic_quota_if_needed(intval($due_row['uid']))) {
+				$fixed_count++;
+			}
+		}
 	}
 	
 	exit(json_encode(['code'=>0, 'msg'=>'修复完成', 'fixed_count'=>$fixed_count]));

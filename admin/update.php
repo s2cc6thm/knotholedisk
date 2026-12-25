@@ -73,12 +73,14 @@ if ($act === 'do_migrate') {
     if (!validate_update_csrf($csrf)) {
         render_update_msg('error', '请求已失效，请返回重试。');
     } else {
-        $pending = $migrator->getPendingMigrations();
-        if (empty($pending)) {
-            render_update_msg('success', '数据库已是最新状态，无需更新。');
-        } else {
-            render_update_msg('info', '检测到 ' . count($pending) . ' 项待执行的数据库更新，正在依次执行…');
-            $result = $migrator->runPending(static function (string $stage, string $version, ?string $error): void {
+        try {
+            $pending = $migrator->getPendingMigrations();
+            if (empty($pending)) {
+                render_update_msg('info', '没有待执行的数据库迁移，正在校对数据库版本…');
+            } else {
+                render_update_msg('info', '检测到 ' . count($pending) . ' 项待执行的数据库更新，正在依次执行…');
+            }
+            $result = $migrator->upgrade(static function (string $stage, string $version, ?string $error): void {
                 if ($stage === 'running') {
                     render_update_msg('info', '正在执行数据库更新：' . $version);
                 } elseif ($stage === 'done') {
@@ -86,12 +88,19 @@ if ($act === 'do_migrate') {
                 } elseif ($stage === 'error') {
                     render_update_msg('error', '数据库更新失败（' . $version . '）：' . ($error ?? '未知错误'));
                 }
-            });
-            if ($result['ok']) {
-                render_update_msg('success', '全部数据库更新执行完成。');
-            } else {
-                render_update_msg('warning', '数据库更新已中断，请排查错误后重新执行。');
-            }
+            }, DB_VERSION);
+        } catch (\Throwable $e) {
+            $result = [
+                'ok' => false,
+                'executed' => [],
+                'failed' => null,
+                'error' => $e->getMessage(),
+            ];
+        }
+        if ($result['ok']) {
+            render_update_msg('success', '全部数据库更新执行完成，数据库版本：' . ($result['version'] ?? DB_VERSION) . '。');
+        } else {
+            render_update_msg('warning', '数据库更新已中断，版本号未变更，请排查错误后重新执行：' . (string) ($result['error'] ?? '未知错误'));
         }
     }
     echo '</div><div class="update-actions"><a class="btn btn-primary" href="./update.php"><i class="fa fa-arrow-left"></i> 返回系统更新</a> <a class="btn btn-secondary" href="./"><i class="fa fa-home"></i> 返回首页</a></div></div></div></div></body></html>';
@@ -178,14 +187,35 @@ if ($act === 'do_update') {
     }
     render_update_msg('success', '更新包下载完成，SHA256 完整性校验通过。');
 
-    render_update_msg('info', '正在解压覆盖程序文件（自动保护配置文件与上传数据）…');
+    $workDir = $tempDir . 'update_' . $remoteCode . '_' . bin2hex(random_bytes(6));
+    $stagingDir = $workDir . '/stage';
+    $backupDir = $workDir . '/backup';
+    if (!@mkdir($stagingDir, 0775, true) || !@mkdir($backupDir, 0775, true)) {
+        @unlink($localZip);
+        render_update_msg('error', '创建更新临时目录失败，请检查 includes/cache 目录写入权限。');
+        echo '</div><div class="update-actions"><a class="btn btn-secondary" href="./update.php"><i class="fa fa-arrow-left"></i> 返回</a></div></div></div></div></body></html>';
+        exit;
+    }
+
+    render_update_msg('info', '正在解压更新包到临时目录（自动保护配置文件与上传数据）…');
     $extractor = new PackageExtractor();
     $extractError = null;
-    $extractResult = $extractor->extract($localZip, ROOT, $extractError);
+    $extractResult = $extractor->extract($localZip, $stagingDir, $extractError);
     @unlink($localZip);
 
     if ($extractResult === false) {
-        render_update_msg('error', '解压更新包失败：' . (string) ($extractError ?? 'extract_failed'));
+        $extractor->removeDirectory($workDir);
+        render_update_msg('error', '解压更新包失败，网站文件未改动：' . (string) ($extractError ?? 'extract_failed'));
+        echo '</div><div class="update-actions"><a class="btn btn-secondary" href="./update.php"><i class="fa fa-arrow-left"></i> 返回</a></div></div></div></div></body></html>';
+        exit;
+    }
+
+    render_update_msg('info', '正在备份并替换程序文件…');
+    $deployError = null;
+    $deployResult = $extractor->deploy($stagingDir, ROOT, $backupDir, $deployError);
+    if ($deployResult === false) {
+        $extractor->removeDirectory($workDir);
+        render_update_msg('error', '替换程序文件失败，已回滚到更新前状态：' . (string) ($deployError ?? 'deploy_failed'));
         echo '</div><div class="update-actions"><a class="btn btn-secondary" href="./update.php"><i class="fa fa-arrow-left"></i> 返回</a></div></div></div></div></body></html>';
         exit;
     }
@@ -194,14 +224,17 @@ if ($act === 'do_update') {
         @opcache_reset();
     }
 
-    render_update_msg('success', '程序文件更新完成（已写入 ' . (int) $extractResult['extracted'] . ' 个文件，跳过 ' . (int) $extractResult['skipped'] . ' 个受保护路径）。');
+    render_update_msg('success', '程序文件已替换（写入 ' . (int) $deployResult['deployed'] . ' 个文件，跳过 ' . (int) $extractResult['skipped'] . ' 个受保护路径）。');
 
     $freshMigrator = new DatabaseMigrator($DB, ROOT . 'database/migrations');
-    $pendingMigrations = $freshMigrator->getPendingMigrations();
-    $migrationOk = true;
-    if (!empty($pendingMigrations)) {
-        render_update_msg('info', '检测到 ' . count($pendingMigrations) . ' 项数据库更新，正在执行…');
-        $migrationResult = $freshMigrator->runPending(static function (string $stage, string $version, ?string $error): void {
+    try {
+        $pendingMigrations = $freshMigrator->getPendingMigrations();
+        if (!empty($pendingMigrations)) {
+            render_update_msg('info', '检测到 ' . count($pendingMigrations) . ' 项数据库更新，正在执行…');
+        } else {
+            render_update_msg('info', '本次更新无需变更数据库结构，正在校对数据库版本…');
+        }
+        $migrationResult = $freshMigrator->upgrade(static function (string $stage, string $version, ?string $error): void {
             if ($stage === 'running') {
                 render_update_msg('info', '正在执行数据库更新：' . $version);
             } elseif ($stage === 'done') {
@@ -209,16 +242,27 @@ if ($act === 'do_update') {
             } elseif ($stage === 'error') {
                 render_update_msg('error', '数据库更新失败（' . $version . '）：' . ($error ?? '未知错误'));
             }
-        });
-        $migrationOk = (bool) $migrationResult['ok'];
-    } else {
-        render_update_msg('info', '本次更新无需变更数据库结构。');
+        }, DB_VERSION);
+    } catch (\Throwable $e) {
+        $migrationResult = [
+            'ok' => false,
+            'executed' => [],
+            'failed' => null,
+            'error' => $e->getMessage(),
+        ];
     }
 
-    if ($migrationOk) {
+    if ((bool) $migrationResult['ok']) {
+        $extractor->removeDirectory($workDir);
         render_update_msg('success', '系统更新完成！当前版本：v' . $remoteName . '（#' . $remoteCode . '）');
     } else {
-        render_update_msg('warning', '程序文件已更新，但部分数据库更新未完成，请在系统更新页面重新执行数据库更新。');
+        $extractor->rollback($deployResult['files'], ROOT, $backupDir);
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
+        $extractor->removeDirectory($workDir);
+        render_update_msg('error', '数据库更新失败：' . (string) ($migrationResult['error'] ?? '未知错误'));
+        render_update_msg('warning', '程序文件已回滚到更新前版本，版本号保持不变，请排查后重试更新。');
     }
 
     echo '</div><div class="update-actions"><a class="btn btn-primary" href="./"><i class="fa fa-home"></i> 返回首页</a> <a class="btn btn-secondary" href="./update.php?refresh=1"><i class="fa fa-refresh"></i> 重新检查</a></div>';
@@ -365,235 +409,7 @@ try {
     <?php endif; ?>
 </div>
 
-<style>
-.update-status {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-    padding: 28px;
-}
-
-.status-icon {
-    width: 72px;
-    height: 72px;
-    border-radius: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 32px;
-    flex-shrink: 0;
-}
-
-.update-status.latest .status-icon {
-    background: #e7f8ef;
-    color: #0f7a4d;
-}
-
-.update-status.has-update .status-icon {
-    background: #e6f6f4;
-    color: #0d9488;
-}
-
-.update-status.error .status-icon {
-    background: #fdecec;
-    color: #dc2626;
-}
-
-.update-status.warning .status-icon {
-    background: #fff4e0;
-    color: #a96406;
-}
-
-.status-content h3 {
-    margin: 0 0 8px 0;
-    font-size: 18px;
-    font-weight: 600;
-    color: var(--text-primary);
-}
-
-.status-content p {
-    margin: 0 0 16px 0;
-    color: var(--text-secondary);
-}
-
-.status-actions {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-.changelog-content {
-    font-size: 14px;
-    line-height: 1.8;
-    color: var(--text-primary);
-    word-break: break-word;
-    text-align: left;
-    padding: 18px 20px;
-    background: #f8fafc;
-    border-radius: 10px;
-    border: 1px solid #edf1f6;
-}
-
-.changelog-content h1,
-.changelog-content h2,
-.changelog-content h3,
-.changelog-content h4 {
-    margin: 14px 0 8px;
-    font-weight: 600;
-    color: #0f172a;
-    line-height: 1.4;
-}
-
-.changelog-content h1:first-child,
-.changelog-content h2:first-child,
-.changelog-content h3:first-child,
-.changelog-content h4:first-child {
-    margin-top: 0;
-}
-
-.changelog-content h1 { font-size: 18px; }
-.changelog-content h2 { font-size: 16px; }
-.changelog-content h3 { font-size: 15px; }
-.changelog-content h4 { font-size: 14px; }
-
-.changelog-content p {
-    margin: 0 0 10px;
-}
-
-.changelog-content p:last-child,
-.changelog-content ul:last-child,
-.changelog-content ol:last-child,
-.changelog-content pre:last-child,
-.changelog-content blockquote:last-child {
-    margin-bottom: 0;
-}
-
-.changelog-content ul,
-.changelog-content ol {
-    margin: 0 0 10px;
-    padding-left: 20px;
-}
-
-.changelog-content li {
-    margin: 4px 0;
-}
-
-.changelog-content code {
-    padding: 2px 6px;
-    border-radius: 5px;
-    background: #e2e8f0;
-    color: #0f172a;
-    font-size: 12.5px;
-    font-family: Consolas, Monaco, monospace;
-}
-
-.changelog-content pre {
-    margin: 10px 0;
-    padding: 12px 14px;
-    border-radius: 8px;
-    background: #0f172a;
-    color: #e2e8f0;
-    overflow-x: auto;
-}
-
-.changelog-content pre code {
-    padding: 0;
-    background: transparent;
-    color: inherit;
-}
-
-.changelog-content blockquote {
-    margin: 10px 0;
-    padding: 8px 14px;
-    border-left: 3px solid var(--primary-color);
-    background: #ffffff;
-    color: #475569;
-    border-radius: 0 8px 8px 0;
-}
-
-.changelog-content hr {
-    border: 0;
-    border-top: 1px solid #e2e8f0;
-    margin: 14px 0;
-}
-
-.changelog-content a {
-    color: var(--primary-color);
-    text-decoration: underline;
-}
-
-.update-progress-card {
-    max-width: 820px;
-    margin: 0 auto;
-}
-
-.update-log {
-    background: #f8fafc;
-    border: 1px solid #edf1f6;
-    border-radius: 10px;
-    padding: 16px 20px;
-    margin: 18px 0;
-    max-height: 440px;
-    overflow-y: auto;
-}
-
-.update-message {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 0;
-    border-bottom: 1px solid #edf1f6;
-    font-size: 13.5px;
-}
-
-.update-message:last-child {
-    border-bottom: none;
-}
-
-.update-message i {
-    font-size: 15px;
-    width: 18px;
-    text-align: center;
-    flex-shrink: 0;
-}
-
-.update-message.success {
-    color: #0f7a4d;
-}
-
-.update-message.error {
-    color: #dc2626;
-}
-
-.update-message.warning {
-    color: #a96406;
-}
-
-.update-message.info {
-    color: #0f766e;
-}
-
-.update-actions {
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-    padding-top: 16px;
-    border-top: 1px solid #edf1f6;
-}
-
-@media (max-width: 767px) {
-    .update-status {
-        flex-direction: column;
-        text-align: center;
-        padding: 20px;
-    }
-
-    .status-actions {
-        justify-content: center;
-    }
-}
-</style>
+<link rel="stylesheet" href="../assets/css/admin-update.css?v=1">
 
 </body>
 </html>

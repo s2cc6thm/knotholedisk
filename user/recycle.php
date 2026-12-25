@@ -13,11 +13,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$file) $flash = '文件不存在或已被处理。';
         elseif (($_POST['action'] ?? '') === 'restore') {
             $user = $DB->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid'=>$uid]);
-            $quota = check_user_quota($user, false, 'storage');
-            $limit = intval($user['storage_limit'] ?? 0) * 1048576;
-            if ($quota['code'] !== 0 || ($limit > 0 && intval($user['storage_used']) + intval($file['size']) > $limit)) $flash = '空间不足，无法恢复该文件。';
+            $quota = check_user_quota($user, false, 'storage', intval($file['size']));
+            if ($quota['code'] !== 0) $flash = '空间不足，无法恢复该文件。';
             elseif ($DB->exec("UPDATE pre_file SET lifecycle_status='active',deleted_at=NULL,purge_after=NULL WHERE id=:id AND uid=:uid AND lifecycle_status='deleted'", [':id'=>$id, ':uid'=>$uid]) !== false) {
                 $DB->exec('UPDATE pre_user SET storage_used=storage_used+:size WHERE uid=:uid', [':size'=>intval($file['size']), ':uid'=>$uid]);
+                check_and_send_quota_alert($uid, 'storage');
                 business_log_event('file', $id, 'file.restored', ['hash'=>$file['hash'],'size'=>intval($file['size'])], 'user', $uid);
                 $flash = '文件已恢复。';
             }
@@ -35,111 +35,7 @@ $list = $DB->getAll("SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status=
 $title = '回收站 - '.$conf['title'];
 include SYSTEM_ROOT.'header.php';
 ?>
-<style>
-.recycle-item {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 20px;
-    border-bottom: 1px solid var(--cb-divider, #ebeef2);
-}
-
-.recycle-item:last-child {
-    border-bottom: 0;
-}
-
-.recycle-main {
-    flex: 1;
-    min-width: 0;
-}
-
-.recycle-name {
-    display: block;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--cb-heading, #1f2327);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.recycle-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--cb-muted, #6c757d);
-}
-
-.recycle-meta .ol-dot {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: #cbd5e1;
-}
-
-.recycle-actions {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-}
-
-@media (max-width: 640px) {
-    .ol-list {
-        gap: 10px;
-        padding: 12px;
-        background: var(--cb-light-bg, #f6f7f9);
-    }
-
-    .recycle-item,
-    .recycle-item:last-child {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
-        align-items: center;
-        gap: 10px 12px;
-        padding: 14px;
-        border: 1px solid var(--cb-border, #e4e7ed);
-        border-radius: 12px;
-        background: var(--cb-surface, #ffffff);
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    }
-
-    .recycle-name {
-        white-space: normal;
-        overflow-wrap: anywhere;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-    }
-
-    .recycle-actions {
-        grid-column: 1 / -1;
-        width: 100%;
-        justify-content: flex-end;
-        gap: 8px;
-        padding-top: 10px;
-        border-top: 1px dashed var(--cb-border, #e4e7ed);
-    }
-
-    .recycle-actions .ol-row-label {
-        display: inline;
-    }
-
-    .recycle-actions .ol-row-action {
-        width: auto;
-        height: 34px;
-        padding: 0 14px;
-        justify-content: center;
-    }
-}
-</style>
+<link rel="stylesheet" href="../assets/css/recycle.css?v=1">
 
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-corporate" style="top: 18%; left: 10%;"></span>

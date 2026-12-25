@@ -1,0 +1,17 @@
+/config.php
+/install/install.lock
+/private_uploads/
+/file/
+/includes/cache/
+/vendor/
+/.env
+/.phpunit.result.cache
+/phpunit.xml
+/.idea/
+/.vscode/
+/.DS_Store
+/Thumbs.db
+*.log
+*.tmp
+*.swp
+notice.json

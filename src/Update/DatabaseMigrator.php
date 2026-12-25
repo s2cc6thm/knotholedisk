@@ -161,6 +161,41 @@ final class DatabaseMigrator
         ];
     }
 
+    public function upgrade(?callable $onProgress, string $targetVersion): array
+    {
+        $result = $this->runPending($onProgress);
+        if (!$result['ok']) {
+            return $result;
+        }
+
+        $current = $this->currentVersion();
+        if ($current !== '' && version_compare($targetVersion, $current, '<=')) {
+            $result['version'] = $current;
+            return $result;
+        }
+
+        if (!$this->syncVersion($targetVersion)) {
+            return [
+                'ok' => false,
+                'executed' => $result['executed'],
+                'failed' => null,
+                'error' => 'update_version_failed:' . $this->lastError(),
+            ];
+        }
+
+        $result['version'] = $targetVersion;
+        return $result;
+    }
+
+    public function syncVersion(string $version): bool
+    {
+        $sql = $this->driver === 'sqlite'
+            ? 'INSERT OR REPLACE INTO pre_config (k, v) VALUES (:k, :v)'
+            : 'REPLACE INTO `pre_config` (`k`, `v`) VALUES (:k, :v)';
+
+        return $this->execSql($sql, [':k' => 'version', ':v' => $version]) !== false;
+    }
+
     public function markAllAsExecuted(): int
     {
         $pending = $this->getPendingMigrations();
@@ -189,6 +224,16 @@ final class DatabaseMigrator
         ]);
 
         return $result !== false;
+    }
+
+    private function currentVersion(): string
+    {
+        $rows = $this->fetchAll("SELECT v FROM pre_config WHERE k = 'version'");
+        if (empty($rows) || !isset($rows[0]['v'])) {
+            return '';
+        }
+
+        return trim((string) $rows[0]['v']);
     }
 
     private function detectDriver(object $db): string

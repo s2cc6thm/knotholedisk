@@ -3,70 +3,96 @@
 include("../includes/common.php");
 $title='IP封禁管理';
 
-if(isset($_POST['ids']) && isset($_POST['do'])){
-	$ids = $_POST['ids'];
-	$do = $_POST['do'];
-	if($do=='del'){
-		$sql="";
-		foreach($ids as $id){
-			if($sql) $sql.=",";
-			$sql.="'".$id."'";
+function ipban_json(array $payload, int $status = 200): void
+{
+	header('Content-Type: application/json; charset=UTF-8');
+	http_response_code($status);
+	echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+	exit;
+}
+
+if ($islogin != 1) {
+	if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' || isset($_GET['do'])) {
+		ipban_json(['code' => -1, 'msg' => '未登录'], 401);
+	}
+	header('Location: ./login.php');
+	exit;
+}
+
+$csrf = csrf_token();
+
+if (isset($_GET['do']) && $_GET['do'] === 'del') {
+	ipban_json(['code' => -1, 'msg' => '请使用受保护的 POST 请求'], 405);
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+	if (!checkRefererHost() || !isset($_POST['csrf_token']) || !hash_equals($csrf, (string) $_POST['csrf_token'])) {
+		ipban_json(['code' => -1, 'msg' => '请求验证失败，请刷新页面后重试'], 403);
+	}
+	if (isset($_POST['ids'], $_POST['do']) && $_POST['do'] === 'del') {
+		$ids = is_array($_POST['ids']) ? array_values(array_unique(array_filter(array_map('intval', $_POST['ids']), static fn($id) => $id > 0))) : [];
+		if (!$ids) ipban_json(['code' => -1, 'msg' => '请选择要删除的记录'], 400);
+		$marks = [];
+		$params = [];
+		foreach ($ids as $index => $id) {
+			$marks[] = ':id' . $index;
+			$params[':id' . $index] = $id;
 		}
-		$DB->exec("DELETE FROM pre_ip_ban WHERE id IN ($sql)");
-		exit('{"code":0,"msg":"删除成功"}');
+		$DB->exec('DELETE FROM pre_ip_ban WHERE id IN (' . implode(',', $marks) . ')', $params);
+		ipban_json(['code' => 0, 'msg' => '删除成功']);
 	}
-}
-
-if(isset($_GET['do'])){
-	if($_GET['do']=='del'){
-		$id = $_GET['id'];
-		$DB->exec("DELETE FROM pre_ip_ban WHERE id='{$id}'");
-		exit('{"code":0,"msg":"删除成功"}');
+	if (($_POST['action'] ?? '') === 'delete') {
+		$id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if ($id === false) ipban_json(['code' => -1, 'msg' => '封禁记录无效'], 400);
+		$DB->exec('DELETE FROM pre_ip_ban WHERE id=:id', [':id' => $id]);
+		ipban_json(['code' => 0, 'msg' => '删除成功']);
 	}
-}
-
-if(isset($_POST['action']) && $_POST['action']=='add'){
-	$ip = $_POST['ip'];
-	$remark = $_POST['remark'];
-	$expire = intval($_POST['expire']);
-	
-	if(empty($ip) || !filter_var($ip, FILTER_VALIDATE_IP)){
-		exit('{"code":-1,"msg":"请输入有效的IP地址"}');
+	if (($_POST['action'] ?? '') === 'add') {
+		$ip = trim((string) ($_POST['ip'] ?? ''));
+		$remark = trim((string) ($_POST['remark'] ?? ''));
+		$expire = max(0, min(3650, intval($_POST['expire'] ?? 0)));
+		if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP)) {
+			ipban_json(['code' => -1, 'msg' => '请输入有效的 IP 地址'], 400);
+		}
+		$expireTime = $expire > 0 ? date('Y-m-d H:i:s', strtotime('+' . $expire . ' days')) : null;
+		$banEndSql = $expireTime === null ? 'NULL' : ':ban_end';
+		$params = [
+			':ip' => $ip,
+			':reason' => $remark,
+		];
+		if ($expireTime !== null) $params[':ban_end'] = $expireTime;
+		$result = $DB->exec('INSERT INTO pre_ip_ban (ip,ban_reason,ban_start,ban_end,ban_type,status,created_at,updated_at) VALUES (:ip,:reason,NOW(),' . $banEndSql . ',\'manual\',1,NOW(),NOW())', $params);
+		if ($result === false) ipban_json(['code' => -1, 'msg' => '封禁失败，请稍后重试'], 500);
+		ipban_json(['code' => 0, 'msg' => '封禁成功']);
 	}
-	
-	$expire_time = null;
-	if($expire > 0){
-		$expire_time = date('Y-m-d H:i:s', strtotime("+{$expire} days"));
-	}
-	
-	$DB->exec("INSERT INTO pre_ip_ban (ip,ban_reason,ban_start,ban_end,ban_type,status,created_at,updated_at) VALUES ('{$ip}','{$remark}',NOW(),'{$expire_time}','manual',1,NOW(),NOW())");
-	exit('{"code":0,"msg":"封禁成功"}');
+	ipban_json(['code' => -1, 'msg' => '无效操作'], 400);
 }
 
 include './head.php';
 
-if($islogin==1){
-}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
+
+$kw = isset($_GET['kw']) ? trim((string) $_GET['kw']) : '';
 
 
-$kw = isset($_GET['kw']) ? trim($_GET['kw']) : '';
-
-
-$sql = "1=1";
+$where = [];
+$params = [];
 if($kw){
-	$sql .= " AND (ip LIKE '%{$kw}%' OR ban_reason LIKE '%{$kw}%')";
+	$where[] = '(ip LIKE :kw_ip OR ban_reason LIKE :kw_reason)';
+	$params[':kw_ip'] = '%' . $kw . '%';
+	$params[':kw_reason'] = '%' . $kw . '%';
 }
+$sql = $where ? implode(' AND ', $where) : '1=1';
 
 
 $page = isset($_GET['page']) ? intval($_GET['page']) : 1;
 $pagesize = 20;
-$total = $DB->getColumn("SELECT count(*) FROM pre_ip_ban WHERE {$sql}");
+$total = $DB->getColumn("SELECT count(*) FROM pre_ip_ban WHERE {$sql}", $params);
 $pages = ceil($total / $pagesize);
 $page = max(1, min($page, $pages));
 $offset = ($page - 1) * $pagesize;
 
 
-$rs = $DB->query("SELECT * FROM pre_ip_ban WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pagesize}");
+$rs = $DB->query("SELECT * FROM pre_ip_ban WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pagesize}", $params);
 if($rs === false) {
     $rs = null;
 }
@@ -194,8 +220,8 @@ function getRemainingTime($ban_end){
                     $expired = isExpired($row['ban_end']);
                 ?>
                     <tr>
-                        <td><input type="checkbox" name="ids[]" value="<?php echo $row['id']; ?>"></td>
-                        <td class="col-id"><?php echo $row['id']; ?></td>
+                        <td><input type="checkbox" name="ids[]" value="<?php echo intval($row['id']); ?>"></td>
+                        <td class="col-id"><?php echo intval($row['id']); ?></td>
                         <td>
                             <code style="font-family: monospace; background: #f3f4f6; padding: 4px 8px; border-radius: 4px; font-size: 13px;">
                                 <?php echo htmlspecialchars($row['ip']); ?>
@@ -203,11 +229,11 @@ function getRemainingTime($ban_end){
                         </td>
                         <td><?php echo htmlspecialchars($row['ban_reason'] ?: '-'); ?></td>
                         <td class="col-date">
-                            <div class="primary"><?php echo $row['ban_start']; ?></div>
+                            <div class="primary"><?php echo htmlspecialchars((string) $row['ban_start'], ENT_QUOTES, 'UTF-8'); ?></div>
                         </td>
                         <td class="col-date">
                             <?php if($row['ban_end']): ?>
-                            <div class="primary"><?php echo $row['ban_end']; ?></div>
+                            <div class="primary"><?php echo htmlspecialchars((string) $row['ban_end'], ENT_QUOTES, 'UTF-8'); ?></div>
                             <?php else: ?>
                             <span class="text-muted">永久</span>
                             <?php endif; ?>
@@ -226,7 +252,7 @@ function getRemainingTime($ban_end){
                         </td>
                         <td class="col-actions">
                             <div class="action-group">
-                                <button type="button" class="btn-action delete" onclick="delIpban('<?php echo $row['id']; ?>')" title="删除"><i class="fa fa-trash"></i></button>
+                                <button type="button" class="btn-action delete" onclick="delIpban(<?php echo intval($row['id']); ?>)" title="删除"><i class="fa fa-trash"></i></button>
                             </div>
                         </td>
                     </tr>
@@ -297,6 +323,7 @@ function getRemainingTime($ban_end){
         </div>
         <div class="custom-modal-body">
             <form id="addForm">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="form-row">
                     <label class="form-label">IP地址 <span style="color: #ef4444;">*</span></label>
                     <input type="text" class="form-input" name="ip" placeholder="例如: 192.168.1.1" required>
@@ -366,7 +393,7 @@ function batchAction(action) {
     
     if(!confirm('确定要删除选中的 ' + ids.length + ' 条封禁记录吗？')) return;
     
-    $.post('./ipban.php', {ids: ids, do: action}, function(data) {
+    $.post('./ipban.php', {ids: ids, do: action, csrf_token: document.querySelector('#addForm [name="csrf_token"]').value}, function(data) {
         if(data.code === 0) {
             alert(data.msg);
             location.reload();
@@ -379,7 +406,7 @@ function batchAction(action) {
 
 function delIpban(id) {
     if(!confirm('确定要删除该封禁记录吗？')) return;
-    $.get('./ipban.php?do=del&id=' + id, function(data) {
+    $.post('./ipban.php', {action: 'delete', id: id, csrf_token: document.querySelector('#addForm [name="csrf_token"]').value}, function(data) {
         if(data.code === 0) {
             alert(data.msg);
             location.reload();
@@ -424,7 +451,8 @@ function addIpban() {
             action: 'add',
             ip: ip,
             expire: formData.get('expire'),
-            remark: formData.get('remark')
+            remark: formData.get('remark'),
+            csrf_token: formData.get('csrf_token')
         },
         dataType: 'json',
         success: function(data) {

@@ -18,7 +18,7 @@ if(empty($hash)){
             $path = $matches[1];
         }
     }
-    
+
     $path = trim($path, '/');
     if($path !== ''){
         if(($pos = strpos($path, '/')) !== false){
@@ -48,7 +48,7 @@ $row = $DB->getRow("SELECT * FROM `pre_file` WHERE hash=:hash AND lifecycle_stat
 if(!$row)exit('404 Not Found');
 if($row['block']>=1)exit('File is blocked!');
 
-$is_owner = ($islogin2 && $uid == $row['uid']) || (!$islogin2 && ((isset($_SESSION['fileids']) && in_array($row['id'], $_SESSION['fileids'])) || in_array($row['id'], get_guest_file_ids())) && strtotime($row['addtime'])>strtotime("-7 days"));
+$is_owner = ($islogin2 && intval($uid) === intval($row['uid'])) || (!$islogin2 && ((isset($_SESSION['fileids']) && in_array($row['id'], $_SESSION['fileids'])) || in_array($row['id'], get_guest_file_ids())) && strtotime($row['addtime'])>strtotime("-7 days"));
 if (!file_share_access_allowed($row, $is_owner, 'direct')) { header('HTTP/1.1 404 Not Found'); exit('File not found'); }
 if($row['pwd']!=null && !$is_owner){
     $is_valid = false;
@@ -100,7 +100,7 @@ if($row['pwd']!=null && !$is_owner){
         <p>请输入访问密码以下载文件</p>
         <div class="error-msg" id="error-msg"><i class="fa fa-exclamation-circle"></i> 密码错误，请重试</div>
         <form method="get" action="">
-            <input type="hidden" name="hash" value="<?php echo $hash; ?>">
+            <input type="hidden" name="hash" value="<?php echo htmlspecialchars($hash, ENT_QUOTES, 'UTF-8'); ?>">
             <input type="password" name="pwd" id="pwd-input" placeholder="请输入访问密码" autofocus required>
             <button type="submit">验证密码</button>
         </form>
@@ -125,37 +125,44 @@ if (file_payment_is_required($row) && !file_payment_has_access($row, $uid)) {
     header('Location: file_pay.php?hash='.rawurlencode($row['hash']));
     exit;
 }
+
 if($stor->exists($hash))
 {
-    $owner_uid = $row['uid'];
-    $visitor_uid = $uid;
-    $visitor_ip = $clientip;
-    $is_owner = ($islogin2 && $visitor_uid == $owner_uid);
-    $is_admin = ($islogin == 1);
-    
-    $range = get_file_range($row['size']);
-    $traffic_size = $range ? ($range[1] - $range[0] + 1) : $row['size'];
-    
-    if($owner_uid > 0){
-        $user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid'=>$owner_uid]);
-        if($user){
-            $quota = check_user_quota($user, $is_owner || $is_admin, 'traffic');
-            
-            if($conf['traffic_debug']){
-                $log = sprintf("[%s] OwnerUID:%d, VisitorUID:%d, Owner:%d, Admin:%d, Used:%d, Limit:%s, Code:%d\n", 
-                    date('Y-m-d H:i:s'), $owner_uid, $visitor_uid, $is_owner, $is_admin, $user['traffic_used'], 
-                    isset($conf[$user['level']>0?'user_traffic_quota_vip':'user_traffic_quota_normal'])?$conf[$user['level']>0?'user_traffic_quota_vip':'user_traffic_quota_normal']:'N/A',
-                    $quota['code']);
-                file_put_contents(ROOT.'traffic_debug.log', $log, FILE_APPEND);
-            }
+    $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+    if ($method === 'OPTIONS') {
+        header("Allow: GET, HEAD, OPTIONS");
+        http_response_code(204);
+        exit;
+    }
 
-            if($quota['code'] !== 0){
+    $owner_uid = intval($row['uid']);
+    $visitor_uid = intval($uid);
+    $visitor_ip = $clientip;
+    $is_owner = ($islogin2 && $owner_uid > 0 && $visitor_uid === $owner_uid);
+    $is_admin = ($islogin == 1);
+
+    if ($method === 'HEAD') {
+        header("Content-Type: " . minetype($row['type']));
+        header("Content-Length: " . intval($row['size']));
+        if (\lib\StorHelper::is_range()) {
+            header("Accept-Ranges: bytes");
+        }
+        exit;
+    }
+
+    $range = get_file_range($row['size']);
+    $traffic_size = $range ? ($range[1] - $range[0] + 1) : intval($row['size']);
+
+    if (!$is_owner && !$is_admin && $owner_uid > 0) {
+        $user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid'=>$owner_uid]);
+        if ($user) {
+            $quota = check_user_quota($user, false, 'traffic', $traffic_size);
+            if ($quota['code'] !== 0) {
                 exit($quota['msg']);
             }
         }
     }
-    
-     
+
     if (!$is_owner && !$is_admin) {
         $ban_check = check_guest_quota_with_ban($visitor_ip);
         if ($ban_check['code'] !== 0) {
@@ -177,30 +184,32 @@ if($stor->exists($hash))
             exit;
         }
     }
-    
-     
-    if(isset($conf['traffic_anomaly_detection']) && $conf['traffic_anomaly_detection'] == 1){
+
+    if (!$is_owner && !$is_admin && isset($conf['traffic_anomaly_detection']) && $conf['traffic_anomaly_detection'] == 1) {
         $anomaly = detect_traffic_anomaly($visitor_uid > 0 ? $visitor_uid : null, $visitor_uid == 0 ? $visitor_ip : null);
-        if($anomaly && $anomaly['is_anomaly']){
-            writeLog(sprintf("Traffic anomaly detected - UID:%d, IP:%s, AccessCount:%d, TotalTraffic:%d, Reason:%s", 
+        if ($anomaly && $anomaly['is_anomaly']) {
+            writeLog(sprintf("Traffic anomaly detected - UID:%d, IP:%s, AccessCount:%d, TotalTraffic:%d, Reason:%s",
                 $visitor_uid, $visitor_ip, $anomaly['access_count'], $anomaly['total_traffic'], $anomaly['anomaly_reason']));
-            
-             
-            if($visitor_uid == 0 && !$is_owner && !$is_admin){
-                $ban_reason = sprintf('检测到异常流量行为（%s）：%d分钟内访问%d次，总流量%s', 
+
+            if ($owner_uid > 0) {
+                notify_traffic_anomaly_alert($owner_uid, $anomaly, 'owner', (string)$row['name']);
+            }
+
+            if ($visitor_uid == 0) {
+                $ban_reason = sprintf('检测到异常流量行为（%s）：%d分钟内访问%d次，总流量%s',
                     $anomaly['anomaly_reason'],
                     $anomaly['window_minutes'],
-                    $anomaly['access_count'], 
+                    $anomaly['access_count'],
                     size_format($anomaly['total_traffic'])
                 );
                 $ban_duration = isset($conf['guest_ban_duration']) ? intval($conf['guest_ban_duration']) : 86400;
                 ban_ip($visitor_ip, 'auto', $ban_reason, $ban_duration, 0, [
-                    'access_count' => $anomaly['access_count'],
-                    'total_traffic' => $anomaly['total_traffic'],
+                    'trigger_count' => $anomaly['access_count'],
+                    'traffic_used' => $anomaly['total_traffic'],
                     'avg_traffic' => $anomaly['avg_traffic'],
                     'anomaly_reason' => $anomaly['anomaly_reason']
                 ]);
-                
+
                 $message = sprintf(
                     '<div style="text-align:center;padding:50px 20px;">'.
                     '<h3 style="color:#dc3545;"><i class="fa fa-ban"></i> 访问受限</h3>'.
@@ -219,26 +228,27 @@ if($stor->exists($hash))
                 echo $message;
                 exit;
             }
-            
-             
-            if($visitor_uid > 0 && !$is_owner && !$is_admin){
-                $user_anomaly_ban = isset($conf['user_anomaly_ban_enabled']) ? $conf['user_anomaly_ban_enabled'] : 0;
-                if($user_anomaly_ban == 1){
+
+            if ($visitor_uid > 0) {
+                $user_anomaly_ban = isset($conf['user_anomaly_ban_enabled']) ? intval($conf['user_anomaly_ban_enabled']) : 0;
+                if ($user_anomaly_ban === 1) {
                     $ban_duration = isset($conf['user_anomaly_ban_duration']) ? intval($conf['user_anomaly_ban_duration']) : 86400;
-                    $ban_end = date('Y-m-d H:i:s', time() + $ban_duration);
-                    
-                     
-                    $DB->exec("UPDATE pre_user SET enable=0 WHERE uid=:uid", [':uid' => $visitor_uid]);
-                    
-                    writeLog(sprintf("User banned for anomaly - UID:%d, Reason:%s, Duration:%d seconds", 
+                    $ban_end = date('Y-m-d H:i:s', time() + max(60, $ban_duration));
+
+                    $DB->exec("UPDATE pre_user SET enable=0, ban_until=:ban_until WHERE uid=:uid", [':ban_until' => $ban_end, ':uid' => $visitor_uid]);
+                    writeLog(sprintf("User banned for anomaly - UID:%d, Reason:%s, Duration:%d seconds",
                         $visitor_uid, $anomaly['anomaly_reason'], $ban_duration));
-                    
-                     
-                    if(isset($_SESSION['user_login'])){
-                        unset($_SESSION['user_login']);
-                        unset($_SESSION['user_uid']);
-                    }
-                    
+
+                    notify_traffic_anomaly_alert($visitor_uid, $anomaly, 'visitor', (string)$row['name'], $ban_end);
+
+                    setcookie("user_token", "", [
+                        'expires' => time() - 3600,
+                        'path' => '/',
+                        'secure' => is_https(),
+                        'httponly' => true,
+                        'samesite' => 'Lax',
+                    ]);
+
                     $message = sprintf(
                         '<div style="text-align:center;padding:50px 20px;">'.
                         '<h3 style="color:#dc3545;"><i class="fa fa-ban"></i> 账号已被封禁</h3>'.
@@ -256,45 +266,67 @@ if($stor->exists($hash))
                     );
                     echo $message;
                     exit;
+                } else {
+                    notify_traffic_anomaly_alert($visitor_uid, $anomaly, 'visitor', (string)$row['name']);
                 }
+            }
+        } elseif ($owner_uid > 0) {
+            $owner_anomaly = detect_traffic_anomaly(null, null, null, null, null, $owner_uid);
+            if ($owner_anomaly && $owner_anomaly['is_anomaly']) {
+                notify_traffic_anomaly_alert($owner_uid, $owner_anomaly, 'owner', (string)$row['name']);
             }
         }
     }
-    
-    if(!$is_owner && !$is_admin){
-        if($owner_uid > 0){
-            update_traffic_usage($owner_uid, null, $traffic_size);
+
+    $charged = false;
+    $log_id = 0;
+
+    if (!$is_owner && !$is_admin) {
+        if ($owner_uid > 0) {
+            $consume = consume_user_traffic($owner_uid, $traffic_size);
+            if ($consume['code'] !== 0) {
+                exit($consume['msg']);
+            }
+            $charged = true;
+        }
+
+        if (isset($conf['traffic_log_enabled']) && $conf['traffic_log_enabled'] == 1) {
+            if (log_traffic_usage(
+                $row['id'],
+                $row['hash'],
+                $row['name'],
+                $row['size'],
+                $row['type'],
+                $owner_uid,
+                $visitor_uid,
+                $visitor_ip,
+                'download',
+                $traffic_size,
+                $range ? $range[0] : null,
+                $range ? $range[1] : null
+            )) {
+                $log_id = intval($DB->lastInsertId());
+            }
         }
     }
-    
-    if(isset($conf['traffic_log_enabled']) && $conf['traffic_log_enabled'] == 1){
-        log_traffic_usage(
-            $row['id'],
-            $row['hash'],
-            $row['name'],
-            $row['size'],
-            $row['type'],
-            $owner_uid,
-            $visitor_uid,
-            $visitor_ip,
-            'download',
-            $traffic_size,
-            $range ? $range[0] : null,
-            $range ? $range[1] : null
-        );
-    }
-    
-    $DB->exec("UPDATE `pre_file` SET `lasttime`=NOW(),`count`=`count`+1 WHERE `id`='{$row['id']}'");
 
-    if($is_admin){
+    $DB->exec("UPDATE `pre_file` SET `lasttime`=NOW(),`count`=`count`+1 WHERE `id`=:id", [':id' => intval($row['id'])]);
+
+    if ($is_admin) {
         header("Pragma: no-cache");
         header("Cache-Control: no-store, no-cache, must-revalidate");
-    }else{
+    } else {
         header("Cache-Control: no-cache");
         header("Pragma: no-cache");
     }
 
-    file_output($hash, $row['type'], $row['size'], $row['name'], false, $is_admin);
+    $ok = file_output($hash, $row['type'], $row['size'], $row['name'], false, $is_admin);
+    if ($ok === false && $charged) {
+        refund_user_traffic($owner_uid, $traffic_size);
+        if ($log_id > 0) {
+            $DB->exec("DELETE FROM pre_traffic_log WHERE id=:id", [':id' => $log_id]);
+        }
+    }
 }
 else{
     exit('File Not Found');

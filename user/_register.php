@@ -146,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     exit(json_encode(['code' => 0, 'msg' => '注册成功！即将跳转到登录页面...']));
 }
 
-$siteTitleRaw = (string)($conf['title'] ?? '云端网盘');
+$siteTitleRaw = (string)($conf['title'] ?? '树洞网盘');
 $titleLen = function_exists('mb_strlen') ? mb_strlen($siteTitleRaw, 'UTF-8') : strlen($siteTitleRaw);
 if ($titleLen > 2 && function_exists('mb_substr')) {
     $brandMain = mb_substr($siteTitleRaw, 0, $titleLen - 2, 'UTF-8');

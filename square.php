@@ -1,6 +1,6 @@
 <?php
-if (version_compare(PHP_VERSION, '7.1.0', '<')) {
-    die('require PHP >= 7.1 !');
+if (version_compare(PHP_VERSION, '8.0.0', '<')) {
+    die('require PHP >= 8.0 !');
 }
 include("./includes/common.php");
 
@@ -30,74 +30,7 @@ $rs = $DB->query("SELECT * FROM pre_file WHERE {$sql} ORDER BY id DESC LIMIT {$o
 
 include SYSTEM_ROOT.'header.php';
 ?>
-<style>
-.sq-toolbar {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--cb-border);
-    background-color: var(--cb-light-bg);
-}
-
-.sq-search-form {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
-}
-
-.sq-search-input-wrap {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-}
-
-.sq-search-input-wrap i {
-    position: absolute;
-    left: 14px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--cb-muted);
-    font-size: 14px;
-    pointer-events: none;
-}
-
-.sq-search-input {
-    width: 100%;
-    height: 44px;
-    padding: 0 12px 0 38px;
-    border: 1px solid var(--cb-border-strong);
-    border-radius: var(--cb-radius-sm);
-    background-color: var(--cb-surface);
-    color: var(--cb-heading);
-    font-family: inherit;
-    font-size: 14px;
-    outline: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.sq-search-input:focus {
-    border-color: var(--cb-primary);
-    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
-}
-
-@media (max-width: 639.98px) {
-    .sq-toolbar {
-        padding: 12px 16px;
-    }
-
-    .sq-toolbar .cb-btn {
-        padding: 0 12px;
-        font-size: 13px;
-    }
-}
-</style>
+<link rel="stylesheet" href="assets/css/square.css?v=1">
 
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-corporate" style="top: 18%; left: 8%;"></span>
@@ -145,7 +78,7 @@ if ($rs) {
             $userrow_owner = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $res['uid']]);
             if ($userrow_owner) {
                 $is_owner = ($islogin2 && $res['uid'] == $uid);
-                $quota_owner = check_user_quota($userrow_owner, $is_owner);
+                $quota_owner = check_user_quota($userrow_owner, $is_owner, 'traffic');
                 if ($quota_owner['code'] !== 0 && !$is_owner) {
                     $is_quota_exceeded = true;
                 }

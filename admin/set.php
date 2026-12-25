@@ -245,29 +245,28 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
         </div>
 
         <?php elseif($mod=='traffic'): ?>
-        
+        <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
         <div class="card">
             <div class="card-header">
-                <h3><i class="fa fa-hdd-o"></i> 用户存储配额设置</h3>
+                <h3><i class="fa fa-hdd-o"></i> 用户存储与流量配额设置</h3>
             </div>
             <div class="card-body">
-                <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
                     <div class="form-row two-col">
                         <div class="form-group">
                             <label class="form-label">用户默认存储配额</label>
                             <div class="input-group">
-                                <input type="text" name="user_storage_quota" value="<?php echo htmlspecialchars($conf['user_storage_quota']); ?>" class="form-control" placeholder="0为不限制"/>
+                                <input type="text" name="user_storage_quota" value="<?php echo htmlspecialchars($conf['user_storage_quota'] ?? '0'); ?>" class="form-control" placeholder="0为不限制"/>
                                 <span class="input-addon">MB</span>
                             </div>
-                            <span class="help-text">每个用户默认可使用的存储空间大小</span>
+                            <span class="help-text">每个用户默认可使用的存储空间大小（0为不限制）</span>
                         </div>
                         <div class="form-group">
                             <label class="form-label">用户默认流量配额</label>
                             <div class="input-group">
-                                <input type="text" name="user_traffic_quota" value="<?php echo htmlspecialchars($conf['user_traffic_quota']); ?>" class="form-control" placeholder="0为不限制"/>
+                                <input type="text" name="user_traffic_quota" value="<?php echo htmlspecialchars($conf['user_traffic_quota'] ?? '0'); ?>" class="form-control" placeholder="0为不限制"/>
                                 <span class="input-addon">MB</span>
                             </div>
-                            <span class="help-text">流量是指用户上传的文件被浏览、下载所消耗的流量</span>
+                            <span class="help-text">流量是指他人下载、预览用户分享文件所消耗的流量（本人下载及WebDAV本人下载不计入；0为不限制）</span>
                         </div>
                     </div>
 
@@ -275,7 +274,7 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                         <div class="form-group">
                             <label class="form-label">默认流量配额自动重置周期</label>
                             <div class="input-group">
-                                <input type="text" name="traffic_quota_reset_interval" value="<?php echo htmlspecialchars($conf['traffic_quota_reset_interval']); ?>" class="form-control" placeholder="默认30天"/>
+                                <input type="text" name="traffic_quota_reset_interval" value="<?php echo htmlspecialchars($conf['traffic_quota_reset_interval'] ?? '30'); ?>" class="form-control" placeholder="默认30天"/>
                                 <span class="input-addon">天</span>
                             </div>
                             <span class="help-text">0为不自动重置，设置为N天则每N天自动重置一次用户流量配额</span>
@@ -304,43 +303,43 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
 
         <div class="card">
             <div class="card-header">
-                <h3><i class="fa fa-bar-chart"></i> 流量日志与监控</h3>
+                <h3><i class="fa fa-bar-chart"></i> 流量日志、预警与监控</h3>
             </div>
             <div class="card-body">
                 <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">启用流量日志记录</label>
-                            <select class="form-control" name="traffic_log_enabled" default="<?php echo $conf['traffic_log_enabled']?>">
+                            <select class="form-control" name="traffic_log_enabled" default="<?php echo $conf['traffic_log_enabled'] ?? '1'?>">
                                 <option value="0">关闭</option>
                                 <option value="1">开启</option>
                             </select>
-                            <span class="help-text">开启后将记录详细的流量使用日志</span>
+                            <span class="help-text">开启后将记录他人下载与预览的流量日志（异常流量检测依赖此日志）</span>
                         </div>
                     </div>
 
                     <div class="form-row two-col">
                         <div class="form-group">
-                            <label class="form-label">启用流量使用预警</label>
-                            <select class="form-control" name="traffic_alert_enabled" default="<?php echo $conf['traffic_alert_enabled']?>">
+                            <label class="form-label">启用资源与异常预警</label>
+                            <select class="form-control" name="traffic_alert_enabled" default="<?php echo $conf['traffic_alert_enabled'] ?? '1'?>">
                                 <option value="0">关闭</option>
                                 <option value="1">开启</option>
                             </select>
-                            <span class="help-text">当用户流量使用超过阈值时发送预警</span>
+                            <span class="help-text">当用户流量/存储即将耗尽或流量消耗异常时，自动发送站内信和邮件提醒</span>
                         </div>
                         <div class="form-group">
-                            <label class="form-label">流量使用预警阈值</label>
+                            <label class="form-label">配额预警阈值</label>
                             <div class="input-group">
-                                <input type="text" name="traffic_alert_threshold" value="<?php echo htmlspecialchars($conf['traffic_alert_threshold']); ?>" class="form-control" placeholder="默认80"/>
+                                <input type="text" name="traffic_alert_threshold" value="<?php echo htmlspecialchars($conf['traffic_alert_threshold'] ?? '80'); ?>" class="form-control" placeholder="默认80"/>
                                 <span class="input-addon">%</span>
                             </div>
-                            <span class="help-text">当流量使用达到配额的此百分比时触发预警</span>
+                            <span class="help-text">当流量或存储使用达到配额的此百分比时触发站内信和邮件预警</span>
                         </div>
                     </div>
 
                     <div class="form-row two-col">
                         <div class="form-group">
                             <label class="form-label">启用异常流量检测</label>
-                            <select class="form-control" name="traffic_anomaly_detection" default="<?php echo $conf['traffic_anomaly_detection']?>">
+                            <select class="form-control" name="traffic_anomaly_detection" default="<?php echo $conf['traffic_anomaly_detection'] ?? '1'?>">
                                 <option value="0">关闭</option>
                                 <option value="1">开启</option>
                             </select>
@@ -363,7 +362,7 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                                 <input type="text" name="traffic_anomaly_count" value="<?php echo htmlspecialchars($conf['traffic_anomaly_count'] ?? '50'); ?>" class="form-control" placeholder="默认50"/>
                                 <span class="input-addon">次</span>
                             </div>
-                            <span class="help-text">在时间窗口内访问超过此次数视为异常（0为不限制）</span>
+                            <span class="help-text">在时间窗口内访问达到此次数视为异常（0为不限制）</span>
                         </div>
                         <div class="form-group">
                             <label class="form-label">异常平均流量阈值</label>
@@ -371,7 +370,7 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                                 <input type="text" name="traffic_anomaly_avg_size" value="<?php echo htmlspecialchars($conf['traffic_anomaly_avg_size'] ?? '100'); ?>" class="form-control" placeholder="默认100"/>
                                 <span class="input-addon">MB</span>
                             </div>
-                            <span class="help-text">平均单次访问流量超过此值视为异常（0为不限制）</span>
+                            <span class="help-text">窗口内访问至少3次且平均单次流量超过此值视为异常（0为不限制）</span>
                         </div>
                     </div>
 
@@ -379,10 +378,10 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                         <div class="form-group">
                             <label class="form-label">登录用户异常封禁</label>
                             <select class="form-control" name="user_anomaly_ban_enabled" default="<?php echo $conf['user_anomaly_ban_enabled'] ?? '0'?>">
-                                <option value="0">关闭（仅记录日志）</option>
-                                <option value="1">开启（封禁账号）</option>
+                                <option value="0">关闭（仅记录日志并预警）</option>
+                                <option value="1">开启（临时封禁账号）</option>
                             </select>
-                            <span class="help-text">登录用户恶意刷流量时是否封禁账号</span>
+                            <span class="help-text">登录用户恶意刷流量时是否临时封禁账号，到期自动解封</span>
                         </div>
                         <div class="form-group">
                             <label class="form-label">用户异常封禁时长</label>
@@ -390,7 +389,7 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                                 <input type="text" name="user_anomaly_ban_duration" value="<?php echo htmlspecialchars($conf['user_anomaly_ban_duration'] ?? '86400'); ?>" class="form-control" placeholder="默认86400"/>
                                 <span class="input-addon">秒</span>
                             </div>
-                            <span class="help-text">用户被封禁的时间长度（86400秒=24小时）</span>
+                            <span class="help-text">用户被临时封禁的时间长度（86400秒=24小时）</span>
                         </div>
                     </div>
 
@@ -414,9 +413,9 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                             <i class="fa fa-save"></i> 保存设置
                         </button>
                     </div>
-                </form>
             </div>
         </div>
+        </form>
 
         <?php elseif($mod=='file'): ?>
         
@@ -686,10 +685,7 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                 $key = 'api_module_' . $code;
                 return !array_key_exists($key, $conf) || trim((string)$conf[$key]) === '' || (string)$conf[$key] === '1';
             };
-            $apiScriptPath = str_replace('\\', '/', $_SERVER['SCRIPT_NAME']);
-            $apiAdminPath = rtrim(dirname($apiScriptPath), '/');
-            $apiRootPath = rtrim(dirname($apiAdminPath), '/');
-            $apiRootUrl = (is_https() ? 'https://' : 'http://') . $_SERVER['HTTP_HOST'] . ($apiRootPath === '' || $apiRootPath === '/' ? '' : $apiRootPath) . '/';
+            $apiRootUrl = marketplace_base_url();
         ?>
 
         <div class="card">
@@ -791,6 +787,11 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
                         <span class="ip-source-result"><span class="ip-source-ip" data-ip-source="<?php echo $ipSourceValue; ?>">等待检测</span><span class="ip-source-city" data-city-source="<?php echo $ipSourceValue; ?>"></span></span>
                     </label>
                     <?php endforeach; ?>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="trusted-proxy-ips">可信代理 IP</label>
+                    <textarea class="form-control" id="trusted-proxy-ips" name="trusted_proxy_ips" rows="3" placeholder="例如 192.0.2.10，每行或用逗号分隔"><?php echo htmlspecialchars((string) ($conf['trusted_proxy_ips'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    <span class="help-text">只有 REMOTE_ADDR 命中这里配置的代理地址时，系统才会读取转发请求头。留空时仅使用 Remote Address。</span>
                 </div>
                 <div class="ip-settings-note"><i class="fa fa-info-circle"></i><span>转发请求头可能被伪造。使用 CDN 或反向代理时，请确保服务器只信任已配置的代理。</span></div>
                 <div class="ip-settings-actions"><button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> 保存设置</button></div>
@@ -1051,167 +1052,7 @@ $current_title = isset($page_titles[$mod]) ? $page_titles[$mod] : '系统设置'
             </div>
         </div>
         
-        <style>
-        .announcement-list {
-            width: 100%;
-        }
-        .announcement-list .table-responsive-wrapper {
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-        .announcement-list .data-table {
-            width: 100%;
-            min-width: 700px;
-            border-collapse: collapse;
-        }
-        .announcement-list .data-table th,
-        .announcement-list .data-table td {
-            padding: 12px;
-            text-align: left;
-            border-bottom: 1px solid #e2e8f0;
-        }
-        .announcement-list .data-table th {
-            background: #f8fafc;
-            font-weight: 600;
-            color: #475569;
-        }
-        .announcement-list .data-table tr:hover {
-            background: #f8fafc;
-        }
-        .announcement-list .col-ann-actions {
-            white-space: nowrap;
-        }
-        .announcement-list .col-ann-actions .btn {
-            margin: 2px 4px 2px 0;
-        }
-        .badge {
-            display: inline-block;
-            padding: 3px 10px;
-            border-radius: 999px;
-            font-size: 12px;
-            font-weight: 600;
-            line-height: 1.5;
-        }
-        .badge-info { background: #e0f2fe; color: #0369a1; }
-        .badge-warning { background: #fef3c7; color: #92400e; }
-        .badge-danger { background: #fee2e2; color: #991b1b; }
-        .badge-success { background: #dcfce7; color: #166534; }
-        .badge-default { background: #f1f5f9; color: #64748b; }
-        .required { color: #ef4444; }
-        .text-center { text-align: center; }
-        @media (max-width: 1199px) {
-            .announcement-list .table-responsive-wrapper {
-                overflow-x: visible;
-            }
-            .announcement-list .data-table {
-                display: block;
-                min-width: 0;
-                border-collapse: separate;
-            }
-            .announcement-list .data-table thead {
-                display: none;
-            }
-            .announcement-list .data-table tbody {
-                display: block;
-            }
-            .announcement-list .data-table tbody tr {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 6px 10px;
-                padding: 12px 0;
-                border: 0;
-                border-bottom: 1px solid #e2e8f0;
-                background: transparent;
-            }
-            .announcement-list .data-table tbody tr:last-child {
-                border-bottom: 0;
-            }
-            .announcement-list .data-table tbody tr:hover {
-                background: transparent;
-            }
-            .announcement-list .data-table tbody tr.empty-row {
-                display: block;
-                padding: 0;
-                border-bottom: 0;
-            }
-            .announcement-list .data-table tbody td {
-                display: block;
-                width: auto;
-                padding: 0;
-                border: 0;
-                text-align: left;
-                overflow-wrap: anywhere;
-                word-break: break-word;
-            }
-            .announcement-list .data-table tbody td[data-label="标题"] {
-                order: 1;
-                flex: 1 1 100%;
-                min-width: 0;
-                font-size: 14px;
-                font-weight: 600;
-                line-height: 1.55;
-                color: #1e293b;
-            }
-            .announcement-list .announcement-title {
-                display: block;
-            }
-            .announcement-list .data-table tbody td[data-label="类型"] {
-                order: 2;
-                line-height: 1;
-            }
-            .announcement-list .data-table tbody td[data-label="状态"] {
-                order: 3;
-                line-height: 1;
-            }
-            .announcement-list .data-table tbody td[data-label="创建时间"] {
-                order: 4;
-                font-size: 12px;
-                color: #64748b;
-                white-space: nowrap;
-            }
-            .announcement-list .data-table tbody td[data-label="ID"],
-            .announcement-list .data-table tbody td[data-label="排序"] {
-                order: 5;
-                font-size: 11px;
-                font-weight: 500;
-                color: #94a3b8;
-                white-space: nowrap;
-            }
-            .announcement-list .data-table tbody td[data-label="ID"]::before {
-                content: "ID ";
-            }
-            .announcement-list .data-table tbody td[data-label="排序"]::before {
-                content: "排序 ";
-            }
-            .announcement-list .data-table tbody td.col-ann-actions {
-                order: 6;
-                flex: 1 1 100%;
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px;
-                margin-top: 2px;
-                white-space: normal;
-            }
-            .announcement-list .col-ann-actions .btn {
-                width: auto;
-                margin: 0;
-                flex: 1 1 0;
-                min-width: 72px;
-                height: 30px;
-                padding: 0 10px;
-                font-size: 12px;
-                justify-content: center;
-            }
-            .announcement-list .data-table tbody tr.empty-row td {
-                display: block;
-                padding: 0;
-                text-align: center;
-            }
-        }
-        </style>
+        
         
         <script>
         function deleteAnnouncement(id){
@@ -1601,411 +1442,7 @@ function fixResetIssues() {
 }
 </script>
 
-<style>
-
-.settings-content {
-    animation: fadeIn 0.4s ease-out;
-}
-
-.settings-form {
-    max-width: 900px;
-}
-
-.form-row {
-    margin-bottom: 24px;
-}
-
-.form-row.two-col {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 24px;
-}
-
-.form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.form-label {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-primary);
-}
-
-.help-text {
-    font-size: 12px;
-    color: var(--text-muted);
-    line-height: 1.5;
-}
-
-.input-group {
-    display: flex;
-}
-
-.input-group .form-control {
-    border-radius: var(--border-radius) 0 0 var(--border-radius);
-    flex: 1;
-}
-
-.input-addon {
-    height: 42px;
-    padding: 0 16px;
-    background: var(--gray-100);
-    border: 1px solid var(--border-color);
-    border-left: none;
-    border-radius: 0 var(--border-radius) var(--border-radius) 0;
-    display: flex;
-    align-items: center;
-    color: var(--text-secondary);
-    font-size: 14px;
-    font-weight: 500;
-}
-
-.form-actions {
-    margin-top: 32px;
-    padding-top: 24px;
-    border-top: 1px solid var(--border-color);
-}
-
-.form-actions .btn {
-    min-width: 140px;
-}
-
-
-.checkbox-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-}
-
-.checkbox-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    padding: 8px 12px;
-    background: var(--gray-50);
-    border-radius: var(--border-radius);
-    border: 1px solid var(--border-color);
-    transition: all var(--transition-fast);
-}
-
-.checkbox-item:hover {
-    background: var(--gray-100);
-    border-color: var(--primary-color);
-}
-
-.checkbox-item input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--primary-color);
-}
-
-.checkbox-item .checkmark {
-    font-size: 14px;
-    color: var(--text-primary);
-}
-
-.checkbox-item .checkmark i {
-    margin-right: 4px;
-}
-
-
-.provider-config {
-    margin-top: 24px;
-    padding: 24px;
-    background: var(--gray-50);
-    border-radius: var(--border-radius-lg);
-    border: 1px solid var(--border-color);
-}
-
-.config-section h4 {
-    margin: 0 0 20px 0;
-    font-size: 16px;
-    color: var(--text-primary);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.config-section h4 i {
-    color: var(--primary-color);
-}
-
-.checkbox-config {
-    margin-top: 16px;
-    padding: 16px;
-    background: var(--bg-card);
-    border-radius: var(--border-radius);
-    border: 1px solid var(--border-color);
-}
-
-
-.btn-group-inline {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.status-info-box {
-    margin-top: 16px;
-    padding: 16px;
-    background: var(--bg-card);
-    border-radius: var(--border-radius);
-    border: 1px solid var(--border-color);
-}
-
-.status-info-box h5 {
-    margin: 0 0 12px 0;
-    font-size: 14px;
-    color: var(--text-primary);
-}
-
-
-.ip-type-info {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.ip-type-item {
-    padding: 16px;
-    background: var(--gray-50);
-    border-radius: var(--border-radius);
-    border-left: 3px solid var(--primary-color);
-}
-
-.ip-type-name {
-    font-weight: 600;
-    color: var(--primary-color);
-    font-size: 14px;
-}
-
-.ip-type-item p {
-    margin: 4px 0 0 0;
-    font-size: 13px;
-    color: var(--text-secondary);
-}
-
-
-.api-redirect-notice {
-    display: flex;
-    gap: 24px;
-    padding: 10px 0;
-}
-
-.redirect-icon {
-    flex-shrink: 0;
-    width: 80px;
-    height: 80px;
-    background: #f8f9fb;
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.redirect-icon i {
-    font-size: 36px;
-    color: #e09145;
-}
-
-.redirect-content {
-    flex: 1;
-    min-width: 0;
-}
-
-.redirect-content h4 {
-    margin: 0 0 10px;
-    font-size: 17px;
-    font-weight: 600;
-    color: var(--text-primary);
-}
-
-.redirect-content p {
-    color: var(--text-secondary);
-    font-size: 14px;
-    line-height: 1.7;
-    margin: 0 0 16px;
-}
-
-.redirect-info-box {
-    background: #f8f9fb;
-    border-radius: 10px;
-    padding: 18px 20px;
-    margin-bottom: 20px;
-    border: 1px solid #eef0f4;
-}
-
-.info-label {
-    display: block;
-    font-size: 14px;
-    font-weight: 600;
-    color: #10b981;
-    margin-bottom: 10px;
-}
-
-.info-label i {
-    margin-right: 6px;
-}
-
-.info-list {
-    margin: 0;
-    padding-left: 20px;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px 20px;
-}
-
-.info-list li {
-    font-size: 13px;
-    color: #555;
-    line-height: 1.6;
-}
-
-.redirect-link-box {
-    text-align: center;
-    padding: 20px;
-    background: #fffbf0;
-    border: 1px solid #fde68a;
-    border-radius: 10px;
-}
-
-.redirect-link-box p {
-    margin: 0 0 12px;
-}
-
-.redirect-link-box strong {
-    color: #92400e;
-    font-size: 14px;
-}
-
-.redirect-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 28px;
-    font-size: 15px;
-    font-weight: 600;
-    border-radius: 8px;
-    background: #e09145;
-    border-color: #e09145;
-    color: #fff;
-    text-decoration: none;
-    transition: all 0.2s;
-}
-
-.redirect-btn:hover {
-    background: #d4843a;
-    border-color: #d4843a;
-    color: #fff;
-    text-decoration: none;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(224, 145, 69, 0.3);
-}
-
-.redirect-hint {
-    margin-top: 12px !important;
-    font-size: 12px !important;
-    color: #92400e !important;
-}
-
-.redirect-hint i {
-    margin-right: 4px;
-}
-
-.redirect-hint code {
-    background: #fde68a;
-    padding: 2px 6px;
-    border-radius: 3px;
-    font-size: 12px;
-    color: #92400e;
-}
-
-
-.info-footer,
-.warning-footer {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 16px 24px;
-    background: #eff6ff;
-    border-top: 1px solid #bfdbfe;
-    font-size: 13px;
-    color: #1e40af;
-}
-
-.info-footer i {
-    color: #3b82f6;
-    font-size: 16px;
-}
-
-.warning-footer {
-    background: #fffbeb;
-    border-top-color: #fcd34d;
-    color: #92400e;
-}
-
-.warning-footer i {
-    color: #f59e0b;
-}
-
-.info-footer a {
-    color: #2563eb;
-    text-decoration: underline;
-}
-
-
-@media (max-width: 767px) {
-    .form-row.two-col {
-        grid-template-columns: 1fr;
-        gap: 16px;
-    }
-    
-    .api-redirect-notice {
-        padding: 32px 20px;
-    }
-
-    .redirect-icon {
-        width: 64px;
-        height: 64px;
-        font-size: 28px;
-        margin-bottom: 16px;
-    }
-
-    .notice-title {
-        font-size: 18px;
-    }
-
-    .notice-text {
-        font-size: 14px;
-        line-height: 1.7;
-    }
-
-    .info-list li {
-        font-size: 13px;
-        padding: 8px 12px;
-    }
-
-    .notice-action {
-        flex-direction: column;
-        gap: 12px;
-        align-items: stretch;
-    }
-
-    .btn-doc-link {
-        width: 100%;
-        justify-content: center;
-    }
-
-    .link-placeholder-tip {
-        text-align: center;
-    }
-}
-.ip-settings-page{max-width:1050px}.ip-settings-intro{display:flex;align-items:center;gap:16px;margin-bottom:22px;padding:22px 24px;border:1px solid #e3eaf2;border-radius:16px;background:#fff}.ip-settings-intro-icon{display:grid;width:46px;height:46px;flex:none;place-items:center;border-radius:13px;background:#e7f7f5;color:#0d9488;font-size:19px}.ip-settings-intro-copy{min-width:0;flex:1}.ip-settings-intro-copy h2{margin:0;color:#172b45;font-size:18px;font-weight:650}.ip-settings-intro-copy p{margin:5px 0 0;color:#6b7c91;font-size:13px;line-height:1.5}.ip-refresh-button{flex:none;padding:9px 13px;border:1px solid #dbe5ee;border-radius:9px;background:#fff;color:#42556d;font-size:13px}.ip-refresh-button:hover:not(:disabled){border-color:#0d9488;color:#0d827b}.ip-refresh-button:disabled{opacity:.6;cursor:wait}.ip-settings-form{max-width:none;padding:22px 24px;border:1px solid #e3eaf2;border-radius:16px;background:#fff}.ip-detection-status{margin-bottom:14px;color:#6b7c91;font-size:12px}.ip-detection-status i{margin-right:5px}.ip-detection-status.is-success{color:#0d827b}.ip-detection-status.is-error{color:#b42318}.ip-source-list{display:grid;gap:10px}.ip-source-option{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(220px,.7fr);align-items:center;gap:14px;padding:16px;border:1px solid #e3eaf2;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s}.ip-source-option:hover{border-color:#b9d7d5;background:#fbfefd}.ip-source-option.is-selected{border-color:#0d9488;background:#f4fbfa;box-shadow:inset 3px 0 #0d9488}.ip-source-option input{position:absolute;width:1px;height:1px;opacity:0}.ip-source-option:focus-within{outline:3px solid rgba(13,148,136,.18);outline-offset:2px}.ip-source-check{display:grid;width:18px;height:18px;place-items:center;border:1.5px solid #c6d2df;border-radius:50%;color:transparent;font-size:10px}.ip-source-option.is-selected .ip-source-check{border-color:#0d9488;background:#0d9488;color:#fff}.ip-source-main,.ip-source-result{display:flex;min-width:0;flex-direction:column;gap:4px}.ip-source-name{color:#22364f;font-size:14px;font-weight:650}.ip-source-description,.ip-source-city{color:#718198;font-size:12px;line-height:1.5}.ip-source-result{align-items:flex-end;text-align:right}.ip-source-ip{max-width:100%;overflow-wrap:anywhere;color:#0d827b;font-family:Consolas,monospace;font-size:13px;font-weight:600}.ip-settings-note{display:flex;align-items:flex-start;gap:9px;margin-top:16px;padding:12px 14px;border-radius:10px;background:#f7f9fc;color:#697b90;font-size:12px;line-height:1.6}.ip-settings-note i{margin-top:2px;color:#8295ab}.ip-settings-actions{display:flex;justify-content:flex-end;margin-top:18px}.ip-settings-actions .btn{min-width:130px;border-radius:9px}.ip-settings-actions .btn i{margin-right:5px}
-@media(max-width:680px){.ip-settings-intro{align-items:flex-start;flex-wrap:wrap;padding:17px}.ip-settings-intro-copy{flex-basis:calc(100% - 64px)}.ip-refresh-button{margin-left:62px}.ip-settings-form{padding:16px}.ip-source-option{grid-template-columns:20px minmax(0,1fr);gap:10px;padding:13px}.ip-source-result{grid-column:2;align-items:flex-start;text-align:left;padding-top:8px;border-top:1px solid #edf1f5}.ip-settings-actions .btn{width:100%}}
-</style>
+<link rel="stylesheet" href="../assets/css/admin-set.css?v=1">
 
 </body>
 </html>

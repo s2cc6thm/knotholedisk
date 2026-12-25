@@ -22,9 +22,9 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
     if(!checkRefererHost())exit(json_encode(['code'=>-1, 'msg'=>'请求来源非法']));
     
     $action = isset($_POST['action'])?$_POST['action']:exit('{"code":-1,"msg":"缺少操作参数"}');
-    $csrf_token = $_POST['csrf_token'];
+    $csrf_token = (string) ($_POST['csrf_token'] ?? '');
     
-    if(!$csrf_token || $csrf_token != $_SESSION['csrf_token']){
+    if(!csrf_verify($csrf_token)){
         exit(json_encode(['code'=>-1, 'msg'=>'请求验证失败，请刷新页面重试']));
     }
     
@@ -124,11 +124,14 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
             if(!in_array($type, ['qq', 'wx'])){
                 exit(json_encode(['code'=>-1, 'msg'=>'无效的第三方类型']));
             }
-            $field = $type.'_openid';
+            $field = $type === 'qq' ? 'qq_openid' : 'wx_openid';
             if(empty($userrow[$field])){
                 exit(json_encode(['code'=>-1, 'msg'=>'您尚未绑定该账号']));
             }
-            $result = $DB->exec("UPDATE pre_user SET {$field}=NULL WHERE uid=:uid", [':uid'=>$uid]);
+            $sql = $type === 'qq'
+                ? "UPDATE pre_user SET qq_openid=NULL WHERE uid=:uid"
+                : "UPDATE pre_user SET wx_openid=NULL WHERE uid=:uid";
+            $result = $DB->exec($sql, [':uid'=>$uid]);
             if($result){
                 $new_csrf = csrf_token();
                 exit(json_encode(['code'=>0, 'msg'=>'解绑成功', 'new_csrf'=>$new_csrf]));

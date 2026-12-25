@@ -42,15 +42,46 @@ function display_zt($zt){
 $kw = isset($_GET['kw']) ? trim($_GET['kw']) : '';
 $block = isset($_GET['block']) ? intval($_GET['block']) : -1;
 $uid = isset($_GET['uid']) ? intval($_GET['uid']) : 0;
+$isUserView = $uid > 0;
+$folderId = $isUserView && isset($_GET['folder_id']) ? max(0, intval($_GET['folder_id'])) : 0;
+$folderPath = [];
+if ($isUserView && $folderId > 0) {
+    $cur = $folderId;
+    $guard = 0;
+    while ($cur > 0 && $guard < 100) {
+        $fr = $DB->getRow("SELECT folder_id,parent_id,name FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1", [':id' => $cur, ':uid' => $uid]);
+        if (!$fr) break;
+        array_unshift($folderPath, $fr);
+        $cur = intval($fr['parent_id']);
+        $guard++;
+    }
+    if (!$folderPath) $folderId = 0;
+}
+$viewUser = null;
+if ($isUserView) {
+    $viewUser = $DB->getRow("SELECT uid,username,nickname,email FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $uid]);
+}
+$folders = [];
+if ($isUserView) {
+    if ($kw !== '') {
+        $folders = $DB->getAll("SELECT * FROM pre_folder WHERE uid=:uid AND name LIKE :kw ORDER BY sort ASC, name ASC", [':uid' => $uid, ':kw' => '%' . $kw . '%']) ?: [];
+    } else {
+        $folders = $DB->getAll("SELECT * FROM pre_folder WHERE uid=:uid AND parent_id=:pid ORDER BY sort ASC, name ASC", [':uid' => $uid, ':pid' => $folderId]) ?: [];
+    }
+}
 
-
-$where=['1=1'];$queryParams=[];
+$where=["lifecycle_status='active'"];$queryParams=[];
 if($kw!==''){
     $where[]='(name LIKE :kw OR hash=:exact_hash)';
     $queryParams[':kw']='%'.$kw.'%';$queryParams[':exact_hash']=$kw;
 }
 if($block>=0){$where[]='block=:block';$queryParams[':block']=$block;}
-if($uid>0){$where[]='uid=:uid';$queryParams[':uid']=$uid;}
+if($uid>0){
+    $where[]='uid=:uid';$queryParams[':uid']=$uid;
+    if($kw===''){
+        $where[]='folder_id=:folder_id';$queryParams[':folder_id']=$folderId;
+    }
+}
 $whereSql=implode(' AND ',$where);
 $page = isset($_GET['page']) ? intval($_GET['page']) : 1;
 $pagesize = 20;
@@ -59,6 +90,8 @@ $pages = ceil($total / $pagesize);
 $page = max(1, min($page, max(1,$pages)));
 $offset = ($page - 1) * $pagesize;
 $rs = $DB->query("SELECT * FROM pre_file WHERE $whereSql ORDER BY addtime DESC LIMIT $offset,$pagesize",$queryParams);
+$pageQueryBase = 'kw=' . urlencode($kw) . '&block=' . $block . '&uid=' . $uid . ($isUserView ? '&folder_id=' . $folderId : '');
+$statScope = $uid > 0 ? "lifecycle_status='active' AND uid=" . intval($uid) : "lifecycle_status='active'";
 
 function getFileIconClass($filename){
 	$ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
@@ -113,6 +146,18 @@ function formatBytes($bytes){
         </div>
     </div>
 
+    <?php if ($isUserView): ?>
+    <div class="user-files-nav" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 18px;margin-bottom:16px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;">
+        <span style="font-weight:600;color:#374151;"><i class="fa fa-user"></i> 用户文件：<?php echo htmlspecialchars((string)($viewUser['username'] ?? ('UID ' . $uid))); ?> (UID: <?php echo $uid; ?>)</span>
+        <a href="file.php?uid=<?php echo $uid; ?>&folder_id=0" style="color:#0f766e;">根目录</a>
+        <?php foreach ($folderPath as $fp): ?>
+        <span style="color:#9ca3af;">/</span>
+        <a href="file.php?uid=<?php echo $uid; ?>&folder_id=<?php echo intval($fp['folder_id']); ?>" style="color:#0f766e;"><?php echo htmlspecialchars((string)$fp['name']); ?></a>
+        <?php endforeach; ?>
+        <a href="user.php" style="margin-left:auto;color:#6b7280;"><i class="fa fa-arrow-left"></i> 返回用户列表</a>
+    </div>
+    <?php endif; ?>
+
     
     <div class="stats-grid">
         <div class="stat-card">
@@ -121,7 +166,7 @@ function formatBytes($bytes){
                     <i class="fa fa-files-o"></i>
                 </div>
                 <div class="stat-info">
-                    <div class="stat-num"><?php echo $DB->getColumn("SELECT count(*) FROM pre_file"); ?></div>
+                    <div class="stat-num"><?php echo $DB->getColumn("SELECT count(*) FROM pre_file WHERE $statScope"); ?></div>
                     <div class="stat-label">文件总数</div>
                 </div>
             </div>
@@ -132,7 +177,7 @@ function formatBytes($bytes){
                     <i class="fa fa-check-circle"></i>
                 </div>
                 <div class="stat-info">
-                    <div class="stat-num"><?php echo $DB->getColumn("SELECT count(*) FROM pre_file WHERE block=0"); ?></div>
+                    <div class="stat-num"><?php echo $DB->getColumn("SELECT count(*) FROM pre_file WHERE $statScope AND block=0"); ?></div>
                     <div class="stat-label">正常文件</div>
                 </div>
             </div>
@@ -143,7 +188,7 @@ function formatBytes($bytes){
                     <i class="fa fa-ban"></i>
                 </div>
                 <div class="stat-info">
-                    <div class="stat-num"><?php echo $DB->getColumn("SELECT count(*) FROM pre_file WHERE block=1"); ?></div>
+                    <div class="stat-num"><?php echo $DB->getColumn("SELECT count(*) FROM pre_file WHERE $statScope AND block=1"); ?></div>
                     <div class="stat-label">已屏蔽</div>
                 </div>
             </div>
@@ -154,7 +199,7 @@ function formatBytes($bytes){
                     <i class="fa fa-hdd-o"></i>
                 </div>
                 <div class="stat-info">
-                    <div class="stat-num"><?php echo formatBytes($DB->getColumn("SELECT sum(size) FROM pre_file") ?: 0); ?></div>
+                    <div class="stat-num"><?php echo formatBytes($DB->getColumn("SELECT sum(size) FROM pre_file WHERE $statScope") ?: 0); ?></div>
                     <div class="stat-label">总存储量</div>
                 </div>
             </div>
@@ -179,10 +224,11 @@ function formatBytes($bytes){
             <div class="filter-group">
                 <label>用户ID</label>
                 <input type="number" class="form-control" name="uid" value="<?php echo $uid; ?>" placeholder="输入用户ID">
+                <?php if ($isUserView): ?><input type="hidden" name="folder_id" value="<?php echo $folderId; ?>"><?php endif; ?>
             </div>
             <div class="filter-actions">
                 <button type="submit" class="btn btn-primary"><i class="fa fa-search"></i> 搜索</button>
-                <a href="./file.php" class="btn btn-secondary"><i class="fa fa-refresh"></i> 重置</a>
+                <a href="<?php echo $isUserView ? './file.php?uid=' . $uid : './file.php'; ?>" class="btn btn-secondary"><i class="fa fa-refresh"></i> 重置</a>
             </div>
         </form>
     </div>
@@ -213,7 +259,33 @@ function formatBytes($bytes){
                     </tr>
                 </thead>
                 <tbody>
-                    <?php $rowCount = 0; while($row = $rs->fetch()): $rowCount++; ?>
+                    <?php $rowCount = count($folders); ?>
+                    <?php foreach($folders as $folder): $rowCount++; ?>
+                    <tr class="folder-row">
+                        <td></td>
+                        <td class="col-id">F<?php echo intval($folder['folder_id']); ?></td>
+                        <td class="col-name">
+                            <div class="file-info">
+                                <div class="file-icon"><i class="fa fa-folder" style="color:#f0ad4e;"></i></div>
+                                <div class="file-details">
+                                    <div class="file-name" title="<?php echo htmlspecialchars((string)$folder['name']); ?>">
+                                        <a href="file.php?uid=<?php echo $uid; ?>&folder_id=<?php echo intval($folder['folder_id']); ?>"><?php echo htmlspecialchars((string)$folder['name']); ?></a>
+                                    </div>
+                                    <div class="file-meta"><span><i class="fa fa-folder-open"></i> 文件夹</span></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="col-size">—</td>
+                        <td class="col-date"><div class="primary"><?php echo htmlspecialchars((string)$folder['updated_at']); ?></div></td>
+                        <td class="col-status"><span class="status-badge normal">文件夹</span></td>
+                        <td class="col-actions">
+                            <div class="action-group">
+                                <a href="file.php?uid=<?php echo $uid; ?>&folder_id=<?php echo intval($folder['folder_id']); ?>" class="btn-action view" title="打开文件夹"><i class="fa fa-folder-open"></i></a>
+                            </div>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                    <?php while($row = $rs->fetch()): $rowCount++; ?>
                     <tr>
                         <td><input type="checkbox" name="ids[]" value="<?php echo $row['hash']; ?>"></td>
                         <td class="col-id"><?php echo $row['id']; ?></td>
@@ -224,7 +296,7 @@ function formatBytes($bytes){
                                 </div>
                                 <div class="file-details">
                                     <div class="file-name" title="<?php echo htmlspecialchars($row['name']); ?>">
-                                        <a href="<?php echo './view.php/'.$row['hash'].'.'.($row['type']?$row['type']:'file'); ?>" target="_blank">
+                                        <a href="<?php echo 'view.php?hash='.urlencode($row['hash'].'.'.($row['type']?$row['type']:'file')); ?>" target="_blank">
                                             <?php echo htmlspecialchars($row['name']); ?>
                                         </a>
                                     </div>
@@ -243,7 +315,7 @@ function formatBytes($bytes){
                         <td class="col-status"><?php echo display_zt($row['block']); ?></td>
                         <td class="col-actions">
                             <div class="action-group">
-                                <a href="<?php echo './view.php/'.$row['hash'].'.'.($row['type']?$row['type']:'file'); ?>" target="_blank" class="btn-action view" title="查看"><i class="fa fa-eye"></i></a>
+                                <a href="<?php echo 'view.php?hash='.urlencode($row['hash'].'.'.($row['type']?$row['type']:'file')); ?>" target="_blank" class="btn-action view" title="查看"><i class="fa fa-eye"></i></a>
                                 <?php if($row['block']==0): ?>
                                 <button type="button" class="btn-action disable" onclick="banFile('<?php echo $row['hash']; ?>')" title="屏蔽"><i class="fa fa-ban"></i></button>
                                 <?php else: ?>
@@ -274,7 +346,7 @@ function formatBytes($bytes){
             <div class="pagination-info">共 <?php echo $total; ?> 条记录，第 <?php echo $page; ?>/<?php echo max(1, $pages); ?> 页</div>
             <ul class="pagination">
                 <?php if($page>1): ?>
-                <li><a href="?page=<?php echo $page-1; ?>&kw=<?php echo urlencode($kw); ?>&block=<?php echo $block; ?>&uid=<?php echo $uid; ?>" title="上一页" aria-label="上一页"><i class="fa fa-angle-left"></i></a></li>
+                <li><a href="?page=<?php echo $page-1; ?>&<?php echo $pageQueryBase; ?>" title="上一页" aria-label="上一页"><i class="fa fa-angle-left"></i></a></li>
                 <?php else: ?>
                 <li class="disabled"><span><i class="fa fa-angle-left"></i></span></li>
                 <?php endif; ?>
@@ -287,12 +359,12 @@ function formatBytes($bytes){
                 <?php if($i==$page): ?>
                 <li class="active"><span><?php echo $i; ?></span></li>
                 <?php else: ?>
-                <li><a href="?page=<?php echo $i; ?>&kw=<?php echo urlencode($kw); ?>&block=<?php echo $block; ?>&uid=<?php echo $uid; ?>"><?php echo $i; ?></a></li>
+                <li><a href="?page=<?php echo $i; ?>&<?php echo $pageQueryBase; ?>"><?php echo $i; ?></a></li>
                 <?php endif; ?>
                 <?php endfor; ?>
                 
                 <?php if($page<$pages): ?>
-                <li><a href="?page=<?php echo $page+1; ?>&kw=<?php echo urlencode($kw); ?>&block=<?php echo $block; ?>&uid=<?php echo $uid; ?>" title="下一页" aria-label="下一页"><i class="fa fa-angle-right"></i></a></li>
+                <li><a href="?page=<?php echo $page+1; ?>&<?php echo $pageQueryBase; ?>" title="下一页" aria-label="下一页"><i class="fa fa-angle-right"></i></a></li>
                 <?php else: ?>
                 <li class="disabled"><span><i class="fa fa-angle-right"></i></span></li>
                 <?php endif; ?>

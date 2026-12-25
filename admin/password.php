@@ -23,7 +23,7 @@ if (isset($_GET['action']) && $_GET['action'] == 'migrate') {
         $message = '管理员密码已经是哈希格式，无需迁移';
     } else {
         $new_hash = password_hash_bcrypt($admin_pwd);
-        $result = $DB->exec("UPDATE pre_config SET v='$new_hash' WHERE k='admin_pwd'");
+        $result = $DB->exec("UPDATE pre_config SET v=:v WHERE k='admin_pwd'", [':v'=>$new_hash]);
 
         if ($result) {
             $message = '迁移成功！密码已加密存储';

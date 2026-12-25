@@ -6,79 +6,26 @@ $sessionIds = (isset($_SESSION['fileids']) && count($_SESSION['fileids']) > 0) ?
 $mergeIds = array_values(array_unique(array_merge($guestIds, $sessionIds)));
 $guestToken = get_guest_token();
 $where = '1=2';
+$bind = [];
 if (count($mergeIds) > 0) {
     $ids = implode(',', array_map('intval', array_reverse($mergeIds)));
-    $safeGuestToken = daddslashes($guestToken);
-    $where = $guestToken ? "(id IN ($ids) OR guest_token = '$safeGuestToken')" : "id IN ($ids)";
+    if ($guestToken) {
+        $where = "(id IN ($ids) OR guest_token = :guest_token)";
+        $bind[':guest_token'] = $guestToken;
+    } else {
+        $where = "id IN ($ids)";
+    }
 } elseif ($guestToken) {
-    $safeGuestToken = daddslashes($guestToken);
-    $where = "guest_token = '$safeGuestToken'";
+    $where = "guest_token = :guest_token";
+    $bind[':guest_token'] = $guestToken;
 }
-$files = $DB->getAll("SELECT id,name,type,size,hash,addtime,count FROM pre_file WHERE {$where} ORDER BY id DESC LIMIT 20");
+$files = $DB->getAll("SELECT id,name,type,size,hash,addtime,count FROM pre_file WHERE {$where} ORDER BY id DESC LIMIT 20", $bind);
 $fileCount = count($files);
-$guestTotal = (int) $DB->getColumn("SELECT COUNT(*) FROM pre_file WHERE {$where}");
+$guestTotal = (int) $DB->getColumn("SELECT COUNT(*) FROM pre_file WHERE {$where}", $bind);
 
 include SYSTEM_ROOT . 'header.php';
 ?>
-<style>
-.tour-subbar {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-.tour-tabs {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.tour-tip-banner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    padding: 14px 20px;
-    margin-bottom: 16px;
-    border-radius: var(--cb-radius);
-    background-color: var(--cb-surface);
-    border: 1px solid var(--cb-border);
-    box-shadow: var(--cb-shadow);
-    font-size: 13px;
-    color: var(--cb-muted);
-}
-
-.tour-tip-text {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-}
-
-.tour-tip-text i {
-    color: var(--cb-primary);
-    font-size: 15px;
-    flex-shrink: 0;
-}
-
-@media (max-width: 639.98px) {
-    .tour-subbar {
-        gap: 8px;
-    }
-
-    .tour-tabs .cb-btn {
-        padding: 0 12px;
-        font-size: 13px;
-    }
-}
-</style>
+<link rel="stylesheet" href="../assets/css/tour-index.css?v=1">
 
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-earth" style="top: 16%; left: 10%;"></span>

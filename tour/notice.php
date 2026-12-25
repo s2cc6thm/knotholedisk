@@ -3,42 +3,7 @@ include('../includes/common.php');
 $title = '游客公告 - ' . $conf['title'];
 include SYSTEM_ROOT . 'header.php';
 ?>
-<style>
-.tour-subbar {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-.tour-tabs {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.tour-notice-body {
-    padding: 24px;
-    font-size: 14px;
-    line-height: 1.8;
-    color: var(--cb-text);
-    overflow-wrap: break-word;
-    max-width: 72ch;
-}
-
-.tour-notice-body p {
-    margin: 0 0 12px;
-}
-
-.tour-notice-body p:last-child {
-    margin-bottom: 0;
-}
-</style>
+<link rel="stylesheet" href="../assets/css/tour-notice.css?v=1">
 
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-info" style="top: 20%; left: 12%;"></span>

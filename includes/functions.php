@@ -41,30 +41,52 @@ function get_curl($url, $post=0, $referer=0, $cookie=0, $header=0, $ua=0, $nobao
 	return $ret;
 }
 function real_ip($type=null){
+global $conf;
 if ($type === null) {
-	global $conf;
-	$type = isset($conf['ip_type']) ? (int) $conf['ip_type'] : 0;
-}
-if (!in_array((int) $type, [0, 1, 2], true)) {
-	$type = 0;
+	$type = isset($conf['ip_type']) ? (int) $conf['ip_type'] : 2;
 }
 $type = (int) $type;
-$ip = $_SERVER['REMOTE_ADDR'];
-if($type<=0 && isset($_SERVER['HTTP_X_FORWARDED_FOR']) && preg_match_all('#\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}#s', $_SERVER['HTTP_X_FORWARDED_FOR'], $matches)) {
-	foreach ($matches[0] AS $xip) {
-		if (filter_var($xip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-			$ip = $xip;
-			break;
+if (!in_array($type, [0, 1, 2], true)) {
+	$type = 2;
+}
+$remoteIp = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+if (!filter_var($remoteIp, FILTER_VALIDATE_IP)) {
+	return '';
+}
+$trustedProxies = [];
+$rawTrustedProxies = trim((string) ($conf['trusted_proxy_ips'] ?? ''));
+if ($rawTrustedProxies !== '') {
+	foreach (preg_split('/[\s,;|]+/', $rawTrustedProxies) as $proxyIp) {
+		$proxyIp = trim($proxyIp);
+		if (filter_var($proxyIp, FILTER_VALIDATE_IP)) {
+			$trustedProxies[$proxyIp] = true;
 		}
 	}
-} elseif ($type<=0 && isset($_SERVER['HTTP_CLIENT_IP']) && filter_var($_SERVER['HTTP_CLIENT_IP'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-	$ip = $_SERVER['HTTP_CLIENT_IP'];
-} elseif ($type<=1 && isset($_SERVER['HTTP_CF_CONNECTING_IP']) && filter_var($_SERVER['HTTP_CF_CONNECTING_IP'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-	$ip = $_SERVER['HTTP_CF_CONNECTING_IP'];
-} elseif ($type<=1 && isset($_SERVER['HTTP_X_REAL_IP']) && filter_var($_SERVER['HTTP_X_REAL_IP'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-	$ip = $_SERVER['HTTP_X_REAL_IP'];
 }
-return $ip;
+if ($type === 2 || !isset($trustedProxies[$remoteIp])) {
+	return $remoteIp;
+}
+if ($type === 0) {
+	$chain = isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? explode(',', (string) $_SERVER['HTTP_X_FORWARDED_FOR']) : [];
+	for ($index = count($chain) - 1; $index >= 0; $index--) {
+		$candidate = trim($chain[$index]);
+		if (!filter_var($candidate, FILTER_VALIDATE_IP)) {
+			continue;
+		}
+		if (isset($trustedProxies[$candidate])) {
+			continue;
+		}
+		return $candidate;
+	}
+	return $remoteIp;
+}
+foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP'] as $header) {
+	$candidate = trim((string) ($_SERVER[$header] ?? ''));
+	if (filter_var($candidate, FILTER_VALIDATE_IP)) {
+		return $candidate;
+	}
+}
+return $remoteIp;
 }
 function get_ip_city($ip)
 {
@@ -181,24 +203,20 @@ echo '</div>
 	exit;
 }
 function sysmsg($msg = '未知的异常',$title = '站点提示信息') {
-	?>  
-	<!DOCTYPE html>
-	<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">
-	<head>
-		<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0">
-		<title><?php echo $title?></title>
-		<style>
-html{background:#eee}body{background:#fff;color:#333;font-family:"微软雅黑","Microsoft YaHei",sans-serif;margin:2em auto;padding:1em 2em;max-width:700px;-webkit-box-shadow:10px 10px 10px rgba(0,0,0,.13);box-shadow:10px 10px 10px rgba(0,0,0,.13);opacity:.8}h1{border-bottom:1px solid #dadada;clear:both;color:#666;font:24px "微软雅黑","Microsoft YaHei",sans-serif;margin:30px 0 0 0;padding:0;padding-bottom:7px}#error-page{margin-top:50px}h3{text-align:center}#error-page p{font-size:9px;line-height:1.5;margin:25px 0 20px}#error-page code{font-family:Consolas,Monaco,monospace}ul li{margin-bottom:10px;font-size:9px}a{color:#21759B;text-decoration:none;margin-top:-10px}a:hover{color:#D54E21}.button{background:#f7f7f7;border:1px solid #ccc;color:#555;display:inline-block;text-decoration:none;font-size:9px;line-height:26px;height:28px;margin:0;padding:0 10px 1px;cursor:pointer;-webkit-border-radius:3px;-webkit-appearance:none;border-radius:3px;white-space:nowrap;-webkit-box-sizing:border-box;-moz-box-sizing:border-box;box-sizing:border-box;-webkit-box-shadow:inset 0 1px 0 #fff,0 1px 0 rgba(0,0,0,.08);box-shadow:inset 0 1px 0 #fff,0 1px 0 rgba(0,0,0,.08);vertical-align:top}.button.button-large{height:29px;line-height:28px;padding:0 12px}.button:focus,.button:hover{background:#fafafa;border-color:#999;color:#222}.button:focus{-webkit-box-shadow:1px 1px 1px rgba(0,0,0,.2);box-shadow:1px 1px 1px rgba(0,0,0,.2)}.button:active{background:#eee;border-color:#999;color:#333;-webkit-box-shadow:inset 0 2px 5px -3px rgba(0,0,0,.5);box-shadow:inset 0 2px 5px -3px rgba(0,0,0,.5)}table{table-layout:auto;border:1px solid #333;empty-cells:show;border-collapse:collapse}th{padding:4px;border:1px solid #333;overflow:hidden;color:#333;background:#eee}td{padding:4px;border:1px solid #333;overflow:hidden;color:#333}
-		</style>
-	</head>
-	<body id="error-page">
-		<?php echo '<h3>'.$title.'</h3>';
-		echo $msg; ?>
-	</body>
-	</html>
-	<?php
-	exit;
+	require_once __DIR__ . '/status_page.php';
+	$isHtml = strip_tags((string)$msg) !== (string)$msg;
+	$options = [
+		'code' => 200,
+		'tone' => 'warning',
+		'icon' => 'fa-exclamation-triangle',
+		'title' => (string)$title,
+	];
+	if ($isHtml) {
+		$options['html'] = (string)$msg;
+	} else {
+		$options['message'] = (string)$msg;
+	}
+	render_status_page($options);
 }
 
 if(!function_exists("is_https")){
@@ -241,6 +259,13 @@ function csrf_token() {
 		$_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 	}
 	return $_SESSION['csrf_token'];
+}
+
+function csrf_verify($token = null) {
+	if ($token === null) {
+		$token = $_POST['csrf_token'] ?? '';
+	}
+	return isset($_SESSION['csrf_token']) && is_string($token) && hash_equals((string) $_SESSION['csrf_token'], $token);
 }
 
 function checkIfActive($string) {
@@ -745,9 +770,19 @@ function file_output($hash, $type, $size, $name, $is_view = false, $is_admin = f
 			header("Pragma: no-cache");
 			header("Cache-Control: no-store, no-cache, must-revalidate");
 			header("Location: ".$redirect);
+			return true;
 		}else{
 			ob_clean();
-			exit('Error:'.$stor->errmsg());
+			require_once __DIR__ . '/status_page.php';
+			render_status_page([
+				'code' => 502,
+				'badge' => '502',
+				'tone' => 'danger',
+				'icon' => 'fa-cloud',
+				'title' => '获取下载地址失败',
+				'message' => (string)$stor->errmsg(),
+			]);
+			return false;
 		}
 	}else{
 		ob_clean();
@@ -775,6 +810,7 @@ function file_output($hash, $type, $size, $name, $is_view = false, $is_admin = f
 			header("Content-Length: {$size}");
 			$stor->downfile($hash, $conf['storage']=='local'?[0, $size-1]:false);
 		}
+		return true;
 	}
 }
 
@@ -844,121 +880,130 @@ function get_guest_token() {
 }
 
 
-function check_user_quota(&$user, $is_accessing_existing = false, $check_type = 'all') {
+function get_user_traffic_limit_bytes($user) {
+	global $conf;
+	$default_mb = isset($conf['user_traffic_quota']) ? floatval($conf['user_traffic_quota']) : 0;
+	if ($default_mb <= 0) {
+		return 0;
+	}
+	$extra = is_array($user) ? max(0, intval($user['u_traffic_quota'] ?? 0)) : 0;
+	return intval(round($default_mb * 1048576)) + $extra;
+}
+
+function get_user_storage_limit_bytes($user) {
+	global $conf;
+	$default_mb = isset($conf['user_storage_quota']) ? floatval($conf['user_storage_quota']) : 0;
+	if ($default_mb <= 0) {
+		return 0;
+	}
+	$extra = is_array($user) ? max(0, intval($user['u_storage_quota'] ?? 0)) : 0;
+	return intval(round($default_mb * 1048576)) + $extra;
+}
+
+function check_user_quota(&$user, $is_accessing_existing = false, $check_type = 'all', $required_bytes = 0) {
 	global $conf, $DB;
 
-	
-	if (isset($user['uid'])) {
+	if (is_array($user) && isset($user['uid'])) {
+		$uid = intval($user['uid']);
 		$updates = [];
-		$params = [':uid' => $user['uid']];
+		$params = [':uid' => $uid];
 		$now = time();
-		
-		
-		if(!empty($user['u_storage_expire']) && strtotime($user['u_storage_expire']) < $now) {
-			if(isset($user['u_storage_quota']) && $user['u_storage_quota'] > 0) {
-				$updates[] = "u_storage_quota = 0";
-				$user['u_storage_quota'] = 0;
-			}
+
+		if (!empty($user['u_storage_expire']) && strtotime($user['u_storage_expire']) < $now) {
+			$updates[] = "u_storage_quota = 0";
+			$updates[] = "u_storage_expire = NULL";
+			$user['u_storage_quota'] = 0;
+			$user['u_storage_expire'] = null;
 		}
-		
-		
-		if(!empty($user['u_traffic_expire']) && strtotime($user['u_traffic_expire']) < $now) {
-			if(isset($user['u_traffic_quota']) && $user['u_traffic_quota'] > 0) {
-				$updates[] = "u_traffic_quota = 0";
-				$user['u_traffic_quota'] = 0;
-			}
+
+		if (!empty($user['u_traffic_expire']) && strtotime($user['u_traffic_expire']) < $now) {
+			$updates[] = "u_traffic_quota = 0";
+			$updates[] = "u_traffic_expire = NULL";
+			$user['u_traffic_quota'] = 0;
+			$user['u_traffic_expire'] = null;
 		}
-		
-		if(!empty($updates)) {
+
+		if (!empty($updates)) {
 			$DB->exec("UPDATE pre_user SET " . implode(', ', $updates) . " WHERE uid=:uid", $params);
 		}
-	}
 
-	
-	if (isset($user['uid'])) {
 		$reset_interval = isset($conf['traffic_quota_reset_interval']) ? intval($conf['traffic_quota_reset_interval']) : 30;
-		
-		
-		if ($reset_interval < 0) $reset_interval = 30; 
-		
+		if ($reset_interval < 0) $reset_interval = 30;
+
 		if ($reset_interval > 0) {
 			$last_reset = isset($user['last_traffic_reset_time']) ? $user['last_traffic_reset_time'] : null;
-			$should_reset = false;
-			
+
 			if (!$last_reset) {
-				
-				$DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE uid = :uid", [':uid' => $user['uid']]);
-				$user['last_traffic_reset_time'] = date('Y-m-d H:i:s');
+				$nowStr = date('Y-m-d H:i:s');
+				$affected = $DB->exec(
+					"UPDATE pre_user SET last_traffic_reset_time = :now WHERE uid = :uid AND last_traffic_reset_time IS NULL",
+					[':now' => $nowStr, ':uid' => $uid]
+				);
+				if ($affected > 0) {
+					$user['last_traffic_reset_time'] = $nowStr;
+				} else {
+					$fresh = $DB->getRow("SELECT * FROM pre_user WHERE uid = :uid LIMIT 1", [':uid' => $uid]);
+					if ($fresh) $user = $fresh;
+				}
 			} else {
 				$last_reset_time = strtotime($last_reset);
-				$current_time = time();
-				$seconds_passed = $current_time - $last_reset_time;
-				$interval_seconds = $reset_interval * 86400; 
-				
-				
-				if ($seconds_passed >= $interval_seconds) {
-					$should_reset = true;
-					$periods = floor($seconds_passed / $interval_seconds);
+				$interval_seconds = $reset_interval * 86400;
+				if ($last_reset_time !== false && (time() - $last_reset_time) >= $interval_seconds) {
+					$default_mb = isset($conf['user_traffic_quota']) ? floatval($conf['user_traffic_quota']) : 0;
+					$current_usage = max(0, intval($user['traffic_used'] ?? 0));
+					$excess_usage = 0;
+					if ($default_mb > 0) {
+						$default_bytes = intval(round($default_mb * 1048576));
+						$excess_usage = max(0, $current_usage - $default_bytes);
+					}
+
+					$nowStr = date('Y-m-d H:i:s');
+					$sql_updates = ["traffic_used = 0", "last_traffic_reset_time = :now"];
+					$sql_params = [':now' => $nowStr, ':uid' => $uid, ':expected_reset' => $last_reset];
+
+					if ($excess_usage > 0) {
+						$sql_updates[] = "u_traffic_quota = GREATEST(0, CAST(u_traffic_quota AS SIGNED) - :excess)";
+						$sql_params[':excess'] = $excess_usage;
+					}
+
+					$affected = $DB->exec(
+						"UPDATE pre_user SET " . implode(', ', $sql_updates) . " WHERE uid = :uid AND last_traffic_reset_time = :expected_reset",
+						$sql_params
+					);
+					if ($affected > 0) {
+						if ($excess_usage > 0) {
+							$user['u_traffic_quota'] = max(0, intval($user['u_traffic_quota'] ?? 0) - $excess_usage);
+						}
+						$user['traffic_used'] = 0;
+						$user['last_traffic_reset_time'] = $nowStr;
+					} else {
+						$fresh = $DB->getRow("SELECT * FROM pre_user WHERE uid = :uid LIMIT 1", [':uid' => $uid]);
+						if ($fresh) $user = $fresh;
+					}
 				}
-			}
-			
-			if ($should_reset) {
-				
-				$traffic_quota_mb = isset($conf['user_traffic_quota']) ? floatval($conf['user_traffic_quota']) : 0;
-				$traffic_quota_bytes = $traffic_quota_mb * 1048576;
-				
-				
-				
-				
-				
-				
-				$current_usage = $user['traffic_used'];
-				$excess_usage = max(0, $current_usage - $traffic_quota_bytes);
-				
-				$sql_updates = ["traffic_used = 0", "last_traffic_reset_time = NOW()"];
-				$sql_params = [':uid' => $user['uid']];
-				
-				if ($excess_usage > 0) {
-					
-					$sql_updates[] = "u_traffic_quota = GREATEST(0, CAST(u_traffic_quota AS SIGNED) - :excess)";
-					$sql_params[':excess'] = $excess_usage;
-					
-					$user['u_traffic_quota'] = max(0, ($user['u_traffic_quota'] ?? 0) - $excess_usage);
-				}
-				
-				$DB->exec("UPDATE pre_user SET " . implode(', ', $sql_updates) . " WHERE uid = :uid", $sql_params);
-				
-				$user['traffic_used'] = 0;
-				$user['last_traffic_reset_time'] = date('Y-m-d H:i:s');
 			}
 		}
 	}
 
 	if (!$user || $is_accessing_existing) return ['code' => 0];
-	
-	
-	if($check_type == 'all' || $check_type == 'traffic'){
-		$traffic_quota_mb = isset($conf['user_traffic_quota']) ? $conf['user_traffic_quota'] : null;
-		$user_extra_traffic = isset($user['u_traffic_quota']) ? $user['u_traffic_quota'] : 0;
 
-		if (($traffic_quota_mb !== null && $traffic_quota_mb !== '') || $user_extra_traffic > 0) {
-			$traffic_quota_mb = floatval($traffic_quota_mb);
-			$traffic_limit = ($traffic_quota_mb > 0 ? $traffic_quota_mb * 1048576 : 0) + $user_extra_traffic;
-			if ($traffic_limit > 0 && $user['traffic_used'] >= $traffic_limit) {
+	$need = max(0, intval($required_bytes));
+
+	if ($check_type == 'all' || $check_type == 'traffic') {
+		$traffic_limit = get_user_traffic_limit_bytes($user);
+		if ($traffic_limit > 0) {
+			$traffic_used = max(0, intval($user['traffic_used'] ?? 0));
+			if (($need > 0 && ($traffic_used + $need) > $traffic_limit) || ($need === 0 && $traffic_used >= $traffic_limit)) {
 				return ['code' => 1, 'msg' => '当前用户流量配额已用尽'];
 			}
 		}
 	}
 
-	
-	if($check_type == 'all' || $check_type == 'storage'){
-		$storage_quota_mb = isset($conf['user_storage_quota']) ? $conf['user_storage_quota'] : null;
-		$user_extra_storage = isset($user['u_storage_quota']) ? $user['u_storage_quota'] : 0;
-
-		if (($storage_quota_mb !== null && $storage_quota_mb !== '') || $user_extra_storage > 0) {
-			$storage_quota_mb = floatval($storage_quota_mb);
-			$storage_limit = ($storage_quota_mb > 0 ? $storage_quota_mb * 1048576 : 0) + $user_extra_storage;
-			if ($storage_limit > 0 && $user['storage_used'] >= $storage_limit) {
+	if ($check_type == 'all' || $check_type == 'storage') {
+		$storage_limit = get_user_storage_limit_bytes($user);
+		if ($storage_limit > 0) {
+			$storage_used = max(0, intval($user['storage_used'] ?? 0));
+			if (($need > 0 && ($storage_used + $need) > $storage_limit) || ($need === 0 && $storage_used >= $storage_limit)) {
 				return ['code' => 2, 'msg' => '当前用户存储空间已满'];
 			}
 		}
@@ -1015,30 +1060,14 @@ function get_guest_traffic_used($ip, $quota_type = 'daily') {
 function get_traffic_quota($uid, $ip = null) {
 	global $conf, $DB;
 
-	$traffic_quota_mb = isset($conf['user_traffic_quota']) ? $conf['user_traffic_quota'] : null;
-	$storage_quota_mb = isset($conf['user_storage_quota']) ? $conf['user_storage_quota'] : null;
-
-	$quota_limit = ($traffic_quota_mb !== null && $traffic_quota_mb > 0) ? $traffic_quota_mb * 1048576 : 0;
-
 	if ($uid > 0) {
-		$user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $uid]);
+		$user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => intval($uid)]);
 		if (!$user) {
-			return ['quota_limit' => 0, 'quota_used' => 0, 'quota_type' => 'unified'];
+			return ['quota_limit' => 0, 'quota_used' => 0, 'quota_type' => 'unified', 'quota_percentage' => 0];
 		}
-
-        
-        $quota_limit += (isset($user['u_traffic_quota']) ? $user['u_traffic_quota'] : 0);
-
-		$quota_used = $user['traffic_used'];
-
-		return [
-			'quota_limit' => $quota_limit,
-			'quota_used' => $quota_used,
-			'quota_type' => 'unified',
-			'quota_percentage' => $quota_limit > 0 ? round(($quota_used / $quota_limit) * 100, 2) : 0
-		];
-	} else {
-		$quota_used = $ip ? get_guest_traffic_used($ip, 'daily') : 0;
+		check_user_quota($user, true, 'traffic');
+		$quota_limit = get_user_traffic_limit_bytes($user);
+		$quota_used = max(0, intval($user['traffic_used'] ?? 0));
 
 		return [
 			'quota_limit' => $quota_limit,
@@ -1047,15 +1076,281 @@ function get_traffic_quota($uid, $ip = null) {
 			'quota_percentage' => $quota_limit > 0 ? round(($quota_used / $quota_limit) * 100, 2) : 0
 		];
 	}
+
+	$default_mb = isset($conf['user_traffic_quota']) ? floatval($conf['user_traffic_quota']) : 0;
+	$quota_limit = $default_mb > 0 ? intval(round($default_mb * 1048576)) : 0;
+	$quota_used = $ip ? get_guest_traffic_used($ip, 'daily') : 0;
+
+	return [
+		'quota_limit' => $quota_limit,
+		'quota_used' => $quota_used,
+		'quota_type' => 'unified',
+		'quota_percentage' => $quota_limit > 0 ? round(($quota_used / $quota_limit) * 100, 2) : 0
+	];
+}
+
+function send_user_alert_notification($uid, $alert_type, $period_key, $title, $message_text, $email_html, $detail = '') {
+	global $DB, $conf;
+	$uid = intval($uid);
+	if ($uid <= 0) return false;
+
+	$user = $DB->getRow("SELECT uid, username, nickname, email FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $uid]);
+	if (!$user) return false;
+
+	try {
+		$inserted = $DB->exec(
+			"INSERT INTO pre_quota_alert_log (uid, alert_type, period_key, sent_message, sent_email, detail, created_at) VALUES (:uid, :type, :period, 0, 0, :detail, NOW())",
+			[
+				':uid' => $uid,
+				':type' => substr((string)$alert_type, 0, 40),
+				':period' => substr((string)$period_key, 0, 64),
+				':detail' => substr((string)$detail, 0, 500)
+			]
+		);
+		if (!$inserted) return false;
+		$alertId = intval($DB->lastInsertId());
+	} catch (Exception $e) {
+		return false;
+	}
+
+	$sentMessage = 0;
+	$sentEmail = 0;
+
+	if (function_exists('marketplace_add_message')) {
+		try {
+			if (marketplace_add_message($uid, 'user', $title, $message_text, 'system', 0, null) !== false) {
+				$sentMessage = 1;
+			}
+		} catch (Exception $e) {
+		}
+	}
+
+	if (!empty($user['email']) && function_exists('marketplace_send_email')) {
+		$siteTitle = isset($conf['title']) && $conf['title'] !== '' ? (string)$conf['title'] : '树洞网盘';
+		$subject = $title . ' - ' . $siteTitle;
+		$fullHtml = '<h2>' . htmlspecialchars($siteTitle) . '</h2>' . $email_html;
+		try {
+			if (marketplace_send_email($user['email'], $subject, $fullHtml)) {
+				$sentEmail = 1;
+			}
+		} catch (Exception $e) {
+		}
+	}
+
+	try {
+		$DB->exec(
+			"UPDATE pre_quota_alert_log SET sent_message=:sm, sent_email=:se WHERE id=:id",
+			[':sm' => $sentMessage, ':se' => $sentEmail, ':id' => $alertId]
+		);
+	} catch (Exception $e) {
+	}
+
+	return $sentMessage === 1 || $sentEmail === 1;
+}
+
+function check_and_send_quota_alert($uid, $resource_type = 'traffic') {
+	global $DB, $conf;
+	$uid = intval($uid);
+	if ($uid <= 0) return false;
+	if (intval($conf['traffic_alert_enabled'] ?? 0) !== 1) return false;
+
+	$threshold = intval($conf['traffic_alert_threshold'] ?? 80);
+	if ($threshold <= 0) $threshold = 80;
+	if ($threshold > 100) $threshold = 100;
+
+	$user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $uid]);
+	if (!$user) return false;
+
+	if ($resource_type === 'traffic') {
+		$limit = get_user_traffic_limit_bytes($user);
+		if ($limit <= 0) return false;
+		$used = max(0, intval($user['traffic_used'] ?? 0));
+		$percent = round($used / $limit * 100, 2);
+		if ($percent < $threshold) return false;
+
+		$remaining = max(0, $limit - $used);
+		$cycle = !empty($user['last_traffic_reset_time']) ? (string)$user['last_traffic_reset_time'] : 'default';
+		$isExhausted = $used >= $limit;
+		$alertType = $isExhausted ? 'traffic_exhausted' : 'traffic_warning';
+		$periodKey = ($isExhausted ? 'exhausted:' : 'warn:' . $threshold . ':') . $cycle;
+		$title = $isExhausted ? '流量配额已耗尽提醒' : '流量配额即将耗尽预警';
+		$statusDesc = $isExhausted ? '您的流量配额已用尽，其他用户将暂时无法下载或预览您分享的文件。' : '您的流量使用率已达到预警阈值（' . $threshold . '%），请及时关注使用情况。';
+		$messageText = $statusDesc
+			. "\n\n当前已用流量：" . size_format($used)
+			. "\n流量总配额：" . size_format($limit)
+			. "\n剩余可用流量：" . size_format($remaining)
+			. "\n当前使用率：" . $percent . "%"
+			. "\n\n如需继续使用，可前往配额商城购买流量包或等待周期重置。";
+		$emailHtml = '<p>您好，' . htmlspecialchars($user['nickname'] ?: $user['username']) . '：</p>'
+			. '<p>' . htmlspecialchars($statusDesc) . '</p>'
+			. '<ul>'
+			. '<li>当前已用流量：<b>' . htmlspecialchars(size_format($used)) . '</b></li>'
+			. '<li>流量总配额：<b>' . htmlspecialchars(size_format($limit)) . '</b></li>'
+			. '<li>剩余可用流量：<b>' . htmlspecialchars(size_format($remaining)) . '</b></li>'
+			. '<li>当前使用率：<b>' . htmlspecialchars((string)$percent) . '%</b></li>'
+			. '</ul>'
+			. '<p>如需继续正常分享文件，建议您前往用户中心配额商城补充流量配额。</p>';
+
+		return send_user_alert_notification($uid, $alertType, $periodKey, $title, $messageText, $emailHtml, 'traffic ' . $percent . '%');
+	}
+
+	if ($resource_type === 'storage') {
+		$limit = get_user_storage_limit_bytes($user);
+		if ($limit <= 0) return false;
+		$used = max(0, intval($user['storage_used'] ?? 0));
+		$percent = round($used / $limit * 100, 2);
+		if ($percent < $threshold) return false;
+
+		$remaining = max(0, $limit - $used);
+		$day = date('Y-m-d');
+		$isExhausted = $used >= $limit;
+		$alertType = $isExhausted ? 'storage_exhausted' : 'storage_warning';
+		$periodKey = ($isExhausted ? 'exhausted:' : 'warn:' . $threshold . ':') . $day;
+		$title = $isExhausted ? '存储空间已耗尽提醒' : '存储空间即将耗尽预警';
+		$statusDesc = $isExhausted ? '您的存储空间已满，当前无法继续上传新文件。' : '您的存储空间使用率已达到预警阈值（' . $threshold . '%），请及时清理文件或扩容。';
+		$messageText = $statusDesc
+			. "\n\n当前已用空间：" . size_format($used)
+			. "\n存储总配额：" . size_format($limit)
+			. "\n剩余可用空间：" . size_format($remaining)
+			. "\n当前使用率：" . $percent . "%"
+			. "\n\n您可以清理不需要的文件或前往配额商城升级存储空间。";
+		$emailHtml = '<p>您好，' . htmlspecialchars($user['nickname'] ?: $user['username']) . '：</p>'
+			. '<p>' . htmlspecialchars($statusDesc) . '</p>'
+			. '<ul>'
+			. '<li>当前已用空间：<b>' . htmlspecialchars(size_format($used)) . '</b></li>'
+			. '<li>存储总配额：<b>' . htmlspecialchars(size_format($limit)) . '</b></li>'
+			. '<li>剩余可用空间：<b>' . htmlspecialchars(size_format($remaining)) . '</b></li>'
+			. '<li>当前使用率：<b>' . htmlspecialchars((string)$percent) . '%</b></li>'
+			. '</ul>'
+			. '<p>建议您及时清理无用文件或前往用户中心配额商城扩容。</p>';
+
+		return send_user_alert_notification($uid, $alertType, $periodKey, $title, $messageText, $emailHtml, 'storage ' . $percent . '%');
+	}
+
+	return false;
+}
+
+function notify_traffic_anomaly_alert($uid, array $anomaly, $role = 'visitor', $file_name = '', $ban_end = null) {
+	global $conf;
+	$uid = intval($uid);
+	if ($uid <= 0) return false;
+	if (intval($conf['traffic_alert_enabled'] ?? 0) !== 1) return false;
+
+	$window = intval($anomaly['window_minutes'] ?? 60);
+	$count = intval($anomaly['access_count'] ?? 0);
+	$total = intval($anomaly['total_traffic'] ?? 0);
+	$reason = (string)($anomaly['anomaly_reason'] ?? '流量消耗异常');
+	$periodKey = date('Y-m-d-H');
+
+	if ($role === 'owner') {
+		$alertType = 'traffic_anomaly_owner';
+		$title = '文件流量消耗异常预警';
+		$fileInfo = $file_name !== '' ? "\n触发文件：" . $file_name : '';
+		$messageText = "系统检测到您账号下的文件出现异常流量消耗，请及时核查直链及分享权限。"
+			. "\n\n异常原因：" . $reason
+			. "\n统计窗口：最近 " . $window . " 分钟"
+			. "\n累计访问次数：" . $count . " 次"
+			. "\n累计消耗流量：" . size_format($total)
+			. $fileInfo
+			. "\n\n如非预期访问，建议您关闭对应文件的直链/分享或设置访问密码。";
+		$emailHtml = '<p>系统检测到您账号下的文件出现异常流量消耗，请及时核查直链及分享权限。</p>'
+			. '<ul>'
+			. '<li>异常原因：<b>' . htmlspecialchars($reason) . '</b></li>'
+			. '<li>统计窗口：最近 <b>' . $window . '</b> 分钟</li>'
+			. '<li>累计访问次数：<b>' . $count . '</b> 次</li>'
+			. '<li>累计消耗流量：<b>' . htmlspecialchars(size_format($total)) . '</b></li>'
+			. ($file_name !== '' ? '<li>触发文件：<b>' . htmlspecialchars($file_name) . '</b></li>' : '')
+			. '</ul>'
+			. '<p>如存在异常盗刷，建议及时关闭文件直链/分享或设置访问密码。</p>';
+		return send_user_alert_notification($uid, $alertType, $periodKey, $title, $messageText, $emailHtml, $reason);
+	}
+
+	$alertType = 'traffic_anomaly_visitor';
+	$title = $ban_end ? '账号流量异常临时封禁通知' : '账号流量访问异常预警';
+	$banText = $ban_end ? "\n处理状态：账号已临时封禁，解封时间 " . $ban_end : "\n处理状态：系统已记录本次异常访问，请规范使用下载/预览功能。";
+	$messageText = "系统检测到您的账号近期存在异常流量访问行为。"
+		. "\n\n异常原因：" . $reason
+		. "\n统计窗口：最近 " . $window . " 分钟"
+		. "\n累计访问次数：" . $count . " 次"
+		. "\n累计访问流量：" . size_format($total)
+		. $banText;
+	$emailHtml = '<p>系统检测到您的账号近期存在异常流量访问行为。</p>'
+		. '<ul>'
+		. '<li>异常原因：<b>' . htmlspecialchars($reason) . '</b></li>'
+		. '<li>统计窗口：最近 <b>' . $window . '</b> 分钟</li>'
+		. '<li>累计访问次数：<b>' . $count . '</b> 次</li>'
+		. '<li>累计访问流量：<b>' . htmlspecialchars(size_format($total)) . '</b></li>'
+		. ($ban_end ? '<li>解封时间：<b>' . htmlspecialchars($ban_end) . '</b></li>' : '')
+		. '</ul>';
+	return send_user_alert_notification($uid, $alertType, $periodKey, $title, $messageText, $emailHtml, $reason);
+}
+
+function consume_user_traffic($uid, $traffic_size) {
+	global $DB;
+	$uid = intval($uid);
+	$traffic_size = intval($traffic_size);
+	if ($uid <= 0 || $traffic_size <= 0) {
+		return ['code' => 0];
+	}
+
+	$user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $uid]);
+	if (!$user) {
+		return ['code' => 0];
+	}
+
+	$quota = check_user_quota($user, false, 'traffic', $traffic_size);
+	if ($quota['code'] !== 0) {
+		return $quota;
+	}
+
+	$limit = get_user_traffic_limit_bytes($user);
+	if ($limit > 0) {
+		$affected = $DB->exec(
+			"UPDATE pre_user SET traffic_used = traffic_used + :size WHERE uid = :uid AND traffic_used + :size_check <= :limit",
+			[':size' => $traffic_size, ':size_check' => $traffic_size, ':uid' => $uid, ':limit' => $limit]
+		);
+		if (!$affected) {
+			return ['code' => 1, 'msg' => '当前用户流量配额已用尽'];
+		}
+	} else {
+		$DB->exec("UPDATE pre_user SET traffic_used = traffic_used + :size WHERE uid = :uid", [':size' => $traffic_size, ':uid' => $uid]);
+	}
+
+	if (function_exists('usage_ledger_record')) {
+		usage_ledger_record($uid, 'traffic', $traffic_size, 'file_download');
+	}
+	check_and_send_quota_alert($uid, 'traffic');
+	return ['code' => 0];
+}
+
+function refund_user_traffic($uid, $traffic_size) {
+	global $DB;
+	$uid = intval($uid);
+	$traffic_size = intval($traffic_size);
+	if ($uid <= 0 || $traffic_size <= 0) return false;
+	$DB->exec(
+		"UPDATE pre_user SET traffic_used = GREATEST(0, CAST(traffic_used AS SIGNED) - :size) WHERE uid = :uid",
+		[':size' => $traffic_size, ':uid' => $uid]
+	);
+	if (function_exists('usage_ledger_record')) {
+		usage_ledger_record($uid, 'traffic', -$traffic_size, 'file_download_rollback');
+	}
+	return true;
 }
 
 function update_traffic_usage($uid, $ip, $traffic_size) {
 	global $DB;
-	
+	$uid = intval($uid);
+	$traffic_size = intval($traffic_size);
 	if ($uid > 0 && $traffic_size > 0) {
-		$DB->exec("UPDATE pre_user SET traffic_used=traffic_used+:size WHERE uid=:uid", 
-			[':size' => $traffic_size, ':uid' => $uid]);
-		if (function_exists('usage_ledger_record')) usage_ledger_record($uid, 'traffic', $traffic_size, 'file_download');
+		$DB->exec(
+			"UPDATE pre_user SET traffic_used=traffic_used+:size WHERE uid=:uid",
+			[':size' => $traffic_size, ':uid' => $uid]
+		);
+		if (function_exists('usage_ledger_record')) {
+			usage_ledger_record($uid, 'traffic', $traffic_size, 'file_download');
+		}
+		check_and_send_quota_alert($uid, 'traffic');
 	}
 }
 
@@ -1096,51 +1391,66 @@ function check_ip_banned($ip) {
 
 function ban_ip($ip, $ban_type = 'auto', $reason = '', $ban_duration = 0, $operator_uid = 0, $extra_data = []) {
 	global $DB;
-	
+
 	if (empty($ip)) {
 		return false;
 	}
-	
-	
-	$existing = $DB->getRow("SELECT id FROM pre_ip_ban WHERE ip = :ip AND status = 1", [':ip' => $ip]);
-	if ($existing) {
-		
-		return false;
+
+	$existing = $DB->getRow("SELECT * FROM pre_ip_ban WHERE ip = :ip LIMIT 1", [':ip' => $ip]);
+	if ($existing && intval($existing['status']) === 1) {
+		if ($existing['ban_end'] === null || strtotime($existing['ban_end']) >= time()) {
+			return false;
+		}
 	}
-	
+
 	$ban_start = date('Y-m-d H:i:s');
 	$ban_end = $ban_duration > 0 ? date('Y-m-d H:i:s', time() + $ban_duration) : null;
-	
-	
-	$sql = "INSERT INTO pre_ip_ban (ip, ip_type, ban_type, ban_reason, ban_start, ban_end, trigger_count, 
-			traffic_limit, traffic_used, status, created_by, created_at, updated_at) 
-			VALUES (:ip, :ip_type, :ban_type, :ban_reason, :ban_start, :ban_end, :trigger_count, 
-			:traffic_limit, :traffic_used, 1, :created_by, NOW(), NOW())";
-	
-	$params = [
-		':ip' => $ip,
-		':ip_type' => strpos($ip, ':') !== false ? 1 : 0,
-		':ban_type' => $ban_type,
-		':ban_reason' => $reason,
-		':ban_start' => $ban_start,
-		':ban_end' => $ban_end,
-		':trigger_count' => isset($extra_data['trigger_count']) ? $extra_data['trigger_count'] : 1,
-		':traffic_limit' => isset($extra_data['traffic_limit']) ? $extra_data['traffic_limit'] : 0,
-		':traffic_used' => isset($extra_data['traffic_used']) ? $extra_data['traffic_used'] : 0,
-		':created_by' => $operator_uid
-	];
-	
-	$result = $DB->exec($sql, $params);
-	
-	if ($result) {
-		
-		$operator_name = $operator_uid > 0 ? '管理员' : '系统';
-		$DB->exec("INSERT INTO pre_ip_ban_log (ip, action, ban_type, ban_reason, ban_end, operator_uid, operator_name, created_at) 
-				VALUES (:ip, 'ban', :ban_type, :ban_reason, :ban_end, :operator_uid, :operator_name, NOW())",
-			[':ip' => $ip, ':ban_type' => $ban_type, ':ban_reason' => $reason, ':ban_end' => $ban_end, 
-			 ':operator_uid' => $operator_uid, ':operator_name' => $operator_name]);
+	$trigger_count = isset($extra_data['trigger_count'])
+		? intval($extra_data['trigger_count'])
+		: (isset($extra_data['access_count']) ? intval($extra_data['access_count']) : 1);
+	$traffic_limit = isset($extra_data['traffic_limit']) ? intval($extra_data['traffic_limit']) : 0;
+	$traffic_used = isset($extra_data['traffic_used'])
+		? intval($extra_data['traffic_used'])
+		: (isset($extra_data['total_traffic']) ? intval($extra_data['total_traffic']) : 0);
+
+	if ($existing) {
+		$sql = "UPDATE pre_ip_ban SET ip_type=:ip_type, ban_type=:ban_type, ban_reason=:ban_reason, ban_start=:ban_start, ban_end=:ban_end, trigger_count=trigger_count+:trigger_inc, traffic_limit=:traffic_limit, traffic_used=:traffic_used, status=1, created_by=:created_by, unbanned_at=NULL, unban_reason=NULL, updated_at=NOW() WHERE id=:id";
+		$result = $DB->exec($sql, [
+			':ip_type' => strpos($ip, ':') !== false ? 1 : 0,
+			':ban_type' => $ban_type,
+			':ban_reason' => $reason,
+			':ban_start' => $ban_start,
+			':ban_end' => $ban_end,
+			':trigger_inc' => max(1, $trigger_count),
+			':traffic_limit' => $traffic_limit,
+			':traffic_used' => $traffic_used,
+			':created_by' => $operator_uid,
+			':id' => intval($existing['id'])
+		]);
+	} else {
+		$sql = "INSERT INTO pre_ip_ban (ip, ip_type, ban_type, ban_reason, ban_start, ban_end, trigger_count, traffic_limit, traffic_used, status, created_by, created_at, updated_at) VALUES (:ip, :ip_type, :ban_type, :ban_reason, :ban_start, :ban_end, :trigger_count, :traffic_limit, :traffic_used, 1, :created_by, NOW(), NOW())";
+		$result = $DB->exec($sql, [
+			':ip' => $ip,
+			':ip_type' => strpos($ip, ':') !== false ? 1 : 0,
+			':ban_type' => $ban_type,
+			':ban_reason' => $reason,
+			':ban_start' => $ban_start,
+			':ban_end' => $ban_end,
+			':trigger_count' => max(1, $trigger_count),
+			':traffic_limit' => $traffic_limit,
+			':traffic_used' => $traffic_used,
+			':created_by' => $operator_uid
+		]);
 	}
-	
+
+	if ($result !== false) {
+		$operator_name = $operator_uid > 0 ? '管理员' : '系统';
+		$DB->exec(
+			"INSERT INTO pre_ip_ban_log (ip, action, ban_type, ban_reason, ban_end, operator_uid, operator_name, created_at) VALUES (:ip, 'ban', :ban_type, :ban_reason, :ban_end, :operator_uid, :operator_name, NOW())",
+			[':ip' => $ip, ':ban_type' => $ban_type, ':ban_reason' => $reason, ':ban_end' => $ban_end, ':operator_uid' => $operator_uid, ':operator_name' => $operator_name]
+		);
+	}
+
 	return $result !== false;
 }
 
@@ -1162,15 +1472,14 @@ function check_guest_quota_with_ban($ip) {
 	return ['code' => 0, 'banned' => false];
 }
 
-function detect_traffic_anomaly($uid = null, $ip = null, $custom_window = null, $custom_count = null, $custom_avg = null) {
+function detect_traffic_anomaly($uid = null, $ip = null, $custom_window = null, $custom_count = null, $custom_avg = null, $owner_uid = null) {
 	global $conf, $DB;
-	
-	
-	$window_minutes = $custom_window !== null ? $custom_window : (isset($conf['traffic_anomaly_window']) ? intval($conf['traffic_anomaly_window']) : 60);
-	$count_threshold = $custom_count !== null ? $custom_count : (isset($conf['traffic_anomaly_count']) ? intval($conf['traffic_anomaly_count']) : 50);
-	$avg_threshold_mb = $custom_avg !== null ? $custom_avg : (isset($conf['traffic_anomaly_avg_size']) ? intval($conf['traffic_anomaly_avg_size']) : 100);
-	
-	
+
+	$window_minutes = $custom_window !== null ? intval($custom_window) : (isset($conf['traffic_anomaly_window']) ? intval($conf['traffic_anomaly_window']) : 60);
+	if ($window_minutes <= 0) $window_minutes = 60;
+	$count_threshold = $custom_count !== null ? intval($custom_count) : (isset($conf['traffic_anomaly_count']) ? intval($conf['traffic_anomaly_count']) : 50);
+	$avg_threshold_mb = $custom_avg !== null ? floatval($custom_avg) : (isset($conf['traffic_anomaly_avg_size']) ? floatval($conf['traffic_anomaly_avg_size']) : 100);
+
 	if ($count_threshold <= 0 && $avg_threshold_mb <= 0) {
 		return [
 			'is_anomaly' => false,
@@ -1179,53 +1488,52 @@ function detect_traffic_anomaly($uid = null, $ip = null, $custom_window = null, 
 			'avg_traffic' => 0,
 			'window_minutes' => $window_minutes,
 			'count_threshold' => $count_threshold,
-			'avg_threshold' => $avg_threshold_mb * 1048576
+			'avg_threshold' => intval(round($avg_threshold_mb * 1048576)),
+			'anomaly_reason' => ''
 		];
 	}
-	
-	$window_seconds = $window_minutes * 60;
-	$time_ago = date('Y-m-d H:i:s', time() - $window_seconds);
-	
-	$sql = "SELECT COUNT(*) as access_count, SUM(traffic_size) as total_traffic 
-			FROM pre_traffic_log 
-			WHERE created_at >= :time_ago";
-	
+
+	$time_ago = date('Y-m-d H:i:s', time() - $window_minutes * 60);
+	$sql = "SELECT COUNT(*) as access_count, COALESCE(SUM(traffic_size), 0) as total_traffic FROM pre_traffic_log WHERE created_at >= :time_ago";
 	$params = [':time_ago' => $time_ago];
-	
-	if ($uid > 0) {
+
+	if ($owner_uid !== null && intval($owner_uid) > 0) {
+		$sql .= " AND owner_uid = :owner_uid AND visitor_uid != :owner_uid_exclude";
+		$params[':owner_uid'] = intval($owner_uid);
+		$params[':owner_uid_exclude'] = intval($owner_uid);
+	} elseif ($uid !== null && intval($uid) > 0) {
 		$sql .= " AND visitor_uid = :uid";
-		$params[':uid'] = $uid;
+		$params[':uid'] = intval($uid);
 	} elseif ($ip) {
 		$sql .= " AND visitor_uid = 0 AND visitor_ip = :ip";
 		$params[':ip'] = $ip;
+	} else {
+		return false;
 	}
-	
+
 	$result = $DB->getRow($sql, $params);
-	
 	if (!$result) {
 		return false;
 	}
-	
+
 	$access_count = intval($result['access_count']);
 	$total_traffic = intval($result['total_traffic']);
-	
 	$avg_traffic = $access_count > 0 ? $total_traffic / $access_count : 0;
-	$avg_threshold_bytes = $avg_threshold_mb * 1048576;
-	
-	
+	$avg_threshold_bytes = intval(round($avg_threshold_mb * 1048576));
+
 	$is_anomaly = false;
 	$anomaly_reason = '';
-	
-	if ($count_threshold > 0 && $access_count > $count_threshold) {
+
+	if ($count_threshold > 0 && $access_count >= $count_threshold) {
 		$is_anomaly = true;
 		$anomaly_reason = '访问次数超限';
 	}
-	
-	if ($avg_threshold_mb > 0 && $avg_traffic > $avg_threshold_bytes) {
+
+	if ($avg_threshold_mb > 0 && $access_count >= 3 && $avg_traffic > $avg_threshold_bytes) {
 		$is_anomaly = true;
 		$anomaly_reason = ($anomaly_reason ? $anomaly_reason . '、' : '') . '平均流量超限';
 	}
-	
+
 	return [
 		'is_anomaly' => $is_anomaly,
 		'access_count' => $access_count,
@@ -1477,61 +1785,45 @@ function redeem_card($card_code, $uid) {
 }
 
 function get_user_resource_info($uid) {
-    global $DB, $conf;
+    global $DB;
 
     $uid = intval($uid);
     $user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $uid]);
     if (!$user) return false;
 
-    
-    check_user_quota($user);
+    check_user_quota($user, true, 'all');
     $user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => $uid]);
     if (!$user) return false;
 
     $storage_used = intval($DB->getColumn("SELECT COALESCE(SUM(size), 0) FROM pre_file WHERE uid=:uid AND lifecycle_status='active'", [':uid' => $uid]));
-    $traffic_used = intval($user['traffic_used'] ?? 0);
+    $traffic_used = max(0, intval($user['traffic_used'] ?? 0));
 
-    try {
-        
-        $traffic_start = intval($conf['traffic_quota_reset_interval'] ?? 30) > 0 && !empty($user['last_traffic_reset_time'])
-            ? $user['last_traffic_reset_time']
-            : (!empty($user['addtime']) ? $user['addtime'] : '1970-01-01 00:00:00');
-        $traffic_sum = $DB->getColumn(
-            "SELECT COALESCE(SUM(traffic_size), 0) FROM pre_traffic_log WHERE owner_uid=:uid AND created_at>=:traffic_start",
-            [':uid' => $uid, ':traffic_start' => $traffic_start]
-        );
-        if ($traffic_sum !== false) {
-            $traffic_used = intval($traffic_sum);
-        }
-    } catch (Exception $e) {
-        
-    }
-
-    
-    if ($storage_used !== intval($user['storage_used'] ?? 0) || $traffic_used !== intval($user['traffic_used'] ?? 0)) {
+    if ($storage_used !== intval($user['storage_used'] ?? 0)) {
         $DB->exec(
-            "UPDATE pre_user SET storage_used=:storage_used, traffic_used=:traffic_used WHERE uid=:uid",
-            [':storage_used' => $storage_used, ':traffic_used' => $traffic_used, ':uid' => $uid]
+            "UPDATE pre_user SET storage_used=:storage_used WHERE uid=:uid",
+            [':storage_used' => $storage_used, ':uid' => $uid]
         );
     }
 
-    $storage_default = max(0, floatval($conf['user_storage_quota'] ?? 0)) * 1024 * 1024;
     $storage_extra = max(0, intval($user['u_storage_quota'] ?? 0));
-    $storage_total = $storage_default + $storage_extra;
+    $storage_total = get_user_storage_limit_bytes($user);
+    $storage_unlimited = $storage_total <= 0;
 
-    $traffic_default = max(0, floatval($conf['user_traffic_quota'] ?? 0)) * 1024 * 1024;
     $traffic_extra = max(0, intval($user['u_traffic_quota'] ?? 0));
-    $traffic_total = $traffic_default + $traffic_extra;
+    $traffic_total = get_user_traffic_limit_bytes($user);
+    $traffic_unlimited = $traffic_total <= 0;
 
     return [
         'storage_used' => $storage_used,
         'storage_total' => $storage_total,
-        'storage_remaining' => max(0, $storage_total - $storage_used),
-        'storage_percentage' => $storage_total > 0 ? round($storage_used / $storage_total * 100, 2) : 0,
+        'storage_remaining' => $storage_unlimited ? 0 : max(0, $storage_total - $storage_used),
+        'storage_percentage' => $storage_unlimited ? 0 : round($storage_used / $storage_total * 100, 2),
+        'storage_unlimited' => $storage_unlimited,
         'traffic_used' => $traffic_used,
         'traffic_total' => $traffic_total,
-        'traffic_remaining' => max(0, $traffic_total - $traffic_used),
-        'traffic_percentage' => $traffic_total > 0 ? round($traffic_used / $traffic_total * 100, 2) : 0,
+        'traffic_remaining' => $traffic_unlimited ? 0 : max(0, $traffic_total - $traffic_used),
+        'traffic_percentage' => $traffic_unlimited ? 0 : round($traffic_used / $traffic_total * 100, 2),
+        'traffic_unlimited' => $traffic_unlimited,
         'storage_extra' => $storage_extra,
         'traffic_extra' => $traffic_extra,
         'storage_expire' => $user['u_storage_expire'] ?? null,
@@ -1555,57 +1847,52 @@ function delete_card($card_id) {
 
 function reset_traffic_quota_if_needed($uid) {
 	global $DB, $conf;
-	
-	if (empty($uid)) return false;
-	
+
+	$uid = intval($uid);
+	if ($uid <= 0) return false;
+
 	$reset_interval = isset($conf['traffic_quota_reset_interval']) ? intval($conf['traffic_quota_reset_interval']) : 30;
-	if ($reset_interval <= 0) return false; 
-	
-	
-	$user = $DB->getRow("SELECT uid, traffic_used, last_traffic_reset_time FROM pre_user WHERE uid = :uid", [':uid' => $uid]);
+	if ($reset_interval <= 0) return false;
+
+	$user = $DB->getRow("SELECT uid, traffic_used, u_traffic_quota, last_traffic_reset_time FROM pre_user WHERE uid = :uid LIMIT 1", [':uid' => $uid]);
 	if (!$user) return false;
-	
+
 	$last_reset = $user['last_traffic_reset_time'];
 	if (!$last_reset) {
-		
-		$DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE uid = :uid", [':uid' => $uid]);
+		$DB->exec(
+			"UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE uid = :uid AND last_traffic_reset_time IS NULL",
+			[':uid' => $uid]
+		);
 		return false;
 	}
-	
+
 	$last_reset_time = strtotime($last_reset);
-	$current_time = time();
-	$seconds_passed = $current_time - $last_reset_time;
-	$interval_seconds = $reset_interval * 86400;
-	
-	
-	if ($seconds_passed >= $interval_seconds) {
-		
-		$traffic_quota_mb = isset($conf['user_traffic_quota']) ? floatval($conf['user_traffic_quota']) : 0;
-		$traffic_quota_bytes = $traffic_quota_mb * 1048576;
-		
-		
-		$current_usage = $user['traffic_used'];
-		$excess_usage = max(0, $current_usage - $traffic_quota_bytes);
-		
-		
+	if ($last_reset_time === false) return false;
+
+	if ((time() - $last_reset_time) >= ($reset_interval * 86400)) {
+		$default_mb = isset($conf['user_traffic_quota']) ? floatval($conf['user_traffic_quota']) : 0;
+		$current_usage = max(0, intval($user['traffic_used'] ?? 0));
+		$excess_usage = 0;
+		if ($default_mb > 0) {
+			$default_bytes = intval(round($default_mb * 1048576));
+			$excess_usage = max(0, $current_usage - $default_bytes);
+		}
+
 		$sql_updates = ["traffic_used = 0", "last_traffic_reset_time = NOW()"];
-		$sql_params = [':uid' => $uid];
-		
+		$sql_params = [':uid' => $uid, ':expected_reset' => $last_reset];
+
 		if ($excess_usage > 0) {
 			$sql_updates[] = "u_traffic_quota = GREATEST(0, CAST(u_traffic_quota AS SIGNED) - :excess)";
 			$sql_params[':excess'] = $excess_usage;
 		}
-		
-		$result = $DB->exec("UPDATE pre_user SET " . implode(', ', $sql_updates) . " WHERE uid = :uid", $sql_params);
-		
-		
-		if ($result) {
-			error_log("Traffic quota reset for user {$uid}: {$current_usage} bytes used, {$excess_usage} excess bytes deducted, interval: {$reset_interval} days");
-		}
-		
-		return $result !== false;
+
+		$affected = $DB->exec(
+			"UPDATE pre_user SET " . implode(', ', $sql_updates) . " WHERE uid = :uid AND last_traffic_reset_time = :expected_reset",
+			$sql_params
+		);
+		return $affected > 0;
 	}
-	
+
 	return false;
 }
 

@@ -64,8 +64,9 @@ function marketplace_install_schema() {
 function marketplace_base_url() {
     $https = is_https() ? 'https' : 'http';
     $path = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
-    if (preg_match('#/(user|admin|pay)$#', rtrim($path, '/'))) $path = dirname($path);
+    if (preg_match('#/(user|admin|pay)$#', rtrim($path, '/'))) $path = str_replace('\\', '/', dirname($path));
     $path = rtrim($path, '/');
+    if ($path === '.') $path = '';
     return $https . '://' . $_SERVER['HTTP_HOST'] . ($path ? $path : '') . '/';
 }
 function marketplace_setting($key, $default = '') {

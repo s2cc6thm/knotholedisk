@@ -1,26 +1,40 @@
 <?php
 define('IN_ADMIN', true);
 include("../includes/common.php");
-$title='邮箱配置 - 彩虹外链网盘管理中心';
+$title='邮箱配置 - 树洞网盘管理中心';
 
+if ($islogin != 1) {
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        header('Content-Type: application/json; charset=UTF-8');
+        http_response_code(401);
+        exit(json_encode(['code' => -1, 'msg' => '请先登录管理后台'], JSON_UNESCAPED_UNICODE));
+    }
+    header('Location: ./login.php');
+    exit;
+}
+
+$csrf = csrf_token();
 $emailVerify = new \lib\EmailVerify();
 
 if($_SERVER['REQUEST_METHOD'] == 'POST'){
     @header('Content-Type: application/json; charset=UTF-8');
     
-    if(!checkRefererHost())exit(json_encode(['code'=>-1, 'msg'=>'请求来源非法']));
+    if(!checkRefererHost() || !isset($_POST['csrf_token']) || !hash_equals($csrf, (string) $_POST['csrf_token'])){
+        http_response_code(403);
+        exit(json_encode(['code'=>-1, 'msg'=>'请求验证失败，请刷新页面后重试'], JSON_UNESCAPED_UNICODE));
+    }
     
     $action = isset($_POST['action'])?$_POST['action']:'';
     
     switch($action){
         case 'save_config':
-            $smtp_server = trim($_POST['smtp_server']);
+            $smtp_server = trim((string) ($_POST['smtp_server'] ?? ''));
             $smtp_port = intval($_POST['smtp_port']);
-            $smtp_user = trim($_POST['smtp_user']);
-            $smtp_pass = trim($_POST['smtp_pass']);
-            $smtp_secure = trim($_POST['smtp_secure']);
-            $from_email = trim($_POST['from_email']);
-            $from_name = trim($_POST['from_name']);
+            $smtp_user = trim((string) ($_POST['smtp_user'] ?? ''));
+            $smtp_pass = trim((string) ($_POST['smtp_pass'] ?? ''));
+            $smtp_secure = trim((string) ($_POST['smtp_secure'] ?? ''));
+            $from_email = trim((string) ($_POST['from_email'] ?? ''));
+            $from_name = trim((string) ($_POST['from_name'] ?? ''));
             $is_enabled = isset($_POST['is_enabled'])?1:0;
             
             if(empty($smtp_server) || empty($smtp_user) || empty($smtp_pass) || empty($from_email)){
@@ -63,7 +77,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
             break;
             
         case 'test_email':
-            $test_email = trim($_POST['test_email']);
+            $test_email = trim((string) ($_POST['test_email'] ?? ''));
             
             if(empty($test_email) || !filter_var($test_email, FILTER_VALIDATE_EMAIL)){
                 exit(json_encode(['code'=>-1, 'msg'=>'请输入正确的测试邮箱地址']));
@@ -74,7 +88,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
             break;
             
         case 'cleanup_codes':
-            $days = intval($_POST['days']);
+            $days = intval($_POST['days'] ?? 0);
             if($days < 1) $days = 7;
             
             $result = $emailVerify->cleanupExpiredCodes($days);
@@ -84,13 +98,12 @@ if($_SERVER['REQUEST_METHOD'] == 'POST'){
 }
 
 include './head.php';
-if($islogin==1){}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
 
 
 $config = $DB->getRow("SELECT * FROM pre_email_config WHERE id=1 LIMIT 1");
 if(!$config){
     $DB->exec("INSERT INTO pre_email_config (id, smtp_server, smtp_port, smtp_user, smtp_pass, smtp_secure, from_email, from_name, is_enabled, updated_at) 
-               VALUES (1, 'smtp.qq.com', 587, '', '', 'tls', '', '彩虹外链网盘', 0, NOW())");
+               VALUES (1, 'smtp.qq.com', 587, '', '', 'tls', '', '树洞网盘', 0, NOW())");
     $config = $DB->getRow("SELECT * FROM pre_email_config WHERE id=1 LIMIT 1");
 }
 
@@ -117,6 +130,7 @@ $stats = [
                 <h2><i class="fa fa-cog"></i> SMTP配置</h2>
             </div>
             <form id="emailConfigForm">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="form-group">
                     <label>SMTP服务器</label>
                     <input type="text" class="form-control" name="smtp_server" value="<?php echo htmlspecialchars($config['smtp_server']); ?>" placeholder="smtp.qq.com">
@@ -159,7 +173,7 @@ $stats = [
                 
                 <div class="form-group">
                     <label>发件人名称</label>
-                    <input type="text" class="form-control" name="from_name" value="<?php echo htmlspecialchars($config['from_name']); ?>" placeholder="彩虹外链网盘">
+                    <input type="text" class="form-control" name="from_name" value="<?php echo htmlspecialchars($config['from_name']); ?>" placeholder="树洞网盘">
                     <span class="help-text">邮件中显示的发件人名称</span>
                 </div>
                 
@@ -311,7 +325,7 @@ $(document).ready(function(){
         $.ajax({
             type: 'POST',
             url: 'set_email.php',
-            data: {action: 'test_email', test_email: testEmail},
+            data: {action: 'test_email', test_email: testEmail, csrf_token: $('#emailConfigForm input[name="csrf_token"]').val()},
             dataType: 'json',
             success: function(response) {
                 if(response.code === 0){
@@ -336,7 +350,7 @@ function cleanupCodes() {
         $.ajax({
             type: 'POST',
             url: 'set_email.php',
-            data: {action: 'cleanup_codes', days: days},
+            data: {action: 'cleanup_codes', days: days, csrf_token: $('#emailConfigForm input[name="csrf_token"]').val()},
             dataType: 'json',
             success: function(response) {
                 if(response.code === 0){

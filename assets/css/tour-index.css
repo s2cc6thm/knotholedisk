@@ -1,0 +1,57 @@
+.tour-subbar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.tour-tabs {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.tour-tip-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 20px;
+    margin-bottom: 16px;
+    border-radius: var(--cb-radius);
+    background-color: var(--cb-surface);
+    border: 1px solid var(--cb-border);
+    box-shadow: var(--cb-shadow);
+    font-size: 13px;
+    color: var(--cb-muted);
+}
+
+.tour-tip-text {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.tour-tip-text i {
+    color: var(--cb-primary);
+    font-size: 15px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 639.98px) {
+    .tour-subbar {
+        gap: 8px;
+    }
+
+    .tour-tabs .cb-btn {
+        padding: 0 12px;
+        font-size: 13px;
+    }
+}

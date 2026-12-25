@@ -7,7 +7,7 @@ if (!$conf['userlogin']) {
     exit('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"><link href="../assets/css/layer-theme.css?v=12" rel="stylesheet"><script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script><script src="https://s4.zstatic.net/ajax/libs/layer/2.3/layer.js"></script></head><body><script>layer.msg("未开启用户登录", {icon: 2, time: 900}, function(){ window.location.href="../"; });</script></body></html>');
 }
 
-$siteTitleRaw = (string)($conf['title'] ?? '云端网盘');
+$siteTitleRaw = (string)($conf['title'] ?? '树洞网盘');
 $titleLen = function_exists('mb_strlen') ? mb_strlen($siteTitleRaw, 'UTF-8') : strlen($siteTitleRaw);
 if ($titleLen > 2 && function_exists('mb_substr')) {
     $brandMain = mb_substr($siteTitleRaw, 0, $titleLen - 2, 'UTF-8');
@@ -106,11 +106,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
     $remember = isset($_POST['remember']) ? 1 : 0;
     $csrf_token = (string)($_POST['csrf_token'] ?? '');
 
-    if (!$csrf_token || !isset($_SESSION['csrf_token']) || $csrf_token != $_SESSION['csrf_token']) {
+    if (!$csrf_token || !isset($_SESSION['csrf_token']) || !hash_equals((string) $_SESSION['csrf_token'], $csrf_token)) {
         exit(json_encode(['code' => -1, 'msg' => '请求验证失败，请刷新页面重试']));
     }
 
+    if (!\lib\LoginRateLimiter::isAllowed('user', (string) $clientip, 10, 900)) {
+        http_response_code(429);
+        exit(json_encode(['code' => -1, 'msg' => '登录尝试过多，请 15 分钟后重试'], JSON_UNESCAPED_UNICODE));
+    }
+
     if (human_verify_enabled() && !human_verify_verify(human_verify_read_payload($_POST), 'user_login')) {
+        \lib\LoginRateLimiter::recordFailure('user', (string) $clientip, 10, 900);
         exit(json_encode(['code' => -1, 'msg' => '人机验证未通过，请重试']));
     }
 
@@ -121,16 +127,28 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
     $userrow = $DB->getRow("SELECT * FROM pre_user WHERE username=:username LIMIT 1", [':username' => $username]);
 
     if (!$userrow) {
+        \lib\LoginRateLimiter::recordFailure('user', (string) $clientip, 10, 900);
         exit(json_encode(['code' => -1, 'msg' => '用户名或密码错误']));
+    }
+
+    if (intval($userrow['enable']) === 0 && !empty($userrow['ban_until']) && strtotime($userrow['ban_until']) <= time()) {
+        $DB->exec("UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid=:uid", [':uid' => intval($userrow['uid'])]);
+        $userrow['enable'] = 1;
+        $userrow['ban_until'] = null;
     }
 
     if ($userrow['enable'] == 0) {
-        exit(json_encode(['code' => -1, 'msg' => '该账户已被封禁']));
+        \lib\LoginRateLimiter::recordFailure('user', (string) $clientip, 10, 900);
+        $banHint = !empty($userrow['ban_until']) ? '，解封时间：' . $userrow['ban_until'] : '';
+        exit(json_encode(['code' => -1, 'msg' => '该账户已被封禁' . $banHint]));
     }
 
     if (!password_verify($password, $userrow['password'])) {
+        \lib\LoginRateLimiter::recordFailure('user', (string) $clientip, 10, 900);
         exit(json_encode(['code' => -1, 'msg' => '用户名或密码错误']));
     }
+
+    \lib\LoginRateLimiter::reset('user', (string) $clientip, 10, 900);
 
     $DB->exec("UPDATE pre_user SET loginip=:loginip, login_count=login_count+1, lasttime=NOW() WHERE uid=:uid", [
         ':loginip' => $clientip,
@@ -245,12 +263,18 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
     }
 
     if ($bind_mode === 'bind' && $islogin2) {
-        $field = $type . '_openid';
-        if ($DB->getColumn("SELECT COUNT(*) FROM pre_user WHERE {$field}=:openid", [':openid' => $openid]) > 0) {
+        $isWx = $type === 'wx';
+        $existsSql = $isWx
+            ? "SELECT COUNT(*) FROM pre_user WHERE wx_openid=:openid"
+            : "SELECT COUNT(*) FROM pre_user WHERE qq_openid=:openid";
+        if ($DB->getColumn($existsSql, [':openid' => $openid]) > 0) {
             sysmsg('该' . $typename . '账号已被其他用户绑定');
         }
 
-        $DB->exec("UPDATE pre_user SET {$field}=:openid, faceimg=:faceimg WHERE uid=:uid", [
+        $bindSql = $isWx
+            ? "UPDATE pre_user SET wx_openid=:openid, faceimg=:faceimg WHERE uid=:uid"
+            : "UPDATE pre_user SET qq_openid=:openid, faceimg=:faceimg WHERE uid=:uid";
+        $DB->exec($bindSql, [
             ':openid' => $openid,
             ':faceimg' => $faceimg,
             ':uid' => $uid
@@ -281,12 +305,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
         }
 
         $pwd_hash_new = password_hash($password, PASSWORD_DEFAULT);
-        $field = $type . '_openid';
-        $result = $DB->exec("INSERT INTO pre_user (username, password, nickname, {$field}, faceimg, enable, regip, loginip, addtime, lasttime) VALUES (:username, :password, :nickname, :openid, :faceimg, 1, :regip, :regip, NOW(), NOW())", [
+        $isWx = $type === 'wx';
+        $result = $DB->exec("INSERT INTO pre_user (username, password, nickname, qq_openid, wx_openid, faceimg, enable, regip, loginip, addtime, lasttime) VALUES (:username, :password, :nickname, :qq_openid, :wx_openid, :faceimg, 1, :regip, :regip, NOW(), NOW())", [
             ':username' => $username,
             ':password' => $pwd_hash_new,
             ':nickname' => $nickname,
-            ':openid' => $openid,
+            ':qq_openid' => $isWx ? null : $openid,
+            ':wx_openid' => $isWx ? $openid : null,
             ':faceimg' => $faceimg,
             ':regip' => $clientip
         ]);
@@ -342,8 +367,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
         exit;
     }
 
-    $field = $type . '_openid';
-    $userrow = $DB->getRow("SELECT * FROM pre_user WHERE {$field}=:openid LIMIT 1", [':openid' => $openid]);
+    $isWx = $type === 'wx';
+    $lookupSql = $isWx
+        ? "SELECT * FROM pre_user WHERE wx_openid=:openid LIMIT 1"
+        : "SELECT * FROM pre_user WHERE qq_openid=:openid LIMIT 1";
+    $userrow = $DB->getRow($lookupSql, [':openid' => $openid]);
 
     if (!$userrow) {
         setcookie('clogin_ctx', '', time() - 1, '/');
@@ -360,11 +388,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action']) && $_POST['a
         }
 
         $pwd_hash = password_hash($password, PASSWORD_DEFAULT);
-        $result = $DB->exec("INSERT INTO pre_user (username, password, nickname, {$field}, faceimg, enable, regip, loginip, addtime, lasttime) VALUES (:username, :password, :nickname, :openid, :faceimg, 1, :regip, :regip, NOW(), NOW())", [
+        $result = $DB->exec("INSERT INTO pre_user (username, password, nickname, qq_openid, wx_openid, faceimg, enable, regip, loginip, addtime, lasttime) VALUES (:username, :password, :nickname, :qq_openid, :wx_openid, :faceimg, 1, :regip, :regip, NOW(), NOW())", [
             ':username' => $username,
             ':password' => $pwd_hash,
             ':nickname' => $nickname,
-            ':openid' => $openid,
+            ':qq_openid' => $isWx ? null : $openid,
+            ':wx_openid' => $isWx ? $openid : null,
             ':faceimg' => $faceimg,
             ':regip' => $clientip
         ]);

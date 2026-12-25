@@ -282,6 +282,7 @@ class CloudApiDrive
         $id = intval($this->db->lastInsertId());
         if ($chargeStorage) {
             $this->db->exec("UPDATE pre_user SET storage_used=storage_used+:size WHERE uid=:uid", [':size' => $size, ':uid' => $this->uid]);
+            check_and_send_quota_alert($this->uid, 'storage');
         }
         return $id;
     }

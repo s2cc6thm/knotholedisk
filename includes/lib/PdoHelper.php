@@ -14,7 +14,20 @@ class PdoHelper
         try {
             $this->db = new \PDO("mysql:host={$dbconfig['host']};dbname={$dbconfig['dbname']};port={$dbconfig['port']}", $dbconfig['user'], $dbconfig['pwd']);
         } catch (\Exception $e) {
-            exit('链接数据库失败:' . $e->getMessage());
+            if (function_exists('render_status_page')) {
+                render_status_page([
+                    'code' => 503,
+                    'badge' => '503',
+                    'tone' => 'danger',
+                    'icon' => 'fa-database',
+                    'title' => '数据库连接失败',
+                    'message' => '当前无法连接数据库服务，请检查数据库状态或配置文件后重试。',
+                    'actions' => [
+                        ['label' => '重新加载', 'href' => 'javascript:location.reload()', 'icon' => 'fa-refresh', 'variant' => 'primary'],
+                    ],
+                ]);
+            }
+            exit('数据库连接失败');
         }
         $this->db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_SILENT);
         $this->db->exec("set sql_mode = ''");

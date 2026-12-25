@@ -19,86 +19,83 @@ function display_zt($zt){
 	else return '<span class="status-badge banned">封禁</span>';
 }
 
+function admin_user_json(int $code, string $msg, int $httpStatus = 200): void {
+	http_response_code($httpStatus);
+	header('Content-Type: application/json; charset=UTF-8');
+	exit(json_encode(['code' => $code, 'msg' => $msg], JSON_UNESCAPED_UNICODE));
+}
 
-if(isset($_POST['ids']) && isset($_POST['do'])){
-	$ids = $_POST['ids'];
-	$do = $_POST['do'];
-	if($do=='del'){
-		$sql="";
-		foreach($ids as $id){
-			if($sql) $sql.=",";
-			$sql.="'".$id."'";
-		}
-		$result = $DB->exec("DELETE FROM pre_user WHERE uid IN ($sql)");
-		if($result !== false) exit('{"code":0,"msg":"删除成功"}');
-		else exit('{"code":-1,"msg":"删除失败"}');
-	}elseif($do=='ban'){
-		$sql="";
-		foreach($ids as $id){
-			if($sql) $sql.=",";
-			$sql.="'".$id."'";
-		}
-		$result = $DB->exec("UPDATE pre_user SET enable=0 WHERE uid IN ($sql)");
-		if($result !== false) exit('{"code":0,"msg":"封禁成功"}');
-		else exit('{"code":-1,"msg":"封禁失败"}');
-	}elseif($do=='unban'){
-		$sql="";
-		foreach($ids as $id){
-			if($sql) $sql.=",";
-			$sql.="'".$id."'";
-		}
-		$result = $DB->exec("UPDATE pre_user SET enable=1 WHERE uid IN ($sql)");
-		if($result !== false) exit('{"code":0,"msg":"解封成功"}');
-		else exit('{"code":-1,"msg":"解封失败"}');
+function admin_user_require_csrf(): void {
+	if (!isset($_POST['csrf_token']) || !hash_equals(csrf_token(), (string) $_POST['csrf_token'])) {
+		admin_user_json(-1, '请求已失效，请刷新页面后重试', 403);
 	}
 }
 
+$csrf = csrf_token();
 
-if(isset($_GET['do'])){
-	if($_GET['do']=='del'){
-		$uid = $_GET['uid'];
-		$result = $DB->exec("DELETE FROM pre_user WHERE uid='{$uid}'");
-		if($result !== false) exit('{"code":0,"msg":"删除成功"}');
-		else exit('{"code":-1,"msg":"删除失败"}');
-	}elseif($_GET['do']=='ban'){
-		$uid = $_GET['uid'];
-		$result = $DB->exec("UPDATE pre_user SET enable=0 WHERE uid='{$uid}'");
-		if($result !== false) exit('{"code":0,"msg":"封禁成功"}');
-		else exit('{"code":-1,"msg":"封禁失败"}');
-	}elseif($_GET['do']=='unban'){
-		$uid = $_GET['uid'];
-		$result = $DB->exec("UPDATE pre_user SET enable=1 WHERE uid='{$uid}'");
-		if($result !== false) exit('{"code":0,"msg":"解封成功"}');
-		else exit('{"code":-1,"msg":"解封失败"}');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['do'])) {
+	admin_user_require_csrf();
+	$do = (string) $_POST['do'];
+	$ids = isset($_POST['ids']) && is_array($_POST['ids']) ? $_POST['ids'] : (isset($_POST['uid']) ? [$_POST['uid']] : []);
+	$ids = array_values(array_filter(array_map('intval', $ids), function ($id) { return $id > 0; }));
+	if (!$ids) {
+		admin_user_json(-1, '请选择要操作的用户');
 	}
+	$placeholders = implode(',', array_fill(0, count($ids), '?'));
+	switch ($do) {
+		case 'del':
+			$result = $DB->exec("DELETE FROM pre_user WHERE uid IN ($placeholders)", $ids);
+			$message = $result !== false ? '删除成功' : '删除失败';
+			break;
+		case 'ban':
+			$result = $DB->exec("UPDATE pre_user SET enable=0 WHERE uid IN ($placeholders)", $ids);
+			$message = $result !== false ? '封禁成功' : '封禁失败';
+			break;
+		case 'unban':
+			$result = $DB->exec("UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid IN ($placeholders)", $ids);
+			$message = $result !== false ? '解封成功' : '解封失败';
+			break;
+		default:
+			admin_user_json(-1, '不支持的操作');
+	}
+	admin_user_json($result !== false ? 0 : -1, $message);
 }
 
 $title='用户管理';
 include './head.php';
 
 
-$kw = isset($_GET['kw']) ? trim($_GET['kw']) : '';
+$kw = isset($_GET['kw']) ? trim((string) $_GET['kw']) : '';
 $enable = isset($_GET['enable']) ? intval($_GET['enable']) : -1;
 
 
-$sql = "1=1";
-if($kw){
-	$sql .= " AND (uid='{$kw}' OR username='{$kw}' OR nickname LIKE '%{$kw}%')";
+$where = '1=1';
+$bind = [];
+if ($kw !== '') {
+	$keywordConds = ['username = :kw_name', 'nickname LIKE :kw_like'];
+	$bind[':kw_name'] = $kw;
+	$bind[':kw_like'] = '%' . $kw . '%';
+	if (ctype_digit($kw)) {
+		$keywordConds[] = 'uid = :kw_uid';
+		$bind[':kw_uid'] = (int) $kw;
+	}
+	$where .= ' AND (' . implode(' OR ', $keywordConds) . ')';
 }
-if($enable>=0){
-	$sql .= " AND enable={$enable}";
+if ($enable >= 0) {
+	$where .= ' AND enable = :enable';
+	$bind[':enable'] = $enable;
 }
 
 
 $page = isset($_GET['page']) ? intval($_GET['page']) : 1;
 $pagesize = 20;
-$total = $DB->getColumn("SELECT count(*) FROM pre_user WHERE {$sql}");
-$pages = ceil($total / $pagesize);
-$page = max(1, min($page, $pages));
+$total = (int) $DB->getColumn("SELECT count(*) FROM pre_user WHERE {$where}", $bind);
+$pages = (int) ceil($total / $pagesize);
+$page = max(1, min($page, max(1, $pages)));
 $offset = ($page - 1) * $pagesize;
 
 
-$rs = $DB->query("SELECT * FROM pre_user WHERE {$sql} ORDER BY uid DESC LIMIT {$offset},{$pagesize}");
+$rs = $DB->query("SELECT * FROM pre_user WHERE {$where} ORDER BY uid DESC LIMIT {$offset},{$pagesize}", $bind);
 ?>
 <div class="container">
     
@@ -299,6 +296,7 @@ $rs = $DB->query("SELECT * FROM pre_user WHERE {$sql} ORDER BY uid DESC LIMIT {$
 </div>
 
 <script>
+var ADMIN_USER_CSRF = <?php echo json_encode($csrf); ?>;
 
 document.getElementById('selectAll').addEventListener('change', function() {
     var checkboxes = document.querySelectorAll('input[name="ids[]"]');
@@ -346,7 +344,7 @@ function batchAction(action) {
     $.ajax({
         url: './user.php',
         type: 'POST',
-        data: {ids: ids, do: action},
+        data: {ids: ids, do: action, csrf_token: ADMIN_USER_CSRF},
         dataType: 'json',
         success: function(data) {
             if(data.code === 0) {
@@ -366,8 +364,9 @@ function batchAction(action) {
 function delUser(uid) {
     if(!confirm('确定要删除该用户吗？此操作不可恢复！')) return;
     $.ajax({
-        url: './user.php?do=del&uid=' + uid,
-        type: 'GET',
+        url: './user.php',
+        type: 'POST',
+        data: {do: 'del', uid: uid, csrf_token: ADMIN_USER_CSRF},
         dataType: 'json',
         success: function(data) {
             if(data.code === 0) {
@@ -387,8 +386,9 @@ function delUser(uid) {
 function banUser(uid) {
     if(!confirm('确定要封禁该用户吗？')) return;
     $.ajax({
-        url: './user.php?do=ban&uid=' + uid,
-        type: 'GET',
+        url: './user.php',
+        type: 'POST',
+        data: {do: 'ban', uid: uid, csrf_token: ADMIN_USER_CSRF},
         dataType: 'json',
         success: function(data) {
             if(data.code === 0) {
@@ -408,8 +408,9 @@ function banUser(uid) {
 function unbanUser(uid) {
     if(!confirm('确定要解封该用户吗？')) return;
     $.ajax({
-        url: './user.php?do=unban&uid=' + uid,
-        type: 'GET',
+        url: './user.php',
+        type: 'POST',
+        data: {do: 'unban', uid: uid, csrf_token: ADMIN_USER_CSRF},
         dataType: 'json',
         success: function(data) {
             if(data.code === 0) {

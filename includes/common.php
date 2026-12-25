@@ -7,10 +7,8 @@ if(defined('IN_CRONLITE'))return;
 define('IN_CRONLITE', true);
 define('SYSTEM_ROOT', dirname(__FILE__).'/');
 define('ROOT', dirname(SYSTEM_ROOT).'/');
-define('APP_VERSION', '1.0.0');
-define('VERSION_CODE', 1001);
-define('VERSION', '1001');
-define('DB_VERSION', '1001');
+require_once(SYSTEM_ROOT . 'version.php');
+define('VERSION', DB_VERSION);
 $__xfp = '';
 if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO'])) {
 	$__xfp = strtolower(trim(explode(',', $_SERVER['HTTP_X_FORWARDED_PROTO'])[0]));
@@ -43,6 +41,7 @@ $__psr4Autoloader = new \RainbowDrive\Support\Psr4Autoloader();
 $__psr4Autoloader->addNamespace('RainbowDrive\\', ROOT.'src');
 $__psr4Autoloader->register();
 
+include_once(SYSTEM_ROOT.'status_page.php');
 $dbconfig = ['host' => '', 'port' => 3306, 'user' => '', 'pwd' => '', 'dbname' => ''];
 if (is_file(ROOT.'config.php')) {
     require ROOT.'config.php';
@@ -50,18 +49,34 @@ if (is_file(ROOT.'config.php')) {
 
 if(empty($dbconfig['user'])||empty($dbconfig['pwd'])||empty($dbconfig['dbname'])) 
 {
-header('Content-type:text/html;charset=utf-8');
-echo '你还没安装！<a href="./install/">点此安装</a>';
-exit();
+    render_status_page([
+        'code' => 503,
+        'badge' => '未安装',
+        'tone' => 'primary',
+        'icon' => 'fa-wrench',
+        'title' => '系统尚未完成安装',
+        'message' => '请先完成数据库配置与初始化安装后再访问站点。',
+        'actions' => [
+            ['label' => '前往安装', 'href' => status_page_base_path() . 'install/', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
+        ],
+    ]);
 }
 
 $DB = new \lib\PdoHelper($dbconfig);
 
 if($DB->query("select * from pre_config where 1")==FALSE) 
 {
-header('Content-type:text/html;charset=utf-8');
-echo '你还没安装！<a href="./install/">点此安装</a>';
-exit();
+    render_status_page([
+        'code' => 503,
+        'badge' => '未初始化',
+        'tone' => 'primary',
+        'icon' => 'fa-database',
+        'title' => '数据表尚未初始化',
+        'message' => '未检测到系统配置表，请前往安装向导完成数据库初始化。',
+        'actions' => [
+            ['label' => '前往安装', 'href' => status_page_base_path() . 'install/', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
+        ],
+    ]);
 }
 
 include_once(SYSTEM_ROOT."functions.php");
@@ -248,6 +263,44 @@ try {
 		saveSetting('schema_patch', '23');
 		$conf = getAllSetting();
 	}
+	if ($schemaPatch < 24) {
+		try {
+			$columns = $DB->getAll("SHOW COLUMNS FROM pre_user");
+			$exists = [];
+			foreach ((array)$columns as $col) {
+				if (isset($col['Field'])) $exists[$col['Field']] = true;
+			}
+			if (!isset($exists['last_traffic_reset_time'])) {
+				$DB->exec("ALTER TABLE pre_user ADD `last_traffic_reset_time` datetime DEFAULT NULL AFTER `u_traffic_quota`");
+				$DB->exec("UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE last_traffic_reset_time IS NULL");
+			}
+			if (!isset($exists['ban_until'])) {
+				$DB->exec("ALTER TABLE pre_user ADD `ban_until` datetime DEFAULT NULL AFTER `enable`");
+			}
+		} catch (Exception $e) {
+		}
+		try {
+			$DB->exec("CREATE TABLE IF NOT EXISTS `pre_quota_alert_log` (
+				`id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				`uid` int(11) unsigned NOT NULL,
+				`alert_type` varchar(40) NOT NULL,
+				`period_key` varchar(64) NOT NULL,
+				`sent_message` tinyint(1) NOT NULL DEFAULT 0,
+				`sent_email` tinyint(1) NOT NULL DEFAULT 0,
+				`detail` varchar(500) DEFAULT NULL,
+				`created_at` datetime NOT NULL,
+				PRIMARY KEY (`id`),
+				UNIQUE KEY `uniq_uid_type_period` (`uid`, `alert_type`, `period_key`),
+				KEY `uid_created` (`uid`, `created_at`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+		} catch (Exception $e) {
+		}
+		if (!isset($conf['traffic_quota_reset_interval']) || $conf['traffic_quota_reset_interval'] === '') {
+			saveSetting('traffic_quota_reset_interval', '30');
+		}
+		saveSetting('schema_patch', '24');
+		$conf = getAllSetting();
+	}
 } catch (Exception $e) {
 }
 define('SYS_KEY', $conf['syskey']);
@@ -258,10 +311,20 @@ $uid=0;
 $userrow=null;
 
 if (!$conf['version'] || $conf['version'] < DB_VERSION) {
-    if (!$install) {
-		header('Content-type:text/html;charset=utf-8');
-        echo '请先完成网站升级！<a href="/install/update.php"><font color=red>点此升级</font></a>';
-        exit;
+    $__scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    $__isAdminUpdateRequest = preg_match('#(?:^|/)admin/update\.php$#', $__scriptName) === 1;
+    if (!$install && !$__isAdminUpdateRequest) {
+        render_status_page([
+            'code' => 503,
+            'badge' => '需要升级',
+            'tone' => 'warning',
+            'icon' => 'fa-arrow-circle-up',
+            'title' => '请先完成数据库升级',
+            'message' => '检测到当前数据库版本落后于程序版本，完成升级后即可恢复正常访问。',
+            'actions' => [
+                ['label' => '前往升级', 'href' => status_page_base_path() . 'admin/update.php', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
+            ],
+        ]);
     }
 }
 
@@ -275,14 +338,17 @@ if(isset($_COOKIE["admin_token"]))
 {
 	$token=authcode(daddslashes($_COOKIE['admin_token']), 'DECODE', SYS_KEY);
 	if($token){
-		list($user, $sid, $expiretime) = explode("\t", $token);
-		$adminUserForSession = trim((string) ($conf['admin_user'] ?? ''));
-		$adminUserForSession = preg_replace('/[\x00-\x1F\x7F]/', '', $adminUserForSession);
-		$adminPwdForSession = trim((string) ($conf['admin_pwd'] ?? ''));
-		$adminPwdForSession = preg_replace('/[\x00-\x1F\x7F]/', '', $adminPwdForSession);
-		$session=md5($adminUserForSession.$adminPwdForSession.$password_hash);
-		if($session==$sid && $expiretime>time()) {
-			$islogin=1;
+		$parts = explode("\t", $token);
+		if (count($parts) === 3) {
+			list($user, $sid, $expiretime) = $parts;
+			$adminUserForSession = trim((string) ($conf['admin_user'] ?? ''));
+			$adminUserForSession = preg_replace('/[\x00-\x1F\x7F]/', '', $adminUserForSession);
+			$adminPwdForSession = trim((string) ($conf['admin_pwd'] ?? ''));
+			$adminPwdForSession = preg_replace('/[\x00-\x1F\x7F]/', '', $adminPwdForSession);
+			$session=md5($adminUserForSession.$adminPwdForSession.$password_hash);
+			if(hash_equals($session, (string) $sid) && (int) $expiretime > time()) {
+				$islogin=1;
+			}
 		}
 	}
 }
@@ -290,10 +356,17 @@ if(isset($_COOKIE["user_token"]))
 {
 	$token=authcode(daddslashes($_COOKIE['user_token']), 'DECODE', SYS_KEY);
 	if($token){
-		list($uid, $sid, $expiretime) = explode("\t", $token);
-		if($userrow = $DB->getRow("SELECT * FROM pre_user WHERE uid='".intval($uid)."' LIMIT 1")){
+		$parts = explode("\t", $token);
+		if (count($parts) !== 3) { $parts = [0, '', 0]; }
+		list($uid, $sid, $expiretime) = $parts;
+		if($userrow = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid LIMIT 1", [':uid' => intval($uid)])){
+			if(intval($userrow['enable']) === 0 && !empty($userrow['ban_until']) && strtotime($userrow['ban_until']) <= time()){
+				$DB->exec("UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid=:uid", [':uid' => intval($userrow['uid'])]);
+				$userrow['enable'] = 1;
+				$userrow['ban_until'] = null;
+			}
 			$session=md5($userrow['username'].$userrow['password'].$password_hash);
-			if($session===$sid && $expiretime>time()) {
+			if(hash_equals($session, (string) $sid) && (int) $expiretime > time()) {
 				if($userrow['enable']==1){
 					$islogin2=1;
 				}else{

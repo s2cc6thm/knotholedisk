@@ -14,8 +14,10 @@ function payment_upload_qr($field){
     if(!move_uploaded_file($_FILES[$field]['tmp_name'],$dir.$name)) throw new Exception('二维码保存失败');
     return 'file/shop_qr/'.$name;
 }
+$paymentCsrf = csrf_token();
 if($_SERVER['REQUEST_METHOD']==='POST'){
     try {
+        if(!checkRefererHost() || !isset($_POST['csrf_token']) || !hash_equals($paymentCsrf, (string)$_POST['csrf_token'])) throw new Exception('请求已失效，请刷新页面后重试');
         foreach(['epay_enabled','delay_enabled'] as $key) marketplace_save_setting($key,isset($_POST[$key])?'1':'0');
         foreach(['epay_api','epay_pid','epay_key','delay_admin_email'] as $key) marketplace_save_setting($key,trim($_POST[$key]??''));
         foreach(['qqpay','wxpay','alipay'] as $method){
@@ -39,6 +41,7 @@ include './head.php';
     </div>
     <?php if($flash): ?><div class="alert alert-info"><?php echo htmlspecialchars($flash); ?></div><?php endif; ?>
     <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($paymentCsrf); ?>">
         <section class="admin-panel payment-block">
             <div class="payment-block-head">
                 <i class="fa fa-credit-card"></i>

@@ -8,8 +8,6 @@ final class UpdateConfig
 {
     public const DEFAULT_REPO = 's2cc6thm/knotholedisk';
     public const DEFAULT_MAIN_BRANCH = 'main';
-    public const APP_VERSION = '1.0.0';
-    public const VERSION_CODE = 1001;
 
     private const DEFAULT_DOWNLOAD_MIRRORS = [
         'https://gh-proxy.com/',
@@ -32,6 +30,15 @@ final class UpdateConfig
         '.git',
         '.env',
     ];
+
+    public static function appVersion(): string
+    {
+        if (!defined('APP_VERSION')) {
+            require_once dirname(__DIR__, 2) . '/includes/version.php';
+        }
+
+        return defined('APP_VERSION') ? (string) APP_VERSION : '0.0.0';
+    }
 
     public static function repo(): string
     {

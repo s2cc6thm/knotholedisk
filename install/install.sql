@@ -5,13 +5,12 @@ create table `pre_config` (
   PRIMARY KEY  (`k`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO `pre_config` VALUES ('version', '1001');
 INSERT INTO `pre_config` VALUES ('admin_user', 'admin');
 INSERT INTO `pre_config` VALUES ('admin_pwd', '123456');
 INSERT INTO `pre_config` VALUES ('blackip', '');
-INSERT INTO `pre_config` VALUES ('title', '彩虹外链网盘');
+INSERT INTO `pre_config` VALUES ('title', '树洞网盘');
 INSERT INTO `pre_config` VALUES ('keywords', '外链网盘,免费外链,免费图床,图片外链');
-INSERT INTO `pre_config` VALUES ('description', '彩虹外链网盘提供大容量云存储服务');
+INSERT INTO `pre_config` VALUES ('description', '树洞网盘提供大容量云存储服务');
 INSERT INTO `pre_config` VALUES ('iptype', '0');
 INSERT INTO `pre_config` VALUES ('filesearch', '1');
 INSERT INTO `pre_config` VALUES ('storage', 'local');
@@ -33,11 +32,11 @@ INSERT INTO `pre_config` VALUES ('tour_notice', '欢迎使用游客中心，游�
 INSERT INTO `pre_config` VALUES ('gg_file', '网站所有文件内容均由用户自行上传分享本站严格遵守国家相关法律法规，尊重著作权、版权等第三方权利，如果当前文件侵犯了您的相关权利，请邮件反馈至@qq.com，我们将及时处理。');
 INSERT INTO `pre_config` VALUES ('user_storage_quota', '1024');
 INSERT INTO `pre_config` VALUES ('user_traffic_quota', '1024');
+INSERT INTO `pre_config` VALUES ('traffic_quota_reset_interval', '30');
 INSERT INTO `pre_config` VALUES ('traffic_log_enabled', '1');
 INSERT INTO `pre_config` VALUES ('traffic_alert_threshold', '80');
 INSERT INTO `pre_config` VALUES ('traffic_alert_enabled', '1');
 INSERT INTO `pre_config` VALUES ('traffic_anomaly_detection', '1');
-INSERT INTO `pre_config` VALUES ('traffic_anomaly_threshold', '5');
 INSERT INTO `pre_config` VALUES ('traffic_anomaly_window', '60');
 INSERT INTO `pre_config` VALUES ('traffic_anomaly_count', '50');
 INSERT INTO `pre_config` VALUES ('traffic_anomaly_avg_size', '100');
@@ -146,6 +145,7 @@ CREATE TABLE `pre_user` (
   `qq_openid` varchar(150) DEFAULT NULL,
   `wx_openid` varchar(150) DEFAULT NULL,
   `enable` tinyint(1) NOT NULL DEFAULT '1',
+  `ban_until` datetime DEFAULT NULL,
   `level` tinyint(4) NOT NULL DEFAULT '0',
   `regip` varchar(20) DEFAULT NULL,
   `loginip` varchar(20) DEFAULT NULL,
@@ -156,6 +156,7 @@ CREATE TABLE `pre_user` (
   `traffic_used` bigint(20) unsigned NOT NULL DEFAULT '0',
   `u_storage_quota` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '用户额外存储配额（字节）',
   `u_traffic_quota` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '用户额外流量配额（字节）',
+  `last_traffic_reset_time` datetime DEFAULT NULL,
   `u_storage_expire` datetime DEFAULT NULL COMMENT '额外存储配额过期时间',
   `u_traffic_expire` datetime DEFAULT NULL COMMENT '额外流量配额过期时间',
   PRIMARY KEY (`uid`),
@@ -218,28 +219,20 @@ CREATE TABLE `pre_traffic_log` (
   KEY `visitor_date` (`visitor_uid`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='流量使用日志表';
 
-DROP TABLE IF EXISTS `pre_traffic_quota`;
-CREATE TABLE `pre_traffic_quota` (
+DROP TABLE IF EXISTS `pre_quota_alert_log`;
+CREATE TABLE `pre_quota_alert_log` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `uid` int(11) unsigned NOT NULL DEFAULT '0' COMMENT '用户UID（0=游客）',
-  `ip` varchar(50) DEFAULT NULL COMMENT 'IP地址（游客专用）',
-  `quota_type` varchar(20) NOT NULL COMMENT '配额类型：daily/monthly/yearly',
-  `quota_limit` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '配额限制（字节）',
-  `quota_used` bigint(20) unsigned NOT NULL DEFAULT '0' COMMENT '已使用流量（字节）',
-  `period_start` datetime NOT NULL COMMENT '统计周期开始时间',
-  `period_end` datetime NOT NULL COMMENT '统计周期结束时间',
-  `last_reset` datetime DEFAULT NULL COMMENT '上次重置时间',
-  `status` tinyint(1) NOT NULL DEFAULT '1' COMMENT '状态：1=正常, 0=已超限',
-  `created_at` datetime NOT NULL COMMENT '创建时间',
-  `updated_at` datetime NOT NULL COMMENT '更新时间',
+  `uid` int(11) unsigned NOT NULL,
+  `alert_type` varchar(40) NOT NULL,
+  `period_key` varchar(64) NOT NULL,
+  `sent_message` tinyint(1) NOT NULL DEFAULT 0,
+  `sent_email` tinyint(1) NOT NULL DEFAULT 0,
+  `detail` varchar(500) DEFAULT NULL,
+  `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `unique_quota` (`uid`, `ip`, `quota_type`, `period_start`),
-  KEY `uid` (`uid`),
-  KEY `ip` (`ip`),
-  KEY `quota_type` (`quota_type`),
-  KEY `period_start` (`period_start`),
-  KEY `status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='流量配额表';
+  UNIQUE KEY `uniq_uid_type_period` (`uid`, `alert_type`, `period_key`),
+  KEY `uid_created` (`uid`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 DROP TABLE IF EXISTS `pre_card`;
 CREATE TABLE `pre_card` (
@@ -327,7 +320,7 @@ CREATE TABLE `pre_email_config` (
 
 
 INSERT INTO `pre_email_config` (`smtp_server`, `smtp_port`, `smtp_user`, `smtp_pass`, `smtp_secure`, `from_email`, `from_name`, `is_enabled`, `updated_at`) 
-VALUES ('smtp.qq.com', 587, '', '', 'tls', '', '彩虹外链网盘', 0, NOW());
+VALUES ('smtp.qq.com', 587, '', '', 'tls', '', '树洞网盘', 0, NOW());
 
 
 DROP TABLE IF EXISTS `pre_email_verify`;

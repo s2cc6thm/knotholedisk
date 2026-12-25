@@ -6,22 +6,40 @@ $share_key = isset($_GET['key']) ? trim($_GET['key']) : '';
 $pwd = isset($_GET['pwd']) ? trim($_GET['pwd']) : '';
 
 if (empty($share_key)) {
-    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><title>分享链接无效</title></head><body style="text-align:center;padding:50px;"><h2>分享链接无效</h2><p>请检查链接是否正确</p></body></html>');
+    render_status_page([
+        'code' => 400,
+        'badge' => '400',
+        'tone' => 'warning',
+        'icon' => 'fa-chain-broken',
+        'title' => '分享链接无效',
+        'message' => '缺少有效的分享标识，请检查链接是否完整。',
+    ]);
 }
 
- 
 $row = $DB->getRow("SELECT * FROM pre_file WHERE share_key = :share_key AND lifecycle_status='active' LIMIT 1", [':share_key' => $share_key]);
 
 if (!$row) {
-    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><title>分享文件不存在</title></head><body style="text-align:center;padding:50px;"><h2>分享文件不存在</h2><p>该分享链接已失效或文件已被删除</p></body></html>');
+    render_status_page([
+        'code' => 404,
+        'badge' => '404',
+        'tone' => 'primary',
+        'icon' => 'fa-file-o',
+        'title' => '分享文件不存在',
+        'message' => '该分享链接已失效，或对应文件已被删除。',
+    ]);
 }
 
- 
 if ($row['block'] >= 1) {
-    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><title>文件已被屏蔽</title></head><body style="text-align:center;padding:50px;"><h2>文件已被屏蔽</h2><p>该文件因违规已被管理员屏蔽</p></body></html>');
+    render_status_page([
+        'code' => 403,
+        'badge' => '403',
+        'tone' => 'danger',
+        'icon' => 'fa-ban',
+        'title' => '文件已被屏蔽',
+        'message' => '该文件因违规或安全原因已被管理员屏蔽，无法继续访问。',
+    ]);
 }
 
- 
 $is_owner = false;
 if ($islogin2 && $row['uid'] == $uid) {
     $is_owner = true;
@@ -30,8 +48,14 @@ if ($islogin2 && $row['uid'] == $uid) {
 }
 
 if (!$is_owner && !file_share_access_allowed($row, false, 'normal')) {
-    http_response_code(404);
-    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><title>分享链接已失效</title></head><body style="text-align:center;padding:50px;font-family:Arial"><h2>分享链接已失效</h2><p>文件所有者已关闭该普通分享链接，或链接已到期。</p></body></html>');
+    render_status_page([
+        'code' => 404,
+        'badge' => '404',
+        'tone' => 'warning',
+        'icon' => 'fa-chain-broken',
+        'title' => '分享链接已失效',
+        'message' => '文件所有者已关闭该普通分享链接，或链接已超过有效期。',
+    ]);
 }
  
 $need_pwd = !empty($row['pwd']) && !$is_owner;
@@ -81,6 +105,7 @@ $addtime = $row['addtime'];
 $count = $row['count'];
 $share_count = $row['share_count'];
 $share_notice = !empty($row['share_notice']) ? $row['share_notice'] : '';
+$share_notice_html = \lib\HtmlSanitizer::sanitize((string) $share_notice);
 
  
 $downurl = 'down.php?hash=' . $hash;
@@ -102,484 +127,7 @@ $size_formatted = size_format($size);
 $title = '文件分享 - ' . $conf['title'];
 include SYSTEM_ROOT . 'header.php';
 ?>
-<style>
-.share-page {
-    position: relative;
-    min-height: 60vh;
-    padding: 40px 24px 64px;
-    background:
-        radial-gradient(680px 320px at 10% -10%, var(--cb-primary-tint), transparent 70%),
-        radial-gradient(560px 300px at 92% 0%, var(--cb-elegance-soft), transparent 72%);
-}
-
-.share-container {
-    width: 100%;
-    max-width: 840px;
-    margin: 0 auto;
-}
-
-.share-container-locked {
-    max-width: 540px;
-}
-
-.share-brand {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 24px;
-    text-align: center;
-}
-
-.share-brand-mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 52px;
-    height: 52px;
-    border-radius: 16px;
-    background: linear-gradient(135deg, #0284c7, #0369a1);
-    color: #ffffff;
-    font-size: 22px;
-    box-shadow: 0 14px 30px -16px rgba(2, 132, 199, 0.75);
-}
-
-.share-brand h1 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.3;
-    color: var(--cb-heading);
-}
-
-.share-brand p {
-    margin: 0;
-    font-size: 13px;
-    color: var(--cb-muted);
-}
-
-.share-card {
-    border: 1px solid var(--cb-border);
-    border-radius: 20px;
-    background: var(--cb-surface);
-    box-shadow: 0 26px 60px -38px rgba(15, 23, 42, 0.5);
-    overflow: hidden;
-}
-
-.share-body {
-    padding: 28px;
-}
-
-.share-file-hero {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-}
-
-.file-icon-wrapper {
-    width: 72px;
-    height: 72px;
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 18px;
-    background: var(--cb-primary-soft);
-    color: var(--cb-primary-dark);
-    font-size: 28px;
-}
-
-.file-icon-tone.is-image {
-    background: var(--cb-corporate-soft);
-    color: var(--cb-primary-dark);
-}
-
-.file-icon-tone.is-video {
-    background: var(--cb-elegance-soft);
-    color: var(--cb-elegance);
-}
-
-.file-icon-tone.is-audio {
-    background: var(--cb-pulse-soft);
-    color: var(--cb-pulse);
-}
-
-.file-icon-tone.is-pdf {
-    background: var(--cb-danger-soft);
-    color: var(--cb-danger-ink);
-}
-
-.file-icon-tone.is-word,
-.file-icon-tone.is-windows {
-    background: var(--cb-primary-soft);
-    color: var(--cb-primary-dark);
-}
-
-.file-icon-tone.is-excel,
-.file-icon-tone.is-android {
-    background: var(--cb-success-soft);
-    color: var(--cb-success);
-}
-
-.file-icon-tone.is-ppt,
-.file-icon-tone.is-archive,
-.file-icon-tone.is-linux {
-    background: var(--cb-warning-soft);
-    color: var(--cb-warning);
-}
-
-.file-icon-tone.is-code {
-    background: var(--cb-elegance-soft);
-    color: var(--cb-elegance);
-}
-
-.file-icon-tone.is-text,
-.file-icon-tone.is-apple {
-    background: var(--cb-light-bg);
-    color: var(--cb-text);
-}
-
-.share-file-info {
-    min-width: 0;
-    flex: 1;
-}
-
-.share-eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 24px;
-    padding: 0 10px;
-    border-radius: 999px;
-    background: var(--cb-primary-soft);
-    color: var(--cb-primary-dark);
-    font-size: 12px;
-    font-weight: 700;
-}
-
-.share-file-info h1 {
-    margin: 8px 0 0;
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1.35;
-    color: var(--cb-heading);
-    word-break: break-word;
-}
-
-.share-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-}
-
-.share-meta-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 28px;
-    padding: 0 10px;
-    border: 1px solid var(--cb-border);
-    border-radius: 999px;
-    background: var(--cb-light-bg);
-    color: var(--cb-text);
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.2;
-    white-space: nowrap;
-}
-
-.share-meta-pill i {
-    font-size: 12px;
-    color: var(--cb-primary);
-}
-
-.share-notice {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    margin-top: 20px;
-    padding: 14px 16px;
-    border: 1px solid var(--cb-border);
-    border-radius: 12px;
-    background: var(--cb-light-bg);
-}
-
-.share-notice-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    border-radius: 9px;
-    background: var(--cb-primary-soft);
-    color: var(--cb-primary-dark);
-    font-size: 13px;
-}
-
-.share-notice-body {
-    min-width: 0;
-    flex: 1;
-}
-
-.share-notice-body strong {
-    display: block;
-    font-size: 12.5px;
-    font-weight: 700;
-    color: var(--cb-heading);
-}
-
-.share-notice-content {
-    margin-top: 4px;
-    font-size: 13.5px;
-    line-height: 1.7;
-    color: var(--cb-text);
-    word-break: break-word;
-}
-
-.share-preview {
-    margin-top: 20px;
-    padding: 18px;
-    border: 1px solid var(--cb-border);
-    border-radius: 14px;
-    background: var(--cb-light-bg);
-    text-align: center;
-}
-
-.share-preview img {
-    max-width: 100%;
-    max-height: 420px;
-    border-radius: 10px;
-    box-shadow: var(--cb-shadow-md);
-}
-
-.share-preview audio,
-.share-preview video {
-    width: 100%;
-    max-height: 420px;
-    border-radius: 10px;
-}
-
-.share-actions {
-    display: flex;
-    gap: 12px;
-    margin-top: 22px;
-}
-
-.share-actions .cb-btn {
-    flex: 1 1 180px;
-    min-height: 48px;
-    border-radius: 12px;
-    font-size: 15px;
-}
-
-.share-stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 22px;
-    padding-top: 20px;
-    border-top: 1px solid var(--cb-border);
-}
-
-.share-stat {
-    padding: 12px 8px;
-    border: 1px solid var(--cb-border);
-    border-radius: 12px;
-    background: var(--cb-light-bg);
-    text-align: center;
-}
-
-.share-stat strong {
-    display: block;
-    font-size: 18px;
-    font-weight: 700;
-    line-height: 1.3;
-    color: var(--cb-heading);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-}
-
-.share-stat span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--cb-muted);
-}
-
-.share-stat span i {
-    font-size: 11px;
-    color: var(--cb-primary);
-}
-
-.share-auth {
-    max-width: 420px;
-    margin: 0 auto;
-    padding: 16px 0 8px;
-    text-align: center;
-}
-
-.share-auth-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 64px;
-    height: 64px;
-    margin-bottom: 16px;
-    border-radius: 18px;
-    background: var(--cb-primary-soft);
-    color: var(--cb-primary-dark);
-    font-size: 24px;
-}
-
-.share-auth h2 {
-    display: block;
-    margin: 0 0 8px;
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--cb-heading);
-}
-
-.share-auth p {
-    margin: 0 0 20px;
-    font-size: 14px;
-    line-height: 1.6;
-    color: var(--cb-muted);
-}
-
-.share-password-form {
-    display: grid;
-    gap: 12px;
-    max-width: 360px;
-    margin: 0 auto;
-}
-
-.share-password-form input {
-    width: 100%;
-    height: 48px;
-    padding: 0 14px;
-    border: 1px solid var(--cb-border-strong);
-    border-radius: 12px;
-    background: var(--cb-surface);
-    color: var(--cb-heading);
-    font-family: inherit;
-    font-size: 15px;
-    outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.share-password-form input::placeholder {
-    color: var(--cb-subtle);
-}
-
-.share-password-form input:focus {
-    border-color: var(--cb-primary);
-    box-shadow: 0 0 0 3px var(--cb-primary-tint);
-}
-
-.share-password-form .cb-btn {
-    width: 100%;
-    min-height: 46px;
-    border-radius: 12px;
-}
-
-.share-password-error {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    margin-top: 12px;
-    font-size: 13px;
-    color: var(--cb-danger);
-}
-
-.share-footnote {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    margin: 18px 0 0;
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--cb-muted);
-    text-align: center;
-}
-
-.share-footnote i {
-    color: var(--cb-primary);
-}
-
-@media (max-width: 760px) {
-    .share-page {
-        padding: 24px 14px 44px;
-    }
-
-    .share-brand {
-        margin-bottom: 18px;
-    }
-
-    .share-brand h1 {
-        font-size: 20px;
-    }
-
-    .share-body {
-        padding: 18px;
-    }
-
-    .share-file-hero {
-        align-items: flex-start;
-        gap: 14px;
-    }
-
-    .file-icon-wrapper {
-        width: 56px;
-        height: 56px;
-        border-radius: 14px;
-        font-size: 22px;
-    }
-
-    .share-file-info h1 {
-        font-size: 18px;
-    }
-
-    .share-preview {
-        padding: 12px;
-    }
-
-    .share-actions {
-        flex-direction: column;
-        gap: 10px;
-    }
-
-    .share-actions .cb-btn {
-        flex: none;
-        width: 100%;
-    }
-
-    .share-stats {
-        gap: 8px;
-    }
-
-    .share-stat {
-        padding: 10px 4px;
-    }
-
-    .share-stat strong {
-        font-size: 15px;
-    }
-
-    .share-stat span {
-        font-size: 11px;
-    }
-
-    .share-auth {
-        padding: 8px 0 4px;
-    }
-}
-</style>
+<link rel="stylesheet" href="assets/css/share.css?v=1">
 
 <div class="share-page">
     <div class="share-container<?php echo $need_pwd && !$pwd_verified ? ' share-container-locked' : ''; ?>">
@@ -636,7 +184,7 @@ include SYSTEM_ROOT . 'header.php';
                     <span class="share-notice-icon"><i class="fa fa-bullhorn"></i></span>
                     <div class="share-notice-body">
                         <strong>分享者公告</strong>
-                        <div class="share-notice-content"><?php echo $share_notice; ?></div>
+                        <div class="share-notice-content"><?php echo $share_notice_html; ?></div>
                     </div>
                 </div>
                 <?php endif; ?>

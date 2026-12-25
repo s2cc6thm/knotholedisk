@@ -6,7 +6,19 @@ if(isset($_GET['qr'])){
     $qrId=intval($_GET['qr']);
     $qrRow=$qrId>0?$DB->getRow("SELECT qr_path FROM pre_withdrawal WHERE id=:id LIMIT 1",[':id'=>$qrId]):null;
     $qrPath=$qrRow?withdraw_qr_resolve_path($qrRow['qr_path']):null;
-    if(!$qrPath){http_response_code(404);exit('二维码不存在');}
+    if(!$qrPath){
+        render_status_page([
+            'code' => 404,
+            'badge' => '404',
+            'tone' => 'warning',
+            'icon' => 'fa-qrcode',
+            'title' => '收款二维码不存在',
+            'message' => '该提现记录对应的二维码文件未找到或已被清理。',
+            'actions' => [
+                ['label' => '返回提现管理', 'href' => './withdrawals.php', 'icon' => 'fa-arrow-left', 'variant' => 'primary'],
+            ],
+        ]);
+    }
     $qrInfo=@getimagesize($qrPath);
     $qrMime=($qrInfo&&!empty($qrInfo['mime'])&&in_array($qrInfo['mime'],['image/jpeg','image/png','image/webp'],true))?$qrInfo['mime']:'image/jpeg';
     $qrExt=$qrMime==='image/png'?'png':($qrMime==='image/webp'?'webp':'jpg');

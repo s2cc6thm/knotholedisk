@@ -32,7 +32,7 @@ class EmailSender {
             $this->smtpPass = $config['smtp_pass'] ?? '';
             $this->smtpSecure = $config['smtp_secure'] ?? 'tls';
             $this->fromEmail = $config['from_email'] ?? $this->smtpUser;
-            $this->fromName = $config['from_name'] ?? '彩虹外链网盘';
+            $this->fromName = $config['from_name'] ?? '树洞网盘';
             $this->isEnabled = intval($config['is_enabled'] ?? 0);
         }
     }

@@ -21,6 +21,12 @@ function admin_msg_json(array $payload, int $status = 200): void
     exit;
 }
 
+function admin_msg_post_text(array $input, string $key): string
+{
+    $value = $input[$key] ?? '';
+    return is_string($value) || is_numeric($value) ? trim((string) $value) : '';
+}
+
 function admin_msg_display_name(array $row): string
 {
     $nickname = trim((string)($row['nickname'] ?? ''));
@@ -110,12 +116,9 @@ function admin_msg_serialize_thread(array $thread, array $conversation): array
 function admin_msg_build_conversations($DB): array
 {
     $conversations = marketplace_admin_conversations($DB);
-    $adminAvatar = marketplace_admin_avatar_info();
     foreach ($conversations as &$item) {
         $item['avatar_url'] = admin_msg_avatar_url($item['faceimg'] ?? '');
         $item['avatar_char'] = admin_msg_avatar_char((string)$item['display_name']);
-        $item['list_avatar_url'] = (string)$adminAvatar['url'];
-        $item['list_avatar_char'] = (string)$adminAvatar['char'];
     }
     unset($item);
     return $conversations;
@@ -150,8 +153,8 @@ function admin_msg_list_payload(array $conversations): array
             'full_time' => admin_msg_format_time((string)($latest['created_at'] ?? '')),
             'unread' => !empty($conversation['unread']),
             'search' => mb_strtolower(implode(' ', $conversation['search_parts']), 'UTF-8'),
-            'avatar_url' => (string)($conversation['list_avatar_url'] ?? ($conversation['avatar_url'] ?? '')),
-            'avatar_char' => (string)($conversation['list_avatar_char'] ?? ($conversation['avatar_char'] ?? '用')),
+            'avatar_url' => (string)($conversation['avatar_url'] ?? ''),
+            'avatar_char' => (string)($conversation['avatar_char'] ?? '用'),
         ];
     }
     return $items;
@@ -177,7 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = $_POST['action'] ?? '';
         if ($action === 'reply') {
             $targetId = intval($_POST['id'] ?? 0);
-            $text = trim($_POST['content'] ?? '');
+            $text = admin_msg_post_text($_POST, 'content');
             $lookup = marketplace_admin_thread($DB, $targetId);
             $target = $DB->getRow("SELECT * FROM pre_user_message WHERE id=:id AND recipient_role='admin' LIMIT 1", [':id' => $targetId]);
             if (!$lookup['ok']) {
@@ -209,36 +212,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $userId = intval($target['sender_uid']);
                 $rootId = intval($lookup['root']['id']);
                 $replyTitle = mb_substr(marketplace_clean_message_title((string)$target['title']), 0, 80, 'UTF-8');
-                marketplace_add_message($userId, 'user', $replyTitle, $text, 'admin', 0, intval($target['id']));
-                $threadLookup = marketplace_get_thread_for_user($DB, $rootId, $userId);
-                $thread = $threadLookup['ok'] ? $threadLookup['thread'] : $lookup['thread'];
-                foreach ($thread as $msg) {
-                    if ($msg['recipient_role'] === 'admin' && !$msg['is_read']) {
-                        $DB->exec('UPDATE pre_user_message SET is_read=1 WHERE id=:id', [':id' => $msg['id']]);
+                if (marketplace_add_message($userId, 'user', $replyTitle, $text, 'admin', 0, intval($target['id'])) === false) {
+                    $flash = '回复发送失败，请稍后重试。';
+                    if ($isAjax) {
+                        admin_msg_json(['ok' => false, 'msg' => $flash], 500);
                     }
+                } else {
+                    $threadLookup = marketplace_get_thread_for_user($DB, $rootId, $userId);
+                    $thread = $threadLookup['ok'] ? $threadLookup['thread'] : $lookup['thread'];
+                    foreach ($thread as $msg) {
+                        if ($msg['recipient_role'] === 'admin' && !$msg['is_read']) {
+                            $DB->exec('UPDATE pre_user_message SET is_read=1 WHERE id=:id', [':id' => $msg['id']]);
+                        }
+                    }
+                    if ($isAjax) {
+                        $conversations = admin_msg_build_conversations($DB);
+                        $updated = admin_msg_find_conversation($conversations, $rootId);
+                        $conversationMeta = $updated ?: [
+                            'display_name' => '用户',
+                            'avatar_url' => '',
+                            'avatar_char' => '用',
+                        ];
+                        admin_msg_json([
+                            'ok' => true,
+                            'msg' => '回复已发送。',
+                            'conversation_id' => $rootId,
+                            'reply_target_id' => $updated ? intval($updated['latest_user']['id']) : $targetId,
+                            'preview' => admin_msg_preview($text),
+                            'date' => date('Y-m-d'),
+                            'full_time' => date('Y-m-d H:i'),
+                            'messages' => admin_msg_serialize_thread($thread, $conversationMeta),
+                            'unread_count' => admin_msg_unread_count($conversations),
+                        ]);
+                    }
+                    header('Location: messages.php?id=' . $rootId . '&sent=1');
+                    exit;
                 }
-                if ($isAjax) {
-                    $conversations = admin_msg_build_conversations($DB);
-                    $updated = admin_msg_find_conversation($conversations, $rootId);
-                    $conversationMeta = $updated ?: [
-                        'display_name' => '用户',
-                        'avatar_url' => '',
-                        'avatar_char' => '用',
-                    ];
-                    admin_msg_json([
-                        'ok' => true,
-                        'msg' => '回复已发送。',
-                        'conversation_id' => $rootId,
-                        'reply_target_id' => $updated ? intval($updated['latest_user']['id']) : $targetId,
-                        'preview' => admin_msg_preview($text),
-                        'date' => date('Y-m-d'),
-                        'full_time' => date('Y-m-d H:i'),
-                        'messages' => admin_msg_serialize_thread($thread, $conversationMeta),
-                        'unread_count' => admin_msg_unread_count($conversations),
-                    ]);
-                }
-                header('Location: messages.php?id=' . $rootId . '&sent=1');
-                exit;
             }
         } elseif ($action === 'delete') {
             $id = intval($_POST['id'] ?? 0);
@@ -353,845 +362,7 @@ $initialListItems = admin_msg_list_payload($conversations);
 
 include './head.php';
 ?>
-<style>
-.msg-page-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.msg-page-wrap [hidden] {
-    display: none !important;
-}
-
-.msg-toolbar-card {
-    margin-bottom: 0;
-    padding: 16px 20px;
-}
-
-.msg-toolbar {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.msg-search {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-}
-
-.msg-search-icon {
-    position: absolute;
-    top: 50%;
-    left: 16px;
-    transform: translateY(-50%);
-    color: var(--text-muted, #94a3b8);
-    font-size: 14px;
-    pointer-events: none;
-}
-
-.msg-search input {
-    width: 100%;
-    height: 42px;
-    padding: 0 46px 0 40px;
-    border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: var(--border-radius, 10px);
-    background: var(--bg-card, #ffffff);
-    color: var(--text-primary, #1e293b);
-    font-size: 14px;
-    outline: none;
-    -webkit-appearance: none;
-    transition: border-color var(--transition-fast, 0.15s ease), box-shadow var(--transition-fast, 0.15s ease);
-}
-
-.msg-search input::placeholder {
-    color: var(--text-muted, #94a3b8);
-}
-
-.msg-search input::-webkit-search-cancel-button {
-    display: none;
-}
-
-.msg-search input:focus {
-    border-color: var(--primary-color, #0d9488);
-    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
-}
-
-.msg-search-clear {
-    position: absolute;
-    top: 50%;
-    right: 0;
-    transform: translateY(-50%);
-    width: 42px;
-    height: 42px;
-    border: 0;
-    border-radius: var(--border-radius, 10px);
-    background: transparent;
-    color: var(--text-muted, #94a3b8);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background var(--transition-fast, 0.15s ease), color var(--transition-fast, 0.15s ease);
-}
-
-.msg-search-clear[hidden] {
-    display: none;
-}
-
-.msg-search-clear:hover {
-    background: var(--bg-secondary, #f1f5f9);
-    color: var(--text-primary, #1e293b);
-}
-
-.msg-filters {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-}
-
-.msg-filter-btn {
-    width: auto;
-    max-width: none;
-    min-height: 38px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 999px;
-    background: #f1f5f9;
-    color: #475569;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
-    flex-shrink: 0;
-    cursor: pointer;
-    transition: background var(--transition-fast, 0.15s ease), color var(--transition-fast, 0.15s ease);
-}
-
-.msg-filter-btn:hover {
-    background: #e6ebf2;
-    color: #334155;
-}
-
-.msg-filter-btn.is-active,
-.msg-filter-btn.is-active:hover {
-    background: var(--primary-color, #0d9488);
-    color: #ffffff;
-}
-
-.msg-filter-btn:focus-visible {
-    outline: 2px solid var(--primary-color, #0d9488);
-    outline-offset: 2px;
-}
-
-.msg-filter-count {
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.06);
-    color: inherit;
-    font-size: 12px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.msg-filter-btn.is-active .msg-filter-count {
-    background: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
-}
-
-.msg-list {
-    display: flex;
-    flex-direction: column;
-}
-
-.msg-row,
-.msg-row:link,
-.msg-row:visited,
-.msg-row:hover,
-.msg-row:focus,
-.msg-row:active {
-    text-decoration: none;
-    color: inherit;
-}
-
-.msg-row {
-    position: relative;
-    width: 100%;
-    padding: 14px 16px;
-    border: 0;
-    border-bottom: 1px solid var(--border-color, #e2e8f0);
-    background: transparent;
-    text-align: left;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    cursor: pointer;
-    transition: background var(--transition-fast, 0.15s ease);
-}
-
-.msg-row:last-child {
-    border-bottom: 0;
-}
-
-.msg-row:hover {
-    background: var(--gray-50, #f9fafb);
-}
-
-.msg-row:focus-visible {
-    outline: 2px solid var(--primary-color, #0d9488);
-    outline-offset: -2px;
-}
-
-.msg-row[hidden] {
-    display: none;
-}
-
-.msg-row.is-unread {
-    background: #f3fbfa;
-}
-
-.msg-row.is-unread:hover {
-    background: #eaf7f4;
-}
-
-.msg-avatar {
-    position: relative;
-    width: 44px;
-    height: 44px;
-    flex: none;
-    border-radius: 12px;
-    background: #e6f6f4;
-    color: var(--primary-dark, #0f766e);
-    font-size: 16px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    overflow: visible;
-}
-
-.msg-avatar > span {
-    position: relative;
-    z-index: 0;
-}
-
-.msg-avatar img {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 12px;
-    display: block;
-}
-
-.msg-unread-dot {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    z-index: 2;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--danger-color, #ef4444);
-    box-shadow: 0 0 0 2px var(--bg-card, #ffffff);
-}
-
-.msg-row-body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.msg-row-name {
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.4;
-    color: var(--text-primary, #1e293b);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.msg-row-preview {
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--text-secondary, #64748b);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.msg-row.is-unread .msg-row-name {
-    font-weight: 700;
-}
-
-.msg-row.is-unread .msg-row-preview {
-    color: var(--text-primary, #1e293b);
-}
-
-.msg-row-date {
-    font-size: 12px;
-    line-height: 1.3;
-    color: var(--text-muted, #94a3b8);
-}
-
-.msg-empty-panel {
-    padding: 48px 24px;
-    border-radius: var(--border-radius-lg, 16px);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    text-align: center;
-}
-
-.msg-empty-panel .empty-state-icon {
-    width: 56px;
-    height: 56px;
-    margin-bottom: 4px;
-    border-radius: 16px;
-    font-size: 22px;
-}
-
-.msg-empty-panel h3 {
-    font-size: 15px;
-    font-weight: 600;
-}
-
-.msg-empty-panel p {
-    font-size: 13px;
-}
-
-.msg-empty-panel .btn {
-    width: auto;
-    max-width: none;
-    margin-top: 8px;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.msg-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1060;
-    background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-}
-
-.msg-modal-overlay.is-open {
-    display: flex;
-    animation: msgOverlayIn 0.16s ease;
-}
-
-.msg-modal {
-    width: 100%;
-    max-width: 720px;
-    height: min(82vh, 760px);
-    background: var(--bg-card, #ffffff);
-    border: 1px solid rgba(226, 232, 240, 0.9);
-    border-radius: 16px;
-    box-shadow: 0 24px 48px -16px rgba(15, 23, 42, 0.35);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-.msg-modal-overlay.is-open .msg-modal {
-    animation: msgModalIn 0.18s ease;
-}
-
-@keyframes msgOverlayIn {
-    from {
-        opacity: 0;
-    }
-    to {
-        opacity: 1;
-    }
-}
-
-@keyframes msgModalIn {
-    from {
-        opacity: 0;
-        transform: translateY(8px) scale(0.99);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
-.msg-modal-head {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border-color, #e2e8f0);
-    background: var(--bg-card, #ffffff);
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-shrink: 0;
-}
-
-.msg-modal-user {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.msg-modal-avatar {
-    position: relative;
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    flex: none;
-    background: #e6f6f4;
-    color: var(--primary-dark, #0f766e);
-    font-size: 15px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-}
-
-.msg-modal-avatar img {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.msg-modal-user-meta {
-    flex: 1;
-    min-width: 0;
-}
-
-.msg-modal-user-meta h2 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.4;
-    color: var(--text-primary, #1e293b);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.msg-modal-user-meta p {
-    margin: 2px 0 0;
-    font-size: 12px;
-    line-height: 1.3;
-    color: var(--text-muted, #94a3b8);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.msg-modal-user-meta p:empty {
-    display: none;
-}
-
-.msg-modal-actions {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-}
-
-.msg-modal-actions form {
-    margin: 0;
-}
-
-.msg-modal-delete {
-    width: auto;
-    max-width: none;
-    min-height: 40px;
-    padding: 0 12px;
-    border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: var(--border-radius, 10px);
-    background: var(--bg-card, #ffffff);
-    color: var(--danger-color, #ef4444);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
-    flex-shrink: 0;
-    cursor: pointer;
-    transition: background var(--transition-fast, 0.15s ease), border-color var(--transition-fast, 0.15s ease), color var(--transition-fast, 0.15s ease);
-}
-
-.msg-modal-delete:hover {
-    background: #fef2f2;
-    border-color: #fecaca;
-    color: #dc2626;
-}
-
-.msg-modal-delete:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.msg-modal-close {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: var(--border-radius, 10px);
-    background: var(--bg-card, #ffffff);
-    color: var(--text-secondary, #64748b);
-    font-size: 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background var(--transition-fast, 0.15s ease), color var(--transition-fast, 0.15s ease);
-}
-
-.msg-modal-close:hover {
-    background: var(--bg-primary, #f8fafc);
-    color: var(--text-primary, #1e293b);
-}
-
-.msg-modal-thread {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 16px;
-    background: var(--bg-primary, #f8fafc);
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.msg-thread-state {
-    margin: auto;
-    padding: 24px 16px;
-    text-align: center;
-    color: var(--text-secondary, #64748b);
-    font-size: 13px;
-}
-
-.msg-thread-state > i {
-    display: block;
-    margin-bottom: 8px;
-    font-size: 28px;
-    color: var(--text-muted, #94a3b8);
-}
-
-.msg-thread-state h3 {
-    margin: 0;
-    font-size: 15px;
-    line-height: 1.4;
-}
-
-.msg-thread-state p {
-    margin: 8px 0 0;
-    line-height: 1.6;
-}
-
-.msg-thread-state .btn {
-    width: auto;
-    max-width: none;
-    margin-top: 16px;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.msg-bubble-row {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 8px;
-}
-
-.msg-bubble-row.is-admin {
-    flex-direction: row-reverse;
-}
-
-.msg-bubble-row.is-system {
-    justify-content: center;
-}
-
-.msg-bubble-avatar {
-    position: relative;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    border-radius: 10px;
-    overflow: hidden;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.msg-bubble-avatar.is-user {
-    background: #e6f6f4;
-    color: var(--primary-dark, #0f766e);
-}
-
-.msg-bubble-avatar.is-admin {
-    background: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%);
-    color: #ffffff;
-}
-
-.msg-bubble-avatar img {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.msg-bubble {
-    max-width: min(78%, 520px);
-    padding: 8px 12px;
-    border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: 14px 14px 14px 4px;
-    background: var(--bg-card, #ffffff);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    overflow-wrap: anywhere;
-}
-
-.msg-bubble.is-admin {
-    border-color: #bfe7e1;
-    border-radius: 14px 14px 4px 14px;
-    background: #e8f8f5;
-}
-
-.msg-bubble.is-system {
-    max-width: 92%;
-    border-color: transparent;
-    border-radius: 12px;
-    background: #e9eef5;
-    box-shadow: none;
-}
-
-.msg-bubble-text {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.7;
-    color: var(--text-primary, #1e293b);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-}
-
-.msg-bubble-time {
-    display: block;
-    margin-top: 4px;
-    text-align: right;
-    font-size: 11px;
-    line-height: 1.4;
-    color: #475569;
-    white-space: nowrap;
-}
-
-.msg-modal-composer {
-    padding: 12px 16px;
-    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--border-color, #e2e8f0);
-    background: var(--bg-card, #ffffff);
-    flex-shrink: 0;
-}
-
-.msg-modal-feedback {
-    margin-bottom: 8px;
-    padding: 8px 12px;
-    border-radius: var(--border-radius, 10px);
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-.msg-modal-feedback[hidden] {
-    display: none;
-}
-
-.msg-modal-feedback.is-error {
-    background: #fef2f2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
-}
-
-.msg-modal-feedback.is-success {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
-}
-
-.msg-modal-composer textarea {
-    display: block;
-    width: 100%;
-    min-height: 76px;
-    max-height: 160px;
-    padding: 8px 12px;
-    border: 1px solid var(--border-color, #e2e8f0);
-    border-radius: var(--border-radius, 10px);
-    background: var(--bg-primary, #f8fafc);
-    color: var(--text-primary, #1e293b);
-    font-family: inherit;
-    font-size: 14px;
-    line-height: 1.6;
-    resize: vertical;
-    outline: none;
-    transition: border-color var(--transition-fast, 0.15s ease), box-shadow var(--transition-fast, 0.15s ease), background var(--transition-fast, 0.15s ease);
-}
-
-.msg-modal-composer textarea:focus {
-    background: var(--bg-card, #ffffff);
-    border-color: var(--primary-color, #0d9488);
-    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
-}
-
-.msg-composer-bar {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 8px;
-}
-
-.msg-composer-hint {
-    font-size: 12px;
-    color: var(--text-muted, #94a3b8);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.msg-composer-bar .btn {
-    width: auto;
-    max-width: none;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-@media (max-width: 767px) {
-    .msg-toolbar-card {
-        padding: 12px;
-    }
-
-    .msg-toolbar {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 12px;
-    }
-
-    .msg-filters {
-        width: 100%;
-    }
-
-    .msg-filter-btn {
-        flex: 1;
-        min-width: 0;
-    }
-
-    .msg-row {
-        padding: 12px 14px;
-    }
-
-    .msg-empty-panel {
-        padding: 36px 16px;
-    }
-
-    .msg-modal-overlay {
-        padding: 0;
-    }
-
-    .msg-modal {
-        max-width: 100%;
-        height: 100%;
-        height: 100dvh;
-        border: 0;
-        border-radius: 0;
-    }
-
-    .msg-modal-head {
-        padding: 12px;
-    }
-
-    .msg-modal-avatar {
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-    }
-
-    .msg-modal-delete {
-        padding: 0 10px;
-        gap: 4px;
-    }
-
-    .msg-modal-thread {
-        padding: 12px;
-        gap: 12px;
-    }
-
-    .msg-bubble {
-        max-width: calc(100% - 44px);
-    }
-
-    .msg-bubble.is-system {
-        max-width: 92%;
-    }
-
-    .msg-modal-composer {
-        padding: 12px;
-        padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    }
-
-    .msg-composer-bar .btn {
-        padding: 0 16px;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .msg-modal-overlay.is-open,
-    .msg-modal-overlay.is-open .msg-modal {
-        animation: none;
-    }
-}
-</style>
+<link rel="stylesheet" href="../assets/css/admin-messages.css?v=1">
 
 <div class="container">
     <div class="page-header-section">
@@ -1235,8 +406,8 @@ include './head.php';
                    data-unread="<?php echo $conversation['unread'] ? '1' : '0'; ?>"
                    data-search="<?php echo htmlspecialchars($searchHaystack, ENT_QUOTES, 'UTF-8'); ?>">
                     <span class="msg-avatar" aria-hidden="true">
-                        <img src="<?php echo htmlspecialchars(($conversation['list_avatar_url'] ?? '') !== '' ? $conversation['list_avatar_url'] : '../assets/img/avatar.png', ENT_QUOTES, 'UTF-8'); ?>" alt="" onerror="this.onerror=null;this.src='../assets/img/avatar.png';this.onerror=this.remove.bind(this)">
-                        <span><?php echo htmlspecialchars($conversation['list_avatar_char'] ?? '管', ENT_QUOTES, 'UTF-8'); ?></span>
+                        <img src="<?php echo htmlspecialchars(($conversation['avatar_url'] ?? '') !== '' ? $conversation['avatar_url'] : '../assets/img/avatar.png', ENT_QUOTES, 'UTF-8'); ?>" alt="" onerror="this.onerror=null;this.src='../assets/img/avatar.png';this.onerror=this.remove.bind(this)">
+                        <span><?php echo htmlspecialchars($conversation['avatar_char'] ?? '用', ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php if ($conversation['unread']): ?><i class="msg-unread-dot" aria-label="未读"></i><?php endif; ?>
                     </span>
                     <span class="msg-row-body">

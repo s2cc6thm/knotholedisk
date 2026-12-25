@@ -154,7 +154,7 @@ $navActive = function ($page, $mod = null) use ($current_page, $current_mod) {
       </ul>
     </nav>
     <div class="sidebar-footer">
-      <span>彩虹外链网盘</span>
+      <span>树洞网盘</span>
     </div>
   </aside>
 

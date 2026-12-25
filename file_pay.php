@@ -1,7 +1,16 @@
 <?php
 include 'includes/common.php';
 $hash=trim($_GET['hash']??'');$file=$DB->getRow("SELECT * FROM pre_file WHERE hash=:hash LIMIT 1",[':hash'=>$hash]);
-if(!$file)exit('文件不存在');
+if(!$file){
+    render_status_page([
+        'code' => 404,
+        'badge' => '404',
+        'tone' => 'primary',
+        'icon' => 'fa-file-o',
+        'title' => '文件不存在',
+        'message' => '未找到需要解锁的付费文件，链接可能已失效。',
+    ]);
+}
 if(!file_payment_is_required($file)||file_payment_has_access($file,$uid)){header('Location: file.php?hash='.rawurlencode($file['hash']));exit;}
 $labels=marketplace_payment_labels();$delay=[];foreach($labels as $k=>$v)if(marketplace_setting('delay_'.$k.'_qr'))$delay[$k]=$v;
 $epay=marketplace_setting('epay_enabled')==='1'&&marketplace_setting('epay_api')&&marketplace_setting('epay_pid')&&marketplace_setting('epay_key');

@@ -3,11 +3,16 @@ include '../includes/common.php';
 if($islogin!=1){header('Location: login.php');exit;}
 $title='订单管理';
 $flash='';
+$ordersCsrf = csrf_token();
 if($_SERVER['REQUEST_METHOD']==='POST') {
-    $action=$_POST['action']??'';
-    if($action==='approve') $r=marketplace_apply_order(intval($_POST['id']),$conf['admin_user']);
-    elseif($action==='reject') $r=marketplace_reject_order(intval($_POST['id']),$_POST['reason']??'',$conf['admin_user']);
-    if(isset($r)) $flash=$r['msg'];
+    if(!checkRefererHost() || !hash_equals($ordersCsrf, (string)($_POST['csrf_token'] ?? ''))) {
+        $flash='请求已失效，请刷新页面后重试';
+    } else {
+        $action=$_POST['action']??'';
+        if($action==='approve') $r=marketplace_apply_order(intval($_POST['id']),$conf['admin_user']);
+        elseif($action==='reject') $r=marketplace_reject_order(intval($_POST['id']),$_POST['reason']??'',$conf['admin_user']);
+        if(isset($r)) $flash=$r['msg'];
+    }
 }
 $status=trim($_GET['status']??'');
 $where='1=1';
@@ -65,11 +70,13 @@ include './head.php';
                         <td>
                             <?php if($o['status']==='pending_review'): ?>
                                 <form method="post" style="display:inline">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($ordersCsrf); ?>">
                                     <input type="hidden" name="action" value="approve">
                                     <input type="hidden" name="id" value="<?php echo $o['id']; ?>">
                                     <button class="btn btn-xs btn-success" onclick="return confirm('确认已收款并发放配额？')">通过并发放</button>
                                 </form>
                                 <form method="post" class="reject-form">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($ordersCsrf); ?>">
                                     <input type="hidden" name="action" value="reject">
                                     <input type="hidden" name="id" value="<?php echo $o['id']; ?>">
                                     <input type="hidden" name="reason" value="">
