@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, curl, zip
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --no-check-publish
+
+      - name: Install dev dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHP syntax check
+        run: |
+          find . \
+            -path ./vendor -prune -o \
+            -path ./includes/vendor -prune -o \
+            -path ./includes/Qcloud -prune -o \
+            -path ./includes/Obs -prune -o \
+            -path ./includes/OSS -prune -o \
+            -path ./includes/Qiniu -prune -o \
+            -path ./includes/Upyun -prune -o \
+            -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit --colors=never

@@ -334,87 +334,13 @@ if($user_top === false) $user_top = [];
 </div>
 
 <script src="https://s4.zstatic.net/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script>
-
-var trafficCtx = document.getElementById('trafficChart').getContext('2d');
-var trafficChart = new Chart(trafficCtx, {
-    type: 'line',
-    data: {
-        labels: <?php echo json_encode(array_column($daily_stats, 'date')); ?>,
-        datasets: [{
-            label: '上传流量 (MB)',
-            data: <?php echo json_encode(array_map(function($item){ return round($item['upload']/1048576, 2); }, $daily_stats)); ?>,
-            borderColor: '#0d9488',
-            backgroundColor: 'rgba(13, 148, 136, 0.1)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4
-        }, {
-            label: '下载流量 (MB)',
-            data: <?php echo json_encode(array_map(function($item){ return round($item['download']/1048576, 2); }, $daily_stats)); ?>,
-            borderColor: '#3b82f6',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-            legend: {
-                position: 'top',
-                labels: {
-                    usePointStyle: true,
-                    padding: 20
-                }
-            }
-        },
-        scales: {
-            y: {
-                beginAtZero: true,
-                grid: {
-                    color: 'rgba(0, 0, 0, 0.05)'
-                }
-            },
-            x: {
-                grid: {
-                    display: false
-                }
-            }
-        }
-    }
-});
-
-
-var pieCtx = document.getElementById('pieChart').getContext('2d');
-var pieChart = new Chart(pieCtx, {
-    type: 'doughnut',
-    data: {
-        labels: ['上传流量 (MB)', '下载/预览流量 (MB)'],
-        datasets: [{
-            data: [<?php echo round($total_upload / 1048576, 2); ?>, <?php echo round($total_download / 1048576, 2); ?>],
-            backgroundColor: ['#0d9488', '#3b82f6'],
-            borderWidth: 0
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '60%',
-        plugins: {
-            legend: {
-                position: 'bottom',
-                labels: {
-                    usePointStyle: true,
-                    padding: 20
-                }
-            }
-        }
-    }
-});
-</script>
+<script>window.TRAFFIC_CHART_DATA = <?php echo json_encode([
+    'labels' => array_column($daily_stats, 'date'),
+    'upload' => array_map(function($item){ return round($item['upload']/1048576, 2); }, $daily_stats),
+    'download' => array_map(function($item){ return round($item['download']/1048576, 2); }, $daily_stats),
+    'total' => [round($total_upload / 1048576, 2), round($total_download / 1048576, 2)],
+], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
+<script src="<?php echo asset_url('js/admin-traffic.js', '../assets/'); ?>"></script>
 
 </body>
 </html>

@@ -49,7 +49,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 $title='人工支付 - '.$conf['title'];include SYSTEM_ROOT.'header.php';
 ?>
-<link rel="stylesheet" href="assets/css/shop.css?v=4">
+<link rel="stylesheet" href="<?php echo asset_url('css/shop.css', 'assets/'); ?>">
 <div class="shop-page delay-payment-page"><section class="delay-card">
 <?php if($order['status']==='pending_review'): ?><span class="delay-step submitted">已提交审核</span><h1>付款信息已提交</h1><p>管理员会核对付款信息；审核通过后，本文件将自动解锁。</p>
 <?php elseif($order['status']==='paid'): ?><span class="delay-step submitted">已完成</span><h1>文件已解锁</h1><p>付款已确认，现在可以查看与下载文件。</p><a class="shop-buy-btn" href="file.php?hash=<?php echo rawurlencode($order['hash']); ?>">打开文件</a>

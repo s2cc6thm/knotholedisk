@@ -44,7 +44,7 @@ if(!$act && $method !== 'POST' && !defined('TEST_MODE')){
     $bodyClassExtra = 'page-upload';
     include SYSTEM_ROOT.'header.php';
 ?>
-<link rel="stylesheet" href="assets/css/upload.css?v=7">
+<link rel="stylesheet" href="<?php echo asset_url('css/upload.css', 'assets/'); ?>">
 
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-corporate" style="top: 20%; left: 10%;"></span>
@@ -129,9 +129,9 @@ if(!$act && $method !== 'POST' && !defined('TEST_MODE')){
 </div>
 
 <script>window.uploadCompleteRedirect = <?php echo json_encode($islogin2 ? 'user/disk.php' : 'tour/index.php'); ?>;</script>
-<script src="assets/js/spark-md5.min.js?v=1"></script>
-<script src="assets/js/batch_upload.js?v=<?php echo VERSION; ?>"></script>
-<script src="assets/js/upload_page.js?v=4"></script>
+<script src="<?php echo asset_url('js/spark-md5.min.js', 'assets/'); ?>"></script>
+<script src="<?php echo asset_url('js/batch_upload.js', 'assets/'); ?>"></script>
+<script src="<?php echo asset_url('js/upload_page.js', 'assets/'); ?>"></script>
 <script src="https://s4.zstatic.net/ajax/libs/layer/3.5.1/layer.js"></script>
 
 <?php

@@ -1,10 +1,9 @@
 <?php
 include('../includes/common.php');
 $title = '游客公告 - ' . $conf['title'];
+$pageCss = ['tour-notice.css'];
 include SYSTEM_ROOT . 'header.php';
 ?>
-<link rel="stylesheet" href="../assets/css/tour-notice.css?v=1">
-
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-info" style="top: 20%; left: 12%;"></span>
     <span class="cb-bubble cb-bg-elegance" style="top: 40%; left: 82%;"></span>

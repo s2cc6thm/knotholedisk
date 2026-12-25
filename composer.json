@@ -1,0 +1,30 @@
+{
+    "name": "knotholedisk/knotholedisk",
+    "description": "KnotholeDisk - self-hosted PHP cloud drive with multi-cloud storage, quota and billing",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^1.12",
+        "phpunit/phpunit": "^9.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "RainbowDrive\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "RainbowDrive\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit --colors=always",
+        "analyse": "phpstan analyse --no-progress"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

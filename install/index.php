@@ -237,8 +237,10 @@ if (!$isLocked) {
                     require_once $migratorPath;
                     try {
                         $migrator = new \RainbowDrive\Update\DatabaseMigrator($DB, dirname(__DIR__) . '/database/migrations');
-                        $migrator->markAllAsExecuted();
-                        if (!$migrator->syncVersion(DB_VERSION)) {
+                        $migrationResult = $migrator->runPending();
+                        if (empty($migrationResult['ok'])) {
+                            $errorMsg = '数据库初始化迁移失败：' . (string) ($migrationResult['error'] ?? '未知错误');
+                        } elseif (!$migrator->syncVersion(DB_VERSION)) {
                             $errorMsg = '写入数据库版本号失败，请检查数据库权限后重试。';
                         }
                     } catch (Throwable $e) {

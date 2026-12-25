@@ -1,0 +1,18 @@
+parameters:
+    level: 0
+    paths:
+        - src
+    scanDirectories:
+        - includes/lib
+    scanFiles:
+        - includes/status_page.php
+        - includes/autoloader.php
+        - includes/functions.php
+        - includes/marketplace.php
+        - includes/api_core.php
+        - includes/file_payment.php
+        - includes/file_share.php
+        - includes/blob.php
+        - includes/business.php
+        - includes/social.php
+        - includes/webdav.php

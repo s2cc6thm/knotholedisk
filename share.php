@@ -40,12 +40,7 @@ if ($row['block'] >= 1) {
     ]);
 }
 
-$is_owner = false;
-if ($islogin2 && $row['uid'] == $uid) {
-    $is_owner = true;
-} elseif (!$islogin2 && ((isset($_SESSION['fileids']) && in_array($row['id'], $_SESSION['fileids'])) || in_array($row['id'], get_guest_file_ids())) && strtotime($row['addtime']) > strtotime("-7 days")) {
-    $is_owner = true;
-}
+$is_owner = \RainbowDrive\File\FileAccessPolicy::ownsRecent($row, (bool) $islogin2, intval($uid));
 
 if (!$is_owner && !file_share_access_allowed($row, false, 'normal')) {
     render_status_page([
@@ -63,12 +58,7 @@ $session_key = 'share_pwd_' . $share_key;
 
 if ($need_pwd) {
     if (!empty($pwd)) {
-        $info = password_get_info($row['pwd']);
-        if ($info['algo'] != 0) {
-            $pwd_verified = password_verify($pwd, $row['pwd']);
-        } else {
-            $pwd_verified = ($row['pwd'] === $pwd);
-        }
+        $pwd_verified = \RainbowDrive\File\FileAccessPolicy::verifyPassword($pwd, (string) $row['pwd']);
         if ($pwd_verified) {
             $_SESSION[$session_key] = true;
         }
@@ -125,10 +115,9 @@ $file_icon = type_to_icon($type);
 $size_formatted = size_format($size);
 
 $title = '文件分享 - ' . $conf['title'];
+$pageCss = ['share.css'];
 include SYSTEM_ROOT . 'header.php';
 ?>
-<link rel="stylesheet" href="assets/css/share.css?v=1">
-
 <div class="share-page">
     <div class="share-container<?php echo $need_pwd && !$pwd_verified ? ' share-container-locked' : ''; ?>">
         <header class="share-brand">

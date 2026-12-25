@@ -53,12 +53,15 @@ $isAuthEntryActive = ($isUserRoute && checkIfActive('login,register') === 'activ
   </script>
   <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
   <link href="https://s4.zstatic.net/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css" rel="stylesheet">
-  <?php if(!empty($is_file)){ ?><link rel="stylesheet" href="https://s4.zstatic.net/ajax/libs/aplayer/1.10.1/APlayer.min.css"><link href="<?php echo $assetPrefix; ?>css/ckplayer.css" rel="stylesheet"><?php } ?>
-  <link href="<?php echo $assetPrefix; ?>css/style.css?v=<?php echo VERSION; ?>.cb1" rel="stylesheet">
-  <link href="<?php echo $assetPrefix; ?>css/ol-ui.css?v=6" rel="stylesheet">
-  <link href="<?php echo $assetPrefix; ?>css/layer-theme.css?v=12" rel="stylesheet">
-  <link href="<?php echo $assetPrefix; ?>css/codebase-theme.css?v=9" rel="stylesheet">
-  <?php if($isInboxActive): ?><link href="<?php echo $assetPrefix; ?>css/verify.css?v=2" rel="stylesheet"><?php endif; ?>
+  <?php if(!empty($is_file)){ ?><link rel="stylesheet" href="https://s4.zstatic.net/ajax/libs/aplayer/1.10.1/APlayer.min.css"><link href="<?php echo asset_url('css/ckplayer.css', $assetPrefix); ?>" rel="stylesheet"><?php } ?>
+  <link href="<?php echo asset_url('css/style.css', $assetPrefix); ?>" rel="stylesheet">
+  <link href="<?php echo asset_url('css/ol-ui.css', $assetPrefix); ?>" rel="stylesheet">
+  <link href="<?php echo asset_url('css/layer-theme.css', $assetPrefix); ?>" rel="stylesheet">
+  <link href="<?php echo asset_url('css/codebase-theme.css', $assetPrefix); ?>" rel="stylesheet">
+  <?php if($isInboxActive): ?><link href="<?php echo asset_url('css/verify.css', $assetPrefix); ?>" rel="stylesheet"><?php endif; ?>
+  <?php if (!empty($pageCss)) { foreach ((array) $pageCss as $pageCssFile) { ?>
+  <link href="<?php echo asset_url('css/' . $pageCssFile, $assetPrefix); ?>" rel="stylesheet">
+  <?php } } ?>
   <script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
 </head>
 <?php

@@ -10,13 +10,13 @@
   <title><?php echo $title ?></title>
   <link href="https://s4.zstatic.net/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css" rel="stylesheet"/>
   <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"/>
-  <link href="../assets/css/bootstrap-table.css?v=1" rel="stylesheet"/>
-  <link href="../assets/css/admin.css?v=23" rel="stylesheet"/>
-  <link href="../assets/css/layer-theme.css?v=11" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/bootstrap-table.css', '../assets/'); ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/admin.css', '../assets/'); ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/layer-theme.css', '../assets/'); ?>" rel="stylesheet"/>
 <?php if (!empty($pageCss)) { foreach ((array) $pageCss as $pageCssFile) { ?>
-  <link href="../assets/css/<?php echo $pageCssFile; ?>" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/' . $pageCssFile, '../assets/'); ?>" rel="stylesheet"/>
 <?php } } ?>
-  <link href="../assets/css/admin-select.css?v=1" rel="stylesheet"/>
+  <link href="<?php echo asset_url('css/admin-select.css', '../assets/'); ?>" rel="stylesheet"/>
   <script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
   <script src="https://s4.zstatic.net/ajax/libs/twitter-bootstrap/3.4.1/js/bootstrap.min.js"></script>
   <script src="https://s4.zstatic.net/ajax/libs/layer/3.5.1/layer.js"></script>
@@ -161,9 +161,9 @@ $navActive = function ($page, $mod = null) use ($current_page, $current_mod) {
   
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
-  <script src="../assets/js/admin-sidebar.js?v=4"></script>
-  <script src="../assets/js/cb-select.js?v=2"></script>
-  <script src="../assets/js/admin-reject.js?v=2"></script>
+  <script src="<?php echo asset_url('js/admin-sidebar.js', '../assets/'); ?>"></script>
+  <script src="<?php echo asset_url('js/cb-select.js', '../assets/'); ?>"></script>
+  <script src="<?php echo asset_url('js/admin-reject.js', '../assets/'); ?>"></script>
 <?php }?>
 
 

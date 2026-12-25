@@ -82,8 +82,8 @@ $brandName = trim((string) ($conf['site_name'] ?? '')) ?: '树洞网盘';
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta name="robots" content="noindex, nofollow">
 	<title>管理员登录 - <?php echo htmlspecialchars($brandName);?></title>
-	<link href="../assets/css/admin-login.css?v=1" rel="stylesheet">
-	<link href="../assets/css/verify.css?v=2" rel="stylesheet">
+	<link href="<?php echo asset_url('css/admin-login.css', '../assets/'); ?>" rel="stylesheet">
+	<link href="<?php echo asset_url('css/verify.css', '../assets/'); ?>" rel="stylesheet">
 </head>
 <body>
 	<main class="ol-shell">
@@ -150,59 +150,7 @@ $brandName = trim((string) ($conf['site_name'] ?? '')) ?: '树洞网盘';
 		<p class="ol-foot">&copy; <?php echo date('Y');?> <?php echo htmlspecialchars($brandName);?> &middot; 仅限授权管理员访问</p>
 	</main>
 	<script>window.CB_VERIFY = <?php echo json_encode(human_verify_client_config(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
-	<script src="../assets/js/verify.js?v=2"></script>
-	<script>
-	(function () {
-		var pass = document.getElementById('pass');
-		var toggle = document.getElementById('passToggle');
-		toggle.addEventListener('click', function () {
-			var show = pass.type === 'password';
-			pass.type = show ? 'text' : 'password';
-			toggle.classList.toggle('is-visible', show);
-			toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
-			toggle.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
-			pass.focus();
-			pass.setSelectionRange(pass.value.length, pass.value.length);
-		});
-		var codeImg = document.getElementById('codeImg');
-		if (codeImg) {
-			codeImg.addEventListener('click', function () {
-				codeImg.src = 'code.php?r=' + Date.now();
-			});
-		}
-		var loginForm = document.getElementById('adminLoginForm');
-		var verifyPayloadInput = document.getElementById('adminVerifyPayload');
-		var submitting = false;
-		window.addEventListener('pageshow', function (e) {
-			if (e.persisted) {
-				submitting = false;
-			}
-		});
-		if (loginForm) {
-			loginForm.addEventListener('submit', function (e) {
-				if (!window.CBVerify || !window.CBVerify.isEnabled()) {
-					return;
-				}
-				e.preventDefault();
-				if (submitting) {
-					return;
-				}
-				submitting = true;
-				window.CBVerify.open({
-					action: 'admin_login',
-					title: '管理员登录验证',
-					description: '请完成人机验证后登录管理后台'
-				}).then(function (payload) {
-					if (!payload) {
-						submitting = false;
-						return;
-					}
-					verifyPayloadInput.value = JSON.stringify(payload);
-					HTMLFormElement.prototype.submit.call(loginForm);
-				});
-			});
-		}
-	})();
-	</script>
+	<script src="<?php echo asset_url('js/verify.js', '../assets/'); ?>"></script>
+	<script src="<?php echo asset_url('js/admin-login.js', '../assets/'); ?>"></script>
 </body>
 </html>

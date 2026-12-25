@@ -8,9 +8,7 @@ if(!checkRefererHost())exit('{"code":403}');
 @header('Content-Type: application/json; charset=UTF-8');
 
 function admin_ajax_file_json(int $code, string $msg, array $extra = [], int $httpStatus = 200): void {
-	http_response_code($httpStatus);
-	header('Content-Type: application/json; charset=UTF-8');
-	exit(json_encode(array_merge(['code' => $code, 'msg' => $msg], $extra), JSON_UNESCAPED_UNICODE));
+	\RainbowDrive\Core\JsonResponse::send(array_merge(['code' => $code, 'msg' => $msg], $extra), $httpStatus);
 }
 
 function admin_ajax_file_require_csrf(): void {
@@ -38,18 +36,11 @@ function admin_ajax_file_delete_rows(array $ids): int {
 	if (!$rows) {
 		return 0;
 	}
+	$lifecycle = new \RainbowDrive\File\FileLifecycleService($DB);
 	$deleted = 0;
 	foreach ($rows as $row) {
-		if ($DB->exec("DELETE FROM pre_file WHERE id = :id", [':id' => intval($row['id'])]) === false) {
-			continue;
-		}
-		$deleted++;
-		blob_delete_physical_if_unreferenced($row['hash']);
-		if (intval($row['uid']) > 0) {
-			$DB->exec(
-				"UPDATE pre_user SET storage_used = storage_used - :size WHERE uid = :uid AND storage_used >= :size",
-				[':size' => intval($row['size']), ':uid' => intval($row['uid'])]
-			);
+		if ($lifecycle->hardDelete($row, 'admin', 0, 'file.deleted_by_admin')) {
+			$deleted++;
 		}
 	}
 	return $deleted;

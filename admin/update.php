@@ -10,6 +10,7 @@ require("../includes/common.php");
 
 if(!$islogin) exit("<script language='javascript'>window.location.href='./login.php';</script>");
 $title = '系统更新';
+$pageCss = ['admin-update.css'];
 include './head.php';
 
 $csrf = csrf_token();
@@ -408,8 +409,6 @@ try {
     <?php endif; ?>
     <?php endif; ?>
 </div>
-
-<link rel="stylesheet" href="../assets/css/admin-update.css?v=1">
 
 </body>
 </html>

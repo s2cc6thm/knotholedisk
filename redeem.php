@@ -15,10 +15,9 @@ $csrf_token = csrf_token();
 
 $title = '卡密兑换 - ' . $conf['title'];
 
+$pageCss = ['redeem.css'];
 include SYSTEM_ROOT.'header.php';
 ?>
-<link rel="stylesheet" href="assets/css/redeem.css?v=1">
-
 <div class="redeem-page">
     <div class="redeem-card">
         <div class="redeem-card-header">
@@ -76,37 +75,7 @@ include SYSTEM_ROOT.'header.php';
 </div>
 
 <script src="https://s4.zstatic.net/ajax/libs/layer/3.1.1/layer.min.js"></script>
-<script>
-$(function(){
-    $('#redeemForm').on('submit', function(e){
-        e.preventDefault();
-        var submitBtn = $('#submitBtn');
-        var originalText = submitBtn.html();
-        submitBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> 兑换中...');
-        
-        $.ajax({
-            type: 'POST',
-            url: 'user_center.php',
-            data: $(this).serialize(),
-            dataType: 'json',
-            success: function(response) {
-                if(response.code === 0) {
-                    layer.msg(response.msg, {icon: 1});
-                    $('input[name="csrf_token"]').val(response.new_csrf || '');
-                    setTimeout(function(){ location.reload(); }, 1500);
-                } else {
-                    layer.msg(response.msg, {icon: 2});
-                    submitBtn.prop('disabled', false).html(originalText);
-                }
-            },
-            error: function() {
-                layer.msg('网络错误，请稍后重试', {icon: 2});
-                submitBtn.prop('disabled', false).html(originalText);
-            }
-        });
-    });
-});
-</script>
+<script src="<?php echo asset_url('js/redeem.js', $assetPrefix); ?>"></script>
 <?php include SYSTEM_ROOT.'footer.php';?>
 </body>
 </html>

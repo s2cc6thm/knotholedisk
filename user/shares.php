@@ -1,15 +1,13 @@
 <?php
-chdir(dirname(__DIR__));
-include 'includes/common.php';
+require_once __DIR__ . '/../includes/common.php';
 if (!$islogin2) { header('Location: login.php'); exit; }
 
 file_share_install_schema();
 $files = $DB->getAll("SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='active' AND (NULLIF(share_key,'') IS NOT NULL OR COALESCE(direct_share_enabled,0)=1 OR COALESCE(normal_share_enabled,0)=1) ORDER BY id DESC", [':uid'=>$uid]);
 $title = '我的分享 - ' . $conf['title'];
+$pageCss = ['shares.css'];
 include SYSTEM_ROOT . 'header.php';
 ?>
-<link rel="stylesheet" href="../assets/css/shares.css?v=1">
-
 <?php
 $activeShares = 0;
 $totalDownloads = 0;

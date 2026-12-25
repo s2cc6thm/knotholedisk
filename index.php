@@ -14,10 +14,9 @@ $hostedFiles = (int) $DB->getColumn("SELECT COUNT(*) FROM pre_file");
 $downloadCount = (int) $DB->getColumn("SELECT COALESCE(SUM(`count`),0) FROM pre_file");
 $registeredUsers = (int) $DB->getColumn("SELECT COUNT(*) FROM pre_user");
 
+$pageCss = ['index.css'];
 include SYSTEM_ROOT.'header.php';
 ?>
-<link rel="stylesheet" href="assets/css/index.css?v=1">
-
 <section class="cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-warning" style="top: 20%; left: 10%;"></span>
     <span class="cb-bubble cb-bg-success" style="top: 20%; left: 80%;"></span>
@@ -94,44 +93,10 @@ include SYSTEM_ROOT.'header.php';
 </section>
 
 <?php include SYSTEM_ROOT.'footer.php'; ?>
-<script>
-(function () {
-    var counters = document.querySelectorAll('.cb-home-stat-number[data-count-to]');
-    if (!counters.length) return;
-    var format = function (value) {
-        return Number(value).toLocaleString('en-US');
-    };
-    var targets = [];
-    for (var i = 0; i < counters.length; i++) {
-        targets.push(Number(counters[i].getAttribute('data-count-to')) || 0);
-    }
-    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduceMotion || !window.requestAnimationFrame) {
-        for (var j = 0; j < counters.length; j++) {
-            counters[j].textContent = format(targets[j]);
-        }
-        return;
-    }
-    for (var k = 0; k < counters.length; k++) {
-        counters[k].textContent = '0';
-    }
-    var duration = 1500;
-    var startTime = null;
-    var update = function (timestamp) {
-        if (startTime === null) startTime = timestamp;
-        var progress = Math.min((timestamp - startTime) / duration, 1);
-        var eased = 1 - Math.pow(1 - progress, 3);
-        for (var n = 0; n < counters.length; n++) {
-            counters[n].textContent = format(Math.round(targets[n] * eased));
-        }
-        if (progress < 1) window.requestAnimationFrame(update);
-    };
-    window.requestAnimationFrame(update);
-})();
-</script>
+<script src="<?php echo asset_url('js/index.js', $assetPrefix); ?>"></script>
 <?php if(!empty($conf['gonggao'])){ ?>
-<link rel="stylesheet" href="./assets/css/announcement.css?v=4">
-<script src="./assets/js/announcement.js?v=3"></script>
+<link rel="stylesheet" href="<?php echo asset_url('css/announcement.css', 'assets/'); ?>">
+<script src="<?php echo asset_url('js/announcement.js', 'assets/'); ?>"></script>
 <script>
 (function() {
     AnnouncementModal.init({

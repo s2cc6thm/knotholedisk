@@ -1,5 +1,5 @@
 <?php
-include("./includes/common.php");
+require_once __DIR__ . '/../includes/common.php';
 
 if(!$conf['userlogin']){
     @header('Content-Type: text/html; charset=UTF-8');
@@ -336,8 +336,8 @@ if (!empty($userrow['faceimg'])) {
 }
 $displayName = $userrow['nickname'] ?: $userrow['username'];
 ?>
-<link rel="stylesheet" href="../assets/css/user_announcement.css?v=2">
-<link rel="stylesheet" href="../assets/css/user_center.css?v=10">
+<link rel="stylesheet" href="<?php echo asset_url('css/user_announcement.css', '../assets/'); ?>">
+<link rel="stylesheet" href="<?php echo asset_url('css/user_center.css', '../assets/'); ?>">
 
 <?php if ($center_view === 'dashboard'): ?>
 <section class="cb-page-hero cb-hero-bubbles">
@@ -743,8 +743,8 @@ $displayName = $userrow['nickname'] ?: $userrow['username'];
 </div>
 
 <script src="https://s4.zstatic.net/ajax/libs/layer/3.1.1/layer.min.js"></script>
-<script src="../assets/js/user_center.js?v=1"></script>
+<script src="<?php echo asset_url('js/user_center.js', '../assets/'); ?>"></script>
 <?php if(!empty($announcements) && $center_view === 'dashboard'): ?>
-<script src="../assets/js/user_dashboard_announcement.js?v=1"></script>
+<script src="<?php echo asset_url('js/user_dashboard_announcement.js', '../assets/'); ?>"></script>
 <?php endif; ?>
 <?php include SYSTEM_ROOT.'footer.php'; ?>

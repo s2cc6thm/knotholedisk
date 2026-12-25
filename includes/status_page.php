@@ -23,6 +23,15 @@ if (!function_exists('status_page_base_path')) {
     }
 }
 
+if (!function_exists('status_page_asset')) {
+    function status_page_asset($path) {
+        $clean = ltrim((string)$path, '/');
+        $file = dirname(__DIR__) . '/assets/' . $clean;
+        $version = is_file($file) ? (string)filemtime($file) : '1';
+        return status_page_base_path() . 'assets/' . $clean . '?v=' . rawurlencode($version);
+    }
+}
+
 if (!function_exists('render_status_page')) {
     function render_status_page($options = []) {
         $httpCode = isset($options['code']) ? (int)$options['code'] : 200;
@@ -118,8 +127,8 @@ if (!function_exists('render_status_page')) {
   })();
   </script>
   <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
-  <link href="<?php echo status_page_escape($basePath); ?>assets/css/codebase-theme.css?v=9" rel="stylesheet">
-  <link href="<?php echo status_page_escape($basePath); ?>assets/css/status-page.css?v=1" rel="stylesheet">
+  <link href="<?php echo status_page_escape(status_page_asset('css/codebase-theme.css')); ?>" rel="stylesheet">
+  <link href="<?php echo status_page_escape(status_page_asset('css/status-page.css')); ?>" rel="stylesheet">
 </head>
 <body class="<?php echo $bodyClass; ?>">
 <div id="cb-page-container">

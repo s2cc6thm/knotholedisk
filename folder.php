@@ -64,7 +64,7 @@ if(intval($folderRow['share_need_pwd']) === 1 && !$isOwner){
     <title>请输入访问密码 - <?php echo $conf['title']; ?></title>
     <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
     <link href="./assets/css/folder-share.css" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/folder.css?v=1">
+    <link rel="stylesheet" href="<?php echo asset_url('css/folder.css', 'assets/'); ?>">
 </head>
 <body class="pwd-body">
     <div class="pwd-card">

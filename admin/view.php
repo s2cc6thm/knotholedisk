@@ -64,7 +64,7 @@ $title = '文件详情 - ' . htmlspecialchars($row['name']);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $title; ?></title>
     <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"/>
-    <link href="/assets/css/admin-file-view.css?v=2" rel="stylesheet"/>
+    <link href="<?php echo asset_url('css/admin-file-view.css', '/'); ?>" rel="stylesheet"/>
 </head>
 <body>
     <div class="file-view-container">
@@ -242,6 +242,6 @@ $title = '文件详情 - ' . htmlspecialchars($row['name']);
         <span id="toastMsg">复制成功</span>
     </div>
 
-    <script src="../assets/js/admin-file-view.js?v=1"></script>
+    <script src="<?php echo asset_url('js/admin-file-view.js', '../assets/'); ?>"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 
 
 
-if($nosecu==true || PHP_SAPI === 'cli')return;
+if((isset($nosecu) && $nosecu == true) || (defined('TX_PROTECT_DISABLED') && TX_PROTECT_DISABLED) || PHP_SAPI === 'cli')return;
 if(strpos($_SERVER['HTTP_USER_AGENT'], 'Baiduspider')!==false || strpos($_SERVER['HTTP_USER_AGENT'], '360Spider')!==false || strpos($_SERVER['HTTP_USER_AGENT'], 'YisouSpider')!==false || strpos($_SERVER['HTTP_USER_AGENT'], 'Sogou web spider')!==false || strpos($_SERVER['HTTP_USER_AGENT'], 'Sogou inst spider')!==false || strpos($_SERVER['HTTP_USER_AGENT'], 'Googlebot/')!==false || strpos($_SERVER['HTTP_USER_AGENT'], 'bingbot/')!==false || strpos($_SERVER['HTTP_USER_AGENT'], 'Bytespider')!==false){
 	return;
 }

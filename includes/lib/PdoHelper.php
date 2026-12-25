@@ -14,6 +14,9 @@ class PdoHelper
         try {
             $this->db = new \PDO("mysql:host={$dbconfig['host']};dbname={$dbconfig['dbname']};port={$dbconfig['port']}", $dbconfig['user'], $dbconfig['pwd']);
         } catch (\Exception $e) {
+            if (class_exists('\\RainbowDrive\\Core\\Logger')) {
+                \RainbowDrive\Core\Logger::critical('Database connection failed: ' . $e->getMessage());
+            }
             if (function_exists('render_status_page')) {
                 render_status_page([
                     'code' => 503,
@@ -29,7 +32,8 @@ class PdoHelper
             }
             exit('数据库连接失败');
         }
-        $this->db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_SILENT);
+        $debug = defined('APP_DEBUG') && APP_DEBUG;
+        $this->db->setAttribute(\PDO::ATTR_ERRMODE, $debug ? \PDO::ERRMODE_EXCEPTION : \PDO::ERRMODE_SILENT);
         $this->db->exec("set sql_mode = ''");
         $this->db->exec("set names utf8mb4");
     }
@@ -131,6 +135,7 @@ class PdoHelper
                 return true;
             }
             $this->errorInfo = $stmt->errorInfo();
+            $this->logError($_sql);
             return false;
         }
         $result = $this->db->exec($_sql);
@@ -138,6 +143,7 @@ class PdoHelper
             return $result;
         }
         $this->errorInfo = $this->db->errorInfo();
+        $this->logError($_sql);
         return false;
     }
 
@@ -154,6 +160,7 @@ class PdoHelper
                 return $stmt;
             }
             $this->errorInfo = $stmt->errorInfo();
+            $this->logError($_sql);
             return false;
         }
         $stmt = $this->db->query($_sql);
@@ -161,7 +168,17 @@ class PdoHelper
             return $stmt;
         }
         $this->errorInfo = $this->db->errorInfo();
+        $this->logError($_sql);
         return false;
+    }
+
+    private function logError($sql)
+    {
+        if (!class_exists('\\RainbowDrive\\Core\\Logger')) {
+            return;
+        }
+        $message = $this->errorInfo ? ('[' . ($this->errorInfo[1] ?? '') . ']' . ($this->errorInfo[2] ?? '')) : 'database_error';
+        \RainbowDrive\Core\Logger::error($message, ['sql' => substr((string) $sql, 0, 300)]);
     }
 
     public function getRow($_sql, $_array = null)

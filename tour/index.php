@@ -23,10 +23,9 @@ $files = $DB->getAll("SELECT id,name,type,size,hash,addtime,count FROM pre_file 
 $fileCount = count($files);
 $guestTotal = (int) $DB->getColumn("SELECT COUNT(*) FROM pre_file WHERE {$where}", $bind);
 
+$pageCss = ['tour-index.css'];
 include SYSTEM_ROOT . 'header.php';
 ?>
-<link rel="stylesheet" href="../assets/css/tour-index.css?v=1">
-
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-earth" style="top: 16%; left: 10%;"></span>
     <span class="cb-bubble cb-bg-corporate" style="top: 32%; left: 80%;"></span>

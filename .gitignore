@@ -4,9 +4,9 @@
 /file/
 /includes/cache/
 /vendor/
+/storage/
 /.env
 /.phpunit.result.cache
-/phpunit.xml
 /.idea/
 /.vscode/
 /.DS_Store

@@ -1,6 +1,5 @@
 <?php
-chdir(dirname(__DIR__));
-include 'includes/common.php';
+require_once __DIR__ . '/../includes/common.php';
 if (!$islogin2) { header('Location: login.php'); exit; }
 $csrf = $_SESSION['recycle_csrf'] ?? bin2hex(random_bytes(32));
 $_SESSION['recycle_csrf'] = $csrf;
@@ -33,10 +32,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $list = $DB->getAll("SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='deleted' ORDER BY deleted_at DESC LIMIT 100", [':uid'=>$uid]);
 $title = '回收站 - '.$conf['title'];
+$pageCss = ['recycle.css'];
 include SYSTEM_ROOT.'header.php';
 ?>
-<link rel="stylesheet" href="../assets/css/recycle.css?v=1">
-
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-corporate" style="top: 18%; left: 10%;"></span>
     <span class="cb-bubble cb-bg-info" style="top: 32%; left: 82%;"></span>

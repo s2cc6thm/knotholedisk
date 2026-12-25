@@ -19,11 +19,9 @@ if($isAjax && $_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['do'])){
     foreach(array_keys($hashes) as $hash){
         if($do==='del'){
             $rows=$DB->getAll("SELECT id,uid,size,hash FROM pre_file WHERE hash=:hash",[':hash'=>$hash]) ?: [];
+            $lifecycle=new \RainbowDrive\File\FileLifecycleService($DB);
             foreach($rows as $row){
-                if($DB->exec("DELETE FROM pre_file WHERE id=:id",[':id'=>intval($row['id'])])!==false && intval($row['uid'])>0){
-                    $DB->exec("UPDATE pre_user SET storage_used=GREATEST(0,storage_used-:size) WHERE uid=:uid",[':size'=>intval($row['size']),':uid'=>intval($row['uid'])]);
-                    business_log_event('file',intval($row['id']),'file.deleted_by_admin',['hash'=>$hash],'admin',0);
-                }
+                $lifecycle->hardDelete($row,'admin',0,'file.deleted_by_admin');
             }
             blob_delete_physical_if_unreferenced($hash);
         }elseif($do==='ban' || $do==='unban'){
@@ -373,137 +371,8 @@ function formatBytes($bytes){
     </div>
 </div>
 
-<script>
-const adminFileCsrf = <?php echo json_encode($adminFileCsrf); ?>;
-
-document.getElementById('selectAll').addEventListener('change', function() {
-    var checkboxes = document.querySelectorAll('input[name="ids[]"]');
-    checkboxes.forEach(function(cb) {
-        cb.checked = this.checked;
-    }, this);
-    updateSelectedCount();
-});
-
-
-document.querySelectorAll('input[name="ids[]"]').forEach(function(cb) {
-    cb.addEventListener('change', updateSelectedCount);
-});
-
-
-function updateSelectedCount() {
-    var count = document.querySelectorAll('input[name="ids[]"]:checked').length;
-    document.getElementById('selectedCount').textContent = count;
-}
-
-
-function getSelectedIds() {
-    var ids = [];
-    document.querySelectorAll('input[name="ids[]"]:checked').forEach(function(cb) {
-        ids.push(cb.value);
-    });
-    return ids;
-}
-
-
-function batchAction(action) {
-    var ids = getSelectedIds();
-    if(ids.length === 0) {
-        alert('请选择要操作的文件');
-        return;
-    }
-
-    var msg = '';
-    if(action === 'del') msg = '确定要删除选中的 ' + ids.length + ' 个文件吗？';
-    else if(action === 'ban') msg = '确定要屏蔽选中的 ' + ids.length + ' 个文件吗？';
-    else if(action === 'unban') msg = '确定要解除屏蔽选中的 ' + ids.length + ' 个文件吗？';
-
-    if(!confirm(msg)) return;
-
-    $.ajax({
-        url: './file.php',
-        type: 'POST',
-        data: {ids: ids, do: action, csrf_token: adminFileCsrf},
-        dataType: 'json',
-        success: function(data) {
-            if(data.code === 0) {
-                alert(data.msg);
-                window.location.reload();
-            } else {
-                alert(data.msg || '操作失败');
-            }
-        },
-        error: function(xhr, status, error) {
-            alert('请求失败：' + error);
-        }
-    });
-}
-
-
-function delFile(hash) {
-    if(!confirm('确定要删除该文件吗？')) return;
-    $.ajax({
-        url: './file.php',
-        type: 'POST',
-        data: {hash: hash, do: 'del', csrf_token: adminFileCsrf},
-        dataType: 'json',
-        success: function(data) {
-            if(data.code === 0) {
-                alert(data.msg);
-                window.location.reload();
-            } else {
-                alert(data.msg || '删除失败');
-            }
-        },
-        error: function(xhr, status, error) {
-            alert('请求失败：' + error);
-        }
-    });
-}
-
-
-function banFile(hash) {
-    if(!confirm('确定要屏蔽该文件吗？')) return;
-    $.ajax({
-        url: './file.php',
-        type: 'POST',
-        data: {hash: hash, do: 'ban', csrf_token: adminFileCsrf},
-        dataType: 'json',
-        success: function(data) {
-            if(data.code === 0) {
-                alert(data.msg);
-                window.location.reload();
-            } else {
-                alert(data.msg || '屏蔽失败');
-            }
-        },
-        error: function(xhr, status, error) {
-            alert('请求失败：' + error);
-        }
-    });
-}
-
-
-function unbanFile(hash) {
-    if(!confirm('确定要解除屏蔽该文件吗？')) return;
-    $.ajax({
-        url: './file.php',
-        type: 'POST',
-        data: {hash: hash, do: 'unban', csrf_token: adminFileCsrf},
-        dataType: 'json',
-        success: function(data) {
-            if(data.code === 0) {
-                alert(data.msg);
-                window.location.reload();
-            } else {
-                alert(data.msg || '解除屏蔽失败');
-            }
-        },
-        error: function(xhr, status, error) {
-            alert('请求失败：' + error);
-        }
-    });
-}
-</script>
+<script>window.ADMIN_FILE_CSRF = <?php echo json_encode($adminFileCsrf); ?>;</script>
+<script src="<?php echo asset_url('js/admin-file.js', '../assets/'); ?>"></script>
 
 </body>
 </html>

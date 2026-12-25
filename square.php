@@ -28,10 +28,9 @@ if ($page > $pages) {
 
 $rs = $DB->query("SELECT * FROM pre_file WHERE {$sql} ORDER BY id DESC LIMIT {$offset}, {$pagesize}", $params);
 
+$pageCss = ['square.css'];
 include SYSTEM_ROOT.'header.php';
 ?>
-<link rel="stylesheet" href="assets/css/square.css?v=1">
-
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-corporate" style="top: 18%; left: 8%;"></span>
     <span class="cb-bubble cb-bg-info" style="top: 30%; left: 78%;"></span>
@@ -164,8 +163,8 @@ if ($page < $pages) {
 </div>
 <?php include SYSTEM_ROOT.'footer.php'; ?>
 <?php if(!empty($conf['gonggao'])){ ?>
-<link rel="stylesheet" href="./assets/css/announcement.css?v=4">
-<script src="./assets/js/announcement.js?v=3"></script>
+<link rel="stylesheet" href="<?php echo asset_url('css/announcement.css', 'assets/'); ?>">
+<script src="<?php echo asset_url('js/announcement.js', 'assets/'); ?>"></script>
 <script>
 (function() {
     AnnouncementModal.init({

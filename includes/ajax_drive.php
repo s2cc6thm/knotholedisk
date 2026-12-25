@@ -15,12 +15,7 @@ $siteBase = function_exists('marketplace_base_url') ? marketplace_base_url() : (
 
 function ajax_drive_guest_owns(array $row): bool
 {
-    $id = intval($row['id'] ?? 0);
-    $token = function_exists('get_guest_token') ? get_guest_token() : '';
-    if (!empty($row['guest_token']) && $token !== '' && hash_equals((string)$row['guest_token'], (string)$token)) return true;
-    if (in_array($id, get_guest_file_ids(), true)) return true;
-    $sessionIds = isset($_SESSION['fileids']) && is_array($_SESSION['fileids']) ? $_SESSION['fileids'] : [];
-    return in_array($id, $sessionIds, true);
+    return \RainbowDrive\File\FileAccessPolicy::guestOwns($row);
 }
 
 function ajax_drive_guest_file($db, int $id): array
@@ -54,10 +49,7 @@ function ajax_drive_guest_file_data(array $row, string $base): array
 
 function ajax_drive_guest_verify_pwd(string $input, string $stored): bool
 {
-    if ($stored === '') return true;
-    $info = password_get_info($stored);
-    if (intval($info['algo'] ?? 0) !== 0) return password_verify($input, $stored);
-    return hash_equals($stored, $input);
+    return \RainbowDrive\File\FileAccessPolicy::verifyPassword($input, $stored);
 }
 
 try {

@@ -2,6 +2,7 @@
 
 include("../includes/common.php");
 $title='用户管理';
+$pageCss = ['admin-user-edit.css'];
 include './head.php';
 
 if($islogin==1){
@@ -216,8 +217,6 @@ function formatBytesToMB($bytes){
         </form>
     </div>
 </div>
-
-<link rel="stylesheet" href="../assets/css/admin-user-edit.css?v=1">
 
 </body>
 </html>

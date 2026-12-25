@@ -1,14 +1,14 @@
 <?php
-include("./includes/common.php");
+require_once __DIR__ . '/../includes/common.php';
 
 if (!$conf['userlogin']) {
     @header('Content-Type: text/html; charset=UTF-8');
-    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"><link href="../assets/css/layer-theme.css?v=12" rel="stylesheet"><script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script><script src="https://s4.zstatic.net/ajax/libs/layer/2.3/layer.js"></script></head><body><script>layer.msg("未开启用户注册", {icon: 2, time: 900}, function(){ window.location.href="../"; });</script></body></html>');
+    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"><link href="' . asset_url('css/layer-theme.css', '../assets/') . '" rel="stylesheet"><script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script><script src="https://s4.zstatic.net/ajax/libs/layer/2.3/layer.js"></script></head><body><script>layer.msg("未开启用户注册", {icon: 2, time: 900}, function(){ window.location.href="../"; });</script></body></html>');
 }
 
 if ($islogin2 == 1) {
     @header('Content-Type: text/html; charset=UTF-8');
-    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"><link href="../assets/css/layer-theme.css?v=12" rel="stylesheet"><script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script><script src="https://s4.zstatic.net/ajax/libs/layer/2.3/layer.js"></script></head><body><script>layer.msg("您已登录！", {icon: 1, time: 900}, function(){ window.location.href="disk.php"; });</script></body></html>');
+    exit('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet"><link href="' . asset_url('css/layer-theme.css', '../assets/') . '" rel="stylesheet"><script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script><script src="https://s4.zstatic.net/ajax/libs/layer/2.3/layer.js"></script></head><body><script>layer.msg("您已登录！", {icon: 1, time: 900}, function(){ window.location.href="disk.php"; });</script></body></html>');
 }
 
 $emailVerify = new \lib\EmailVerify();
@@ -170,9 +170,9 @@ $csrf_token = csrf_token();
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?php echo htmlspecialchars($title); ?></title>
     <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
-    <link href="../assets/css/layer-theme.css?v=12" rel="stylesheet">
-    <link href="../assets/css/auth-split.css?v=1" rel="stylesheet">
-    <link href="../assets/css/verify.css?v=2" rel="stylesheet">
+    <link href="<?php echo asset_url('css/layer-theme.css', '../assets/'); ?>" rel="stylesheet">
+    <link href="<?php echo asset_url('css/auth-split.css', '../assets/'); ?>" rel="stylesheet">
+    <link href="<?php echo asset_url('css/verify.css', '../assets/'); ?>" rel="stylesheet">
 </head>
 <body>
 <div class="auth-page">
@@ -254,7 +254,7 @@ $csrf_token = csrf_token();
 <script src="https://s4.zstatic.net/ajax/libs/layer/2.3/layer.js"></script>
 <script>var emailEnabled = <?php echo $emailEnabled ? 'true' : 'false'; ?>;</script>
 <script>window.CB_VERIFY = <?php echo json_encode(human_verify_client_config(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
-<script src="../assets/js/verify.js?v=2"></script>
-<script src="../assets/js/register.js?v=4"></script>
+<script src="<?php echo asset_url('js/verify.js', '../assets/'); ?>"></script>
+<script src="<?php echo asset_url('js/register.js', '../assets/'); ?>"></script>
 </body>
 </html>

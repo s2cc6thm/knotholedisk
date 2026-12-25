@@ -27,7 +27,7 @@ foreach ($manifest['actions'] as $actionName => $actionMeta) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $esc($docTitle); ?></title>
     <link rel="stylesheet" href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-    <link rel="stylesheet" href="assets/css/api_doc.css?v=3">
+    <link rel="stylesheet" href="<?php echo asset_url('css/api_doc.css', 'assets/'); ?>">
 </head>
 <body>
 <div class="api-doc-wrapper">
@@ -251,6 +251,6 @@ foreach ($manifest['actions'] as $actionName => $actionMeta) {
         </main>
     </div>
 </div>
-<script src="assets/js/api_doc.js?v=3"></script>
+<script src="<?php echo asset_url('js/api_doc.js', 'assets/'); ?>"></script>
 </body>
 </html>

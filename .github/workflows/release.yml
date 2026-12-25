@@ -39,6 +39,16 @@ jobs:
             --exclude='LICENSE' \
             --exclude='README.md' \
             --exclude='.env' \
+            --exclude='storage/' \
+            --exclude='tests/' \
+            --exclude='docs/' \
+            --exclude='vendor/' \
+            --exclude='composer.json' \
+            --exclude='composer.lock' \
+            --exclude='phpunit.xml' \
+            --exclude='phpstan.neon' \
+            --exclude='.editorconfig' \
+            --exclude='.gitignore' \
             ./ /tmp/release-stage/
           ASSET_NAME="knotholedisk-update-${RELEASE_TAG}.zip"
           (cd /tmp/release-stage && zip -rq "/tmp/release-out/${ASSET_NAME}" .)
@@ -69,9 +79,9 @@ jobs:
           $privateKey = trim((string) getenv('UPDATE_SIGNING_PRIVATE_KEY'));
           $notes = trim((string) file_get_contents('/tmp/release-notes.txt'));
 
-          $commonCode = (string) file_get_contents(__DIR__ . '/includes/common.php');
-          preg_match("/define\(\s*'APP_VERSION'\s*,\s*'([^']+)'\s*\)/", $commonCode, $verMatch);
-          preg_match("/define\(\s*'VERSION_CODE'\s*,\s*(\d+)\s*\)/", $commonCode, $codeMatch);
+          $versionSource = (string) file_get_contents(__DIR__ . '/includes/version.php');
+          preg_match("/define\(\s*'APP_VERSION'\s*,\s*'([^']+)'\s*\)/", $versionSource, $verMatch);
+          preg_match("/define\(\s*'VERSION_CODE'\s*,\s*(\d+)\s*\)/", $versionSource, $codeMatch);
           $versionName = trim((string) ($verMatch[1] ?? ''));
           $versionCode = (int) ($codeMatch[1] ?? 0);
 
