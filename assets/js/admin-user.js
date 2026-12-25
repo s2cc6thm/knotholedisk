@@ -1,17 +1,25 @@
 (function (window, document, $) {
     'use strict';
-    const ADMIN_USER_CSRF = window.ADMIN_USER_CSRF;
+
+    const KD = window.KD = window.KD || {};
+    const adminUserCsrf = window.ADMIN_USER_CSRF;
+
     function updateSelectedCount() {
         const count = document.querySelectorAll('input[name="ids[]"]:checked').length;
-        document.getElementById('selectedCount').textContent = count;
+        const el = document.getElementById('selectedCount');
+        if (el) {
+            el.textContent = String(count);
+        }
     }
+
     function getSelectedIds() {
         const ids = [];
-        document.querySelectorAll('input[name="ids[]"]:checked').forEach(function (cb) {
-            ids.push(cb.value);
+        document.querySelectorAll('input[name="ids[]"]:checked').forEach(function (checkbox) {
+            ids.push(checkbox.value);
         });
         return ids;
     }
+
     function postUserAction(data, failPrefix) {
         $.ajax({
             url: './user.php',
@@ -19,57 +27,108 @@
             data: data,
             dataType: 'json',
             success: function (res) {
-                if (res.code === 0) {
-                    alert(res.msg);
-                    location.reload();
-                } else {
-                    alert(failPrefix + (res.msg || '未知错误'));
+                if (Number(res.code) === 0) {
+                    window.alert(res.msg);
+                    window.location.reload();
+                    return;
                 }
+                window.alert(failPrefix + (res.msg || '未知错误'));
             },
             error: function (xhr, status, error) {
-                alert('请求失败：' + error);
+                window.alert('请求失败：' + error);
             }
         });
     }
+
     function batchAction(action) {
         const ids = getSelectedIds();
         if (ids.length === 0) {
-            alert('请选择要操作的用户');
+            window.alert('请选择要操作的用户');
             return;
         }
-        let msg = '';
-        if (action === 'del') msg = '确定要删除选中的 ' + ids.length + ' 个用户吗？此操作不可恢复！';
-        else if (action === 'ban') msg = '确定要封禁选中的 ' + ids.length + ' 个用户吗？';
-        else if (action === 'unban') msg = '确定要解封选中的 ' + ids.length + ' 个用户吗？';
-        if (!confirm(msg)) return;
-        postUserAction({ ids: ids, do: action, csrf_token: ADMIN_USER_CSRF }, '操作失败：');
+        let message = '';
+        if (action === 'del') {
+            message = '确定要删除选中的 ' + ids.length + ' 个用户吗？此操作不可恢复！';
+        } else if (action === 'ban') {
+            message = '确定要封禁选中的 ' + ids.length + ' 个用户吗？';
+        } else if (action === 'unban') {
+            message = '确定要解封选中的 ' + ids.length + ' 个用户吗？';
+        }
+        if (!message || !window.confirm(message)) {
+            return;
+        }
+        postUserAction({ ids: ids, do: action, csrf_token: adminUserCsrf }, '操作失败：');
     }
+
     function delUser(uid) {
-        if (!confirm('确定要删除该用户吗？此操作不可恢复！')) return;
-        postUserAction({ do: 'del', uid: uid, csrf_token: ADMIN_USER_CSRF }, '删除失败：');
+        if (!window.confirm('确定要删除该用户吗？此操作不可恢复！')) {
+            return;
+        }
+        postUserAction({ do: 'del', uid: uid, csrf_token: adminUserCsrf }, '删除失败：');
     }
+
     function banUser(uid) {
-        if (!confirm('确定要封禁该用户吗？')) return;
-        postUserAction({ do: 'ban', uid: uid, csrf_token: ADMIN_USER_CSRF }, '封禁失败：');
+        if (!window.confirm('确定要封禁该用户吗？')) {
+            return;
+        }
+        postUserAction({ do: 'ban', uid: uid, csrf_token: adminUserCsrf }, '封禁失败：');
     }
+
     function unbanUser(uid) {
-        if (!confirm('确定要解封该用户吗？')) return;
-        postUserAction({ do: 'unban', uid: uid, csrf_token: ADMIN_USER_CSRF }, '解封失败：');
+        if (!window.confirm('确定要解封该用户吗？')) {
+            return;
+        }
+        postUserAction({ do: 'unban', uid: uid, csrf_token: adminUserCsrf }, '解封失败：');
     }
-    document.getElementById('selectAll').addEventListener('change', function () {
-        const checkboxes = document.querySelectorAll('input[name="ids[]"]');
-        checkboxes.forEach(function (cb) {
-            cb.checked = this.checked;
-        }, this);
-        updateSelectedCount();
-    });
-    document.querySelectorAll('input[name="ids[]"]').forEach(function (cb) {
-        cb.addEventListener('change', updateSelectedCount);
-    });
-    window.updateSelectedCount = updateSelectedCount;
-    window.getSelectedIds = getSelectedIds;
-    window.batchAction = batchAction;
-    window.delUser = delUser;
-    window.banUser = banUser;
-    window.unbanUser = unbanUser;
+
+    function bindEvents() {
+        const selectAll = document.getElementById('selectAll');
+        if (selectAll) {
+            selectAll.addEventListener('change', function () {
+                document.querySelectorAll('input[name="ids[]"]').forEach(function (checkbox) {
+                    checkbox.checked = selectAll.checked;
+                });
+                updateSelectedCount();
+            });
+        }
+        document.querySelectorAll('input[name="ids[]"]').forEach(function (checkbox) {
+            checkbox.addEventListener('change', updateSelectedCount);
+        });
+        document.addEventListener('click', function (event) {
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target) {
+                return;
+            }
+            const batchBtn = target.closest('[data-user-batch]');
+            if (batchBtn) {
+                batchAction(batchBtn.getAttribute('data-user-batch') || '');
+                return;
+            }
+            const actionBtn = target.closest('[data-user-action]');
+            if (!actionBtn) {
+                return;
+            }
+            const action = actionBtn.getAttribute('data-user-action');
+            const uid = actionBtn.getAttribute('data-uid') || '';
+            if (action === 'ban') {
+                banUser(uid);
+            } else if (action === 'unban') {
+                unbanUser(uid);
+            } else if (action === 'del') {
+                delUser(uid);
+            }
+        });
+    }
+
+    bindEvents();
+
+    KD.admin = KD.admin || {};
+    KD.admin.user = {
+        updateSelectedCount: updateSelectedCount,
+        getSelectedIds: getSelectedIds,
+        batchAction: batchAction,
+        delUser: delUser,
+        banUser: banUser,
+        unbanUser: unbanUser
+    };
 })(window, document, window.jQuery);

@@ -29,5 +29,4 @@
         $('#ip-refresh-button').on('click', loadIpSourceData);
         loadIpSourceData();
     });
-    window.loadIpSourceData = loadIpSourceData;
 })(window, document, window.jQuery);

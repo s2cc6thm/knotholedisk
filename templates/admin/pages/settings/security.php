@@ -14,7 +14,7 @@ return static function (array $data): void {
                 <h3><i class="fa fa-shield"></i> 人机验证设置</h3>
             </div>
             <div class="card-body">
-                <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+                <form method="post" class="settings-form" data-settings-form>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">验证平台</label>

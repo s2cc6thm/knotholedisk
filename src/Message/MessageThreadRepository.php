@@ -14,42 +14,46 @@ final class MessageThreadRepository
     ) {
     }
 
-    public function findMessageRoot(array $message): array
+    public function findMessageRoot(MessageRecord $message): MessageRecord
     {
         $root = $message;
         $visited = [];
-        while (!empty($root['reply_to']) && count($visited) < 50) {
-            $parentId = intval($root['reply_to']);
+        while ($root->replyTo !== null && count($visited) < 50) {
+            $parentId = $root->replyTo;
             if (isset($visited[$parentId])) {
                 break;
             }
             $visited[$parentId] = true;
-            $parent = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $parentId]);
-            if (!$parent) {
+            $parentRow = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $parentId]);
+            if (!is_array($parentRow)) {
                 break;
             }
-            $root = $parent;
+            $root = MessageRecord::fromRow($parentRow);
         }
         return $root;
     }
 
-    public function resolveMessageRoot(int $messageId): ?array
+    public function resolveMessageRoot(int $messageId): ?MessageRecord
     {
         if ($messageId <= 0) {
             return null;
         }
-        $message = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $messageId]);
-        return $message ? $this->findMessageRoot($message) : null;
+        $row = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $messageId]);
+        return is_array($row) ? $this->findMessageRoot(MessageRecord::fromRow($row)) : null;
     }
 
-    public function collectMessageThread(int $rootId, int $uid, bool $includeDeleted = false): array
+    public function collectMessageThread(int $rootId, int $uid, bool $includeDeleted = false): MessageThread
     {
-        $root = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $rootId]);
-        if (!$root || !MessageFormatter::messageBelongsToUser($root, $uid)) {
-            return [];
+        $row = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $rootId]);
+        if (!is_array($row)) {
+            return MessageThread::empty();
         }
-        if (!$includeDeleted && intval($root['is_deleted']) !== MessageState::ACTIVE) {
-            return [];
+        $root = MessageRecord::fromRow($row);
+        if (!MessageFormatter::messageBelongsToUser($root, $uid)) {
+            return MessageThread::empty();
+        }
+        if (!$includeDeleted && $root->isDeleted) {
+            return MessageThread::empty();
         }
         $thread = [$root];
         $visited = [$rootId => true];
@@ -58,13 +62,17 @@ final class MessageThreadRepository
             $next = [];
             foreach ($frontier as $parentId) {
                 $children = $this->db->getAll('SELECT * FROM pre_user_message WHERE reply_to=:id ORDER BY id ASC', [':id' => $parentId]);
-                foreach ((array) $children as $child) {
-                    $childId = intval($child['id']);
+                foreach ((array) $children as $childRow) {
+                    if (!is_array($childRow)) {
+                        continue;
+                    }
+                    $child = MessageRecord::fromRow($childRow);
+                    $childId = $child->id;
                     if (isset($visited[$childId]) || !MessageFormatter::messageBelongsToUser($child, $uid)) {
                         continue;
                     }
                     $visited[$childId] = true;
-                    if ($includeDeleted || intval($child['is_deleted']) === MessageState::ACTIVE) {
+                    if ($includeDeleted || !$child->isDeleted) {
                         $thread[] = $child;
                     }
                     $next[] = $childId;
@@ -72,41 +80,43 @@ final class MessageThreadRepository
             }
             $frontier = $next;
         }
-        usort($thread, static fn (array $a, array $b): int => intval($a['id']) <=> intval($b['id']));
-        return $thread;
+        usort($thread, static fn (MessageRecord $a, MessageRecord $b): int => $a->id <=> $b->id);
+        return MessageThread::fromRecords($thread);
     }
 
-    public function getThreadForUser(int $messageId, int $uid, bool $includeDeleted = false): array
+    public function getThreadForUser(int $messageId, int $uid, bool $includeDeleted = false): MessageThreadLookup
     {
         $root = $this->resolveMessageRoot($messageId);
-        if (!$root || !MessageFormatter::messageBelongsToUser($root, $uid)) {
-            return ['ok' => false, 'code' => MessageError::NOT_FOUND->value, 'msg' => '对话不存在或已删除。'];
+        if ($root === null || !MessageFormatter::messageBelongsToUser($root, $uid)) {
+            return MessageThreadLookup::failed(MessageError::NOT_FOUND->value, '对话不存在或已删除。');
         }
-        $deleted = intval($root['is_deleted']) !== MessageState::ACTIVE;
-        if (!$includeDeleted && $deleted) {
-            return ['ok' => false, 'code' => MessageError::DELETED->value, 'msg' => '该对话已被删除。', 'root' => $root];
+        if (!$includeDeleted && $root->isDeleted) {
+            return MessageThreadLookup::failed(MessageError::DELETED->value, '该对话已被删除。', $root);
         }
-        $thread = $this->collectMessageThread(intval($root['id']), $uid, $includeDeleted);
-        if (!$thread) {
-            return ['ok' => false, 'code' => $deleted ? MessageError::DELETED->value : MessageError::NOT_FOUND->value, 'msg' => $deleted ? '该对话已被删除。' : '对话不存在或已删除。', 'root' => $root];
+        $thread = $this->collectMessageThread($root->id, $uid, $includeDeleted);
+        if ($thread->isEmpty()) {
+            return MessageThreadLookup::failed(
+                $root->isDeleted ? MessageError::DELETED->value : MessageError::NOT_FOUND->value,
+                $root->isDeleted ? '该对话已被删除。' : '对话不存在或已删除。',
+                $root
+            );
         }
-        return ['ok' => true, 'root' => $root, 'thread' => $thread];
+        return MessageThreadLookup::found($root, $thread);
     }
 
-    public function deleteThreadForUser(int $messageId, int $uid): array
+    public function deleteThreadForUser(int $messageId, int $uid): MessageDeleteResult
     {
         $root = $this->resolveMessageRoot($messageId);
-        if (!$root || !MessageFormatter::messageBelongsToUser($root, $uid)) {
-            return ['ok' => false, 'code' => MessageError::NOT_FOUND->value, 'msg' => '对话不存在或已删除。'];
+        if ($root === null || !MessageFormatter::messageBelongsToUser($root, $uid)) {
+            return MessageDeleteResult::failed(MessageError::NOT_FOUND->value, '对话不存在或已删除。');
         }
-        $thread = $this->collectMessageThread(intval($root['id']), $uid, true);
-        $ids = array_map(static fn (array $row): int => intval($row['id']), $thread) ?: [intval($root['id'])];
+        $thread = $this->collectMessageThread($root->id, $uid, true);
+        $ids = $thread->ids() ?: [$root->id];
         if (!$this->markMessagesDeleted($ids)) {
-            return ['ok' => false, 'code' => MessageError::ERROR->value, 'msg' => '删除失败，请稍后重试。'];
+            return MessageDeleteResult::failed(MessageError::ERROR->value, '删除失败，请稍后重试。');
         }
-        return ['ok' => true, 'root_id' => intval($root['id'])];
+        return MessageDeleteResult::succeeded($root->id);
     }
-
     public function userConversations(int $uid): array
     {
         if ($uid <= 0) {
@@ -118,83 +128,96 @@ final class MessageThreadRepository
         );
         $rootIds = [];
         foreach ((array) $rows as $row) {
-            $root = $this->findMessageRoot($row);
-            if (intval($root['is_deleted']) === MessageState::ACTIVE && MessageFormatter::messageBelongsToUser($root, $uid)) {
-                $rootIds[intval($root['id'])] = true;
+            if (!is_array($row)) {
+                continue;
+            }
+            $root = $this->findMessageRoot(MessageRecord::fromRow($row));
+            if (!$root->isDeleted && MessageFormatter::messageBelongsToUser($root, $uid)) {
+                $rootIds[$root->id] = true;
             }
         }
         $adminAvatar = MessageFormatter::avatarInfo($this->conf);
         $conversations = [];
         foreach (array_keys($rootIds) as $rootId) {
             $thread = $this->collectMessageThread($rootId, $uid, false);
-            if ($thread) {
+            if (!$thread->isEmpty()) {
                 $conversations[] = MessageFormatter::formatUserConversation($rootId, $thread, $uid, $adminAvatar);
             }
         }
-        usort($conversations, static fn (array $a, array $b): int => intval($b['latest_id']) <=> intval($a['latest_id']));
+        usort($conversations, static fn (UserConversationRecord $a, UserConversationRecord $b): int => $b->latestId <=> $a->latestId);
         return $conversations;
     }
-
     public function adminConversations(): array
     {
         $messages = $this->db->getAll(
             'SELECT m.*, u.username, u.nickname, u.faceimg FROM pre_user_message m LEFT JOIN pre_user u ON u.uid = IF(m.sender_role=:user_role, m.sender_uid, m.recipient_uid) WHERE m.recipient_role=:admin_role AND m.is_deleted=:active ORDER BY m.id DESC LIMIT 500',
             [':user_role' => MessageRole::USER->value, ':admin_role' => MessageRole::ADMIN->value, ':active' => MessageState::ACTIVE]
         );
-        $roots = [];
-        foreach ((array) $messages as $message) {
-            $root = $this->resolveMessageRoot(intval($message['id']));
-            if (!$root || intval($root['is_deleted']) !== MessageState::ACTIVE) {
+        $rootUsers = [];
+        $rootUids = [];
+        foreach ((array) $messages as $messageRow) {
+            if (!is_array($messageRow)) {
                 continue;
             }
-            $userId = intval($root['sender_role'] === MessageRole::USER->value ? $root['sender_uid'] : $root['recipient_uid']);
+            $message = MessageRecord::fromRow($messageRow);
+            $root = $this->resolveMessageRoot($message->id);
+            if ($root === null || $root->isDeleted) {
+                continue;
+            }
+            $userId = $root->senderRole === MessageRole::USER ? $root->senderUid : $root->recipientUid;
             if ($userId <= 0 || !MessageFormatter::messageBelongsToUser($root, $userId)) {
                 continue;
             }
-            $rootId = intval($root['id']);
-            if (!isset($roots[$rootId])) {
-                $roots[$rootId] = ['user' => $message, 'uid' => $userId];
+            if (!isset($rootUsers[$root->id])) {
+                $rootUsers[$root->id] = $message;
+                $rootUids[$root->id] = $userId;
             }
         }
         $conversations = [];
-        foreach ($roots as $rootId => $entry) {
-            $userId = intval($entry['uid']);
+        foreach ($rootUsers as $rootId => $userMessage) {
+            $userId = $rootUids[$rootId];
             $thread = $this->collectMessageThread($rootId, $userId, false);
-            if ($thread && $this->hasAdminRecipient($thread)) {
-                $conversations[] = MessageFormatter::formatAdminConversation($rootId, $thread, $entry['user'], $userId);
+            if (!$thread->isEmpty() && $thread->hasRecipientRole(MessageRole::ADMIN)) {
+                $userMeta = new MessageUser(
+                    $userId,
+                    $userMessage->username ?? '',
+                    $userMessage->nickname ?? '',
+                    $userMessage->faceimg ?? ''
+                );
+                $conversations[] = MessageFormatter::formatAdminConversation($rootId, $thread, $userMeta, $userId);
             }
         }
-        usort($conversations, static fn (array $a, array $b): int => intval($b['latest']['id']) <=> intval($a['latest']['id']));
+        usort($conversations, static fn (AdminConversationRecord $a, AdminConversationRecord $b): int => $b->latest->id <=> $a->latest->id);
         return $conversations;
     }
 
-    public function adminThread(int $messageId): array
+    public function adminThread(int $messageId): MessageThreadLookup
     {
         $ctx = $this->resolveAdminThreadContext($messageId);
         if ($ctx === null) {
-            return ['ok' => false, 'code' => MessageError::NOT_FOUND->value, 'msg' => '会话不存在或已删除。'];
+            return MessageThreadLookup::failed(MessageError::NOT_FOUND->value, '会话不存在或已删除。');
         }
-        if (intval($ctx['root']['is_deleted']) !== MessageState::ACTIVE) {
-            return ['ok' => false, 'code' => MessageError::DELETED->value, 'msg' => '该对话已删除。'];
+        if ($ctx->root === null || $ctx->root->isDeleted) {
+            return MessageThreadLookup::failed(MessageError::DELETED->value, '该对话已删除。');
         }
-        $thread = array_values(array_filter($ctx['all'], static fn (array $row): bool => intval($row['is_deleted']) === MessageState::ACTIVE));
-        if (!$thread) {
-            return ['ok' => false, 'code' => MessageError::DELETED->value, 'msg' => '该对话已删除。'];
+        $thread = $ctx->thread !== null ? $ctx->thread->active() : MessageThread::empty();
+        if ($thread->isEmpty()) {
+            return MessageThreadLookup::failed(MessageError::DELETED->value, '该对话已删除。');
         }
-        return ['ok' => true, 'root' => $ctx['root'], 'thread' => $thread, 'uid' => $ctx['uid']];
+        return MessageThreadLookup::found($ctx->root, $thread, $ctx->uid);
     }
 
-    public function deleteAdminThread(int $messageId): array
+    public function deleteAdminThread(int $messageId): MessageDeleteResult
     {
         $ctx = $this->resolveAdminThreadContext($messageId);
         if ($ctx === null) {
-            return ['ok' => false, 'code' => MessageError::NOT_FOUND->value, 'msg' => '会话不存在或已删除。'];
+            return MessageDeleteResult::failed(MessageError::NOT_FOUND->value, '会话不存在或已删除。');
         }
-        $ids = array_map(static fn (array $row): int => intval($row['id']), $ctx['all']);
+        $ids = $ctx->thread !== null ? $ctx->thread->ids() : [];
         if (!$this->markMessagesDeleted($ids)) {
-            return ['ok' => false, 'code' => MessageError::ERROR->value, 'msg' => '删除失败，请稍后重试。'];
+            return MessageDeleteResult::failed(MessageError::ERROR->value, '删除失败，请稍后重试。');
         }
-        return ['ok' => true, 'root_id' => intval($ctx['root']['id']), 'uid' => $ctx['uid']];
+        return MessageDeleteResult::succeeded($ctx->root !== null ? $ctx->root->id : 0, $ctx->uid);
     }
 
     public function normalizeMessageThreads(): void
@@ -205,8 +228,8 @@ final class MessageThreadRepository
         }
         $roots = [];
         foreach ($rows as $row) {
-            $root = $this->findMessageRoot($row);
-            $roots[intval($root['id'])] = true;
+            $root = $this->findMessageRoot(MessageRecord::fromRow($row));
+            $roots[$root->id] = true;
         }
         foreach (array_keys($roots) as $rootId) {
             $visited = [$rootId => true];
@@ -217,8 +240,11 @@ final class MessageThreadRepository
                 $ids[] = intval($current);
                 $children = $this->db->getAll('SELECT id FROM pre_user_message WHERE reply_to=:id', [':id' => $current]);
                 foreach ((array) $children as $child) {
-                    $childId = intval($child['id']);
-                    if (!isset($visited[$childId])) {
+                    if (!is_array($child)) {
+                        continue;
+                    }
+                    $childId = intval($child['id'] ?? 0);
+                    if ($childId > 0 && !isset($visited[$childId])) {
                         $visited[$childId] = true;
                         $queue[] = $childId;
                     }
@@ -227,7 +253,6 @@ final class MessageThreadRepository
             $this->markMessagesDeleted($ids);
         }
     }
-
     public function markAsRead(array $ids): int
     {
         $clean = $this->cleanIds($ids);
@@ -239,30 +264,22 @@ final class MessageThreadRepository
         return $ok === false ? 0 : count($clean);
     }
 
-    private function resolveAdminThreadContext(int $messageId): ?array
+    private function resolveAdminThreadContext(int $messageId): ?MessageThreadLookup
     {
         $root = $this->resolveMessageRoot($messageId);
-        if (!$root) {
+        if ($root === null) {
             return null;
         }
-        $userId = intval($root['sender_role'] === MessageRole::USER->value ? $root['sender_uid'] : $root['recipient_uid']);
-        $all = $userId > 0 ? $this->collectMessageThread(intval($root['id']), $userId, true) : [];
-        if ($userId <= 0 || !$all || !$this->hasAdminRecipient($all)) {
+        $userId = $root->senderRole === MessageRole::USER ? $root->senderUid : $root->recipientUid;
+        if ($userId <= 0) {
             return null;
         }
-        return ['root' => $root, 'all' => $all, 'uid' => $userId];
-    }
-
-    private function hasAdminRecipient(array $messages): bool
-    {
-        foreach ($messages as $row) {
-            if (($row['recipient_role'] ?? '') === MessageRole::ADMIN->value) {
-                return true;
-            }
+        $all = $this->collectMessageThread($root->id, $userId, true);
+        if ($all->isEmpty() || !$all->hasRecipientRole(MessageRole::ADMIN)) {
+            return null;
         }
-        return false;
+        return MessageThreadLookup::found($root, $all, $userId);
     }
-
     private function markMessagesDeleted(array $ids): bool
     {
         $clean = $this->cleanIds($ids);
@@ -272,7 +289,6 @@ final class MessageThreadRepository
         [$in, $params] = $this->buildIdParams($clean);
         return $this->db->exec('UPDATE pre_user_message SET is_deleted=' . MessageState::DELETED . ' WHERE id IN (' . $in . ')', $params) !== false;
     }
-
     private function cleanIds(array $ids): array
     {
         $clean = [];
@@ -282,9 +298,8 @@ final class MessageThreadRepository
                 $clean[$value] = $value;
             }
         }
-        return $clean;
+        return array_values($clean);
     }
-
     private function buildIdParams(array $ids): array
     {
         $placeholders = [];

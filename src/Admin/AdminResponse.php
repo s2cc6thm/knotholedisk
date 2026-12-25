@@ -4,30 +4,27 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Http\Response;
 use RainbowDrive\Support\View;
 
 final class AdminResponse
 {
-    public static function alertAndBack(string $message): never
+    public static function back(string $message): Response
     {
-        self::alert($message, '', true);
+        return self::alert($message, '', true);
     }
 
-    public static function alertAndRedirect(string $message, string $redirect): never
+    public static function redirect(string $message, string $redirect): Response
     {
-        self::alert($message, $redirect, false);
+        return self::alert($message, $redirect, false);
     }
 
-    private static function alert(string $message, string $redirect, bool $back): never
+    private static function alert(string $message, string $redirect, bool $back): Response
     {
-        if (!headers_sent()) {
-            header('Content-Type: text/html; charset=UTF-8');
-        }
-        View::render('admin/layout/alert', [
+        return Response::html(View::capture('admin/layout/alert', [
             'message' => $message,
             'redirect' => $redirect,
             'back' => $back,
-        ]);
-        exit;
+        ]));
     }
 }

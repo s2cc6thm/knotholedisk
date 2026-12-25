@@ -6,13 +6,17 @@ namespace RainbowDrive\Message;
 
 final class MessageFormatter
 {
-    public static function avatarInfo(array $conf): array
+    public static function avatarInfo(array $conf): MessageAvatar
     {
         $qq = trim((string) ($conf['admin_qq'] ?? ''));
         if (!preg_match('/^\d{5,12}$/', $qq)) {
             $qq = '';
         }
-        return ['qq' => $qq, 'url' => $qq !== '' ? 'https://q1.qlogo.cn/g?b=qq&nk=' . $qq . '&s=100' : '', 'char' => '管'];
+        return new MessageAvatar(
+            $qq,
+            $qq !== '' ? 'https://q1.qlogo.cn/g?b=qq&nk=' . $qq . '&s=100' : '',
+            '管'
+        );
     }
 
     public static function cleanMessageTitle(string $title): string
@@ -28,15 +32,15 @@ final class MessageFormatter
         return $text !== '' ? $text : '消息';
     }
 
-    public static function messageBelongsToUser(array $message, int $uid): bool
+    public static function messageBelongsToUser(MessageRecord $message, int $uid): bool
     {
         if ($uid <= 0) {
             return false;
         }
-        if (($message['sender_role'] ?? '') === MessageRole::USER->value && intval($message['sender_uid'] ?? 0) === $uid) {
+        if ($message->senderRole === MessageRole::USER && $message->senderUid === $uid) {
             return true;
         }
-        return intval($message['recipient_uid'] ?? 0) === $uid;
+        return $message->recipientUid === $uid;
     }
 
     public static function messagePreview(string $content): string
@@ -57,88 +61,112 @@ final class MessageFormatter
         return $ts !== false ? date('Y-m-d H:i', $ts) : trim($datetime);
     }
 
-    public static function adminDisplayName(array $row): string
+    public static function adminDisplayName(MessageUser $user): string
     {
-        $nickname = trim((string) ($row['nickname'] ?? ''));
-        if ($nickname !== '') {
-            return $nickname;
-        }
-        $username = trim((string) ($row['username'] ?? ''));
-        return $username !== '' ? $username : '未知用户';
+        return $user->displayName();
     }
 
-    public static function formatUserConversation(int $rootId, array $thread, int $uid, array $adminAvatar): array
+    public static function avatarUrl(string $faceimg): string
     {
-        $root = $thread[0];
-        $latest = $thread[count($thread) - 1];
-        $unread = false;
-        foreach ($thread as $message) {
-            if (
-                ($message['recipient_role'] ?? '') === MessageRole::USER->value
-                && intval($message['recipient_uid'] ?? 0) === $uid
-                && intval($message['is_read'] ?? 0) === MessageState::UNREAD
-            ) {
-                $unread = true;
-                break;
-            }
+        $default = '../assets/img/avatar.png';
+        $url = trim($faceimg);
+        if ($url === '') {
+            return $default;
         }
-        return [
-            'id' => $rootId,
-            'title' => self::cleanMessageTitle((string) ($root['title'] ?? '')),
-            'preview' => self::messagePreview((string) ($latest['content'] ?? '')),
-            'date' => self::formatMessageDate((string) ($latest['created_at'] ?? '')),
-            'full_time' => self::formatMessageTime((string) ($latest['created_at'] ?? '')),
-            'latest_id' => intval($latest['id']),
-            'unread' => $unread,
-            'avatar_url' => (string) ($adminAvatar['url'] ?? ''),
-            'avatar_char' => (string) ($adminAvatar['char'] ?? '管'),
-        ];
+        if (stripos($url, 'avatar.png') !== false && stripos($url, 'assets/img/') !== false) {
+            return $default;
+        }
+        if (preg_match('#^(https?://|//|/)#i', $url)) {
+            return $url;
+        }
+        if (preg_match('#^(assets|uploads?|content|file)/#i', $url)) {
+            return '../' . $url;
+        }
+        return $default;
     }
 
-    public static function formatAdminConversation(int $rootId, array $thread, array $userMeta, int $userId): array
+    public static function avatarChar(string $name): string
     {
+        $trimmed = trim($name);
+        if ($trimmed === '') {
+            return '用';
+        }
+        return mb_strtoupper(mb_substr($trimmed, 0, 1, 'UTF-8'), 'UTF-8');
+    }
+
+    public static function formatUserConversation(
+        int $rootId,
+        MessageThread $thread,
+        int $uid,
+        MessageAvatar $adminAvatar
+    ): UserConversationRecord {
+        $root = $thread->root();
+        $latest = $thread->latest();
+        return new UserConversationRecord(
+            id: $rootId,
+            title: self::cleanMessageTitle($root !== null ? $root->title : ''),
+            preview: self::messagePreview($latest !== null ? $latest->content : ''),
+            date: self::formatMessageDate($latest !== null ? $latest->createdAt : ''),
+            fullTime: self::formatMessageTime($latest !== null ? $latest->createdAt : ''),
+            latestId: $latest !== null ? $latest->id : 0,
+            unread: $thread->hasUnreadFor(MessageRole::USER, $uid),
+            avatarUrl: $adminAvatar->url,
+            avatarChar: $adminAvatar->char
+        );
+    }
+
+    public static function formatAdminConversation(
+        int $rootId,
+        MessageThread $thread,
+        MessageUser $userMeta,
+        int $userId
+    ): AdminConversationRecord {
         $displayName = self::adminDisplayName($userMeta);
-        $latest = $thread[0];
-        $latestUser = $thread[0];
-        $unread = false;
-        $count = 0;
-        $searchParts = [$displayName, (string) ($userMeta['username'] ?? ''), (string) $userId];
-        foreach ($thread as $message) {
-            $messageId = intval($message['id']);
-            if ($messageId > intval($latest['id'])) {
+        $latest = $thread->latest();
+        $latestUser = $thread->root();
+        foreach ($thread->messages as $message) {
+            if ($latest === null || $message->id > $latest->id) {
                 $latest = $message;
             }
-            if (($message['recipient_role'] ?? '') === MessageRole::ADMIN->value) {
+            if ($latestUser === null || ($message->recipientRole === MessageRole::ADMIN && $message->id > $latestUser->id)) {
+                $latestUser = $message;
+            }
+        }
+        $latest ??= MessageRecord::fromRow(['id' => 0, 'created_at' => '']);
+        $latestUser ??= $latest;
+        $unread = false;
+        $count = 0;
+        $searchParts = [$displayName, $userMeta->username, (string) $userId];
+        foreach ($thread->messages as $message) {
+            if ($message->recipientRole === MessageRole::ADMIN) {
                 $count++;
-                if ($messageId > intval($latestUser['id'])) {
-                    $latestUser = $message;
-                }
-                if (intval($message['is_read'] ?? 0) === MessageState::UNREAD) {
+                if (!$message->isRead) {
                     $unread = true;
                 }
             }
-            $searchParts[] = (string) ($message['title'] ?? '');
-            $searchParts[] = (string) ($message['content'] ?? '');
+            $searchParts[] = $message->title;
+            $searchParts[] = $message->content;
         }
-        return [
-            'id' => $rootId,
-            'latest_user' => $latestUser,
-            'latest' => $latest,
-            'username' => (string) ($userMeta['username'] ?? ''),
-            'nickname' => (string) ($userMeta['nickname'] ?? ''),
-            'display_name' => $displayName,
-            'faceimg' => (string) ($userMeta['faceimg'] ?? ''),
-            'uid' => $userId,
-            'unread' => $unread,
-            'count' => $count,
-            'search_parts' => $searchParts,
-        ];
+        return new AdminConversationRecord(
+            id: $rootId,
+            latestUser: $latestUser,
+            latest: $latest,
+            username: $userMeta->username,
+            nickname: $userMeta->nickname,
+            displayName: $displayName,
+            faceimg: $userMeta->faceimg,
+            uid: $userId,
+            unread: $unread,
+            count: $count,
+            searchParts: $searchParts,
+            avatarUrl: self::avatarUrl($userMeta->faceimg),
+            avatarChar: self::avatarChar($displayName)
+        );
     }
-
-    public static function findAdminConversation(array $conversations, int $lookupId): ?array
+    public static function findAdminConversation(array $conversations, int $lookupId): ?AdminConversationRecord
     {
         foreach ($conversations as $conversation) {
-            if (intval($conversation['id']) === $lookupId || intval($conversation['latest_user']['id']) === $lookupId) {
+            if ($conversation->id === $lookupId || $conversation->latestUser->id === $lookupId) {
                 return $conversation;
             }
         }

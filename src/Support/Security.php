@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace RainbowDrive\Support;
 
 use RainbowDrive\Core\App;
+use RainbowDrive\Http\Request;
 use RainbowDrive\Security\HumanVerify;
 use RainbowDrive\Security\VerifyConfig;
-use RainbowDrive\Security\VerifyProvider;
 
 final class Security
 {
@@ -90,22 +90,35 @@ final class Security
 
     public static function csrfToken(): string
     {
-        if (empty($_SESSION[self::CSRF_SESSION_KEY]) || !is_string($_SESSION[self::CSRF_SESSION_KEY])) {
-            $_SESSION[self::CSRF_SESSION_KEY] = bin2hex(random_bytes(32));
+        $session = App::session();
+        $token = $session->get(self::CSRF_SESSION_KEY);
+        if (!is_string($token) || $token === '') {
+            $token = bin2hex(random_bytes(32));
+            $session->set(self::CSRF_SESSION_KEY, $token);
         }
-        return $_SESSION[self::CSRF_SESSION_KEY];
+        return $token;
     }
 
     public static function csrfVerify(?string $token = null): bool
     {
         if ($token === null) {
-            $raw = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-            $token = is_string($raw) ? $raw : '';
+            $token = self::requestCsrfToken();
         }
-        return isset($_SESSION[self::CSRF_SESSION_KEY])
-            && is_string($_SESSION[self::CSRF_SESSION_KEY])
-            && $token !== ''
-            && hash_equals($_SESSION[self::CSRF_SESSION_KEY], $token);
+        if ($token === '') {
+            return false;
+        }
+        $stored = App::session()->get(self::CSRF_SESSION_KEY);
+        return is_string($stored) && $stored !== '' && hash_equals($stored, $token);
+    }
+
+    private static function requestCsrfToken(): string
+    {
+        $request = App::hasRequest() ? App::request() : Request::capture(App::session(), '', '/');
+        $token = $request->postString('csrf_token');
+        if ($token !== '') {
+            return $token;
+        }
+        return $request->header('X-CSRF-Token');
     }
 
     private static function humanVerify(?array $conf = null): HumanVerify
@@ -123,11 +136,6 @@ final class Security
         return self::humanVerify($conf)->isEnabled();
     }
 
-    public static function humanVerifyIsConfigured(string $provider, ?array $conf = null): bool
-    {
-        return self::humanVerify($conf)->isConfigured($provider);
-    }
-
     public static function humanVerifyClientConfig(?array $conf = null): array
     {
         return self::humanVerify($conf)->clientConfig();
@@ -136,35 +144,6 @@ final class Security
     public static function humanVerifyVerify(mixed $payload, string $action = '', ?array $conf = null): bool
     {
         return self::humanVerify($conf)->verify($payload, $action);
-    }
-
-    public static function humanVerifyReadPayload(array $source): mixed
-    {
-        if (isset($source['verify_payload']) && $source['verify_payload'] !== '') {
-            return $source['verify_payload'];
-        }
-        if (isset($source['turnstile_token']) && $source['turnstile_token'] !== '') {
-            return $source['turnstile_token'];
-        }
-        return '';
-    }
-
-    public static function turnstileEnabled(?array $conf = null): bool
-    {
-        return self::humanVerifyEnabled($conf) && self::humanVerifyProvider($conf) === VerifyProvider::TURNSTILE->value;
-    }
-
-    public static function turnstileSitekey(?array $conf = null): string
-    {
-        return VerifyConfig::fromArray($conf ?? App::conf())->turnstileSitekey;
-    }
-
-    public static function turnstileVerifyToken(string $token, string $action = '', ?array $conf = null): bool
-    {
-        if (!self::turnstileEnabled($conf)) {
-            return true;
-        }
-        return self::humanVerifyVerify(['provider' => VerifyProvider::TURNSTILE->value, 'token' => $token], $action, $conf);
     }
 
     public static function hashPasswordBcrypt(string $password): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminTrafficTestInput;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\File\FileFormatter;
 use RainbowDrive\User\QuotaService;
@@ -98,24 +99,24 @@ final class TrafficAdminService
         ];
     }
 
-    public function testTrafficLog(array $post): bool
+    public function testTrafficLog(AdminTrafficTestInput $input): bool
     {
-        $access = TrafficAccessType::tryFrom((string) ($post['access_type'] ?? ''));
+        $access = TrafficAccessType::tryFrom($input->accessType);
         if ($access === null) {
             return false;
         }
         $traffic = new TrafficService($this->db, $this->conf);
         return $traffic->logUsage(
-            intval($post['file_id'] ?? 0),
-            (string) ($post['file_hash'] ?? ''),
-            (string) ($post['file_name'] ?? ''),
-            intval($post['file_size'] ?? 0),
-            (string) ($post['file_type'] ?? ''),
-            intval($post['owner_uid'] ?? 0),
-            intval($post['visitor_uid'] ?? 0),
-            (string) ($post['visitor_ip'] ?? ''),
+            $input->fileId,
+            $input->fileHash,
+            $input->fileName,
+            $input->fileSize,
+            $input->fileType,
+            $input->ownerUid,
+            $input->visitorUid,
+            $input->visitorIp,
             $access,
-            intval($post['traffic_size'] ?? 0),
+            $input->trafficSize,
             null,
             null
         );

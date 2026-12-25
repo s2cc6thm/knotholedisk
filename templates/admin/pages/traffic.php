@@ -20,7 +20,7 @@ return static function (array $data): void {
         </div>
         <div class="page-actions">
             <div class="filter-group traffic-days-control">
-                <select class="form-control traffic-days-select" onchange="location.href='?days='+this.value">
+                <select class="form-control traffic-days-select" data-traffic-days>
                     <option value="7" <?= $days === 7 ? 'selected' : '' ?>>最近7天</option>
                     <option value="14" <?= $days === 14 ? 'selected' : '' ?>>最近14天</option>
                     <option value="30" <?= $days === 30 ? 'selected' : '' ?>>最近30天</option>

@@ -93,6 +93,7 @@ CREATE TABLE `pre_file` (
   `count` int(11) unsigned NOT NULL DEFAULT '0',
   `uid` int(11) unsigned NOT NULL DEFAULT '0',
   `folder_id` int(11) unsigned NOT NULL DEFAULT '0',
+  `sort` int(11) NOT NULL DEFAULT '0',
   `guest_token` varchar(32) DEFAULT NULL,
   `share_key` varchar(64) DEFAULT NULL COMMENT '分享链接密钥',
   `share_type` tinyint(1) NOT NULL DEFAULT 0 COMMENT '分享类型:0=直链,1=普通链接',
@@ -423,3 +424,19 @@ CREATE TABLE IF NOT EXISTS `pre_user_message` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`), KEY `recipient_box` (`recipient_role`,`recipient_uid`,`is_deleted`,`created_at`), KEY `reply_to` (`reply_to`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户站内信';
+
+CREATE TABLE IF NOT EXISTS `pre_order_cleanup_log` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `category` varchar(24) NOT NULL,
+  `order_id` bigint(20) unsigned NOT NULL,
+  `order_uid` int(11) unsigned NOT NULL DEFAULT 0,
+  `order_status` varchar(30) NOT NULL,
+  `order_summary` varchar(500) NOT NULL,
+  `reminded_at` datetime NOT NULL,
+  `cleaned_at` datetime DEFAULT NULL,
+  `retention_reason` varchar(500) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `category_order` (`category`, `order_id`),
+  KEY `reminded_at` (`reminded_at`),
+  KEY `order_uid` (`order_uid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单到期提醒与清理记录';

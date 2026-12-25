@@ -2,54 +2,61 @@
 
 declare(strict_types=1);
 
+/* 文件直链与普通分享访问权限策略，通过 SessionStoreInterface 记录普通分享页临时放行凭证。 */
+
 namespace RainbowDrive\File;
+
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\SessionStoreInterface;
 
 final class FileSharePolicy
 {
     public const CHANNEL_DIRECT = 'direct';
     public const CHANNEL_NORMAL = 'normal';
 
-    public static function isExpired(array $file): bool
+    public static function isExpired(FileRecord $file): bool
     {
-        if (empty($file['share_expires_at'])) {
+        $expiresAt = $file->shareExpiresAt;
+        if ($expiresAt === null || $expiresAt === '') {
             return false;
         }
-        $timestamp = strtotime((string) $file['share_expires_at']);
+        $timestamp = strtotime($expiresAt);
         return $timestamp !== false && $timestamp <= time();
     }
 
-    public static function isDirectEnabled(array $file): bool
+    public static function isDirectEnabled(FileRecord $file): bool
     {
-        return !self::isExpired($file)
-            && isset($file['direct_share_enabled'])
-            && intval($file['direct_share_enabled']) === 1;
+        return !self::isExpired($file) && $file->directShareEnabled === 1;
     }
 
-    public static function isNormalEnabled(array $file): bool
+    public static function isNormalEnabled(FileRecord $file): bool
     {
-        return !self::isExpired($file)
-            && !empty($file['share_key'])
-            && isset($file['normal_share_enabled'])
-            && intval($file['normal_share_enabled']) === 1;
+        return !self::isExpired($file) && $file->shareKey !== null && $file->normalShareEnabled === 1;
     }
 
-    public static function grantNormalAccess(array $file): void
+    public static function grantNormalAccess(FileRecord $file, ?SessionStoreInterface $session = null): void
     {
-        $fileId = intval($file['id'] ?? 0);
-        if ($fileId > 0) {
-            $_SESSION['normal_share_grant_' . $fileId] = time() + FileLimits::SHARE_GRANT_TTL_SECONDS;
+        if ($file->id > 0) {
+            ($session ?? App::session())->set(
+                'normal_share_grant_' . $file->id,
+                time() + FileLimits::SHARE_GRANT_TTL_SECONDS
+            );
         }
     }
 
-    public static function hasNormalGrant(array $file): bool
+    public static function hasNormalGrant(FileRecord $file, ?SessionStoreInterface $session = null): bool
     {
-        $fileId = intval($file['id'] ?? 0);
-        $key = 'normal_share_grant_' . $fileId;
-        return !empty($_SESSION[$key]) && intval($_SESSION[$key]) >= time();
+        $key = 'normal_share_grant_' . $file->id;
+        $grant = ($session ?? App::session())->get($key);
+        return !empty($grant) && intval($grant) >= time();
     }
 
-    public static function isAccessAllowed(array $file, bool $isOwner, string $channel = self::CHANNEL_DIRECT): bool
-    {
+    public static function isAccessAllowed(
+        FileRecord $file,
+        bool $isOwner,
+        string $channel = self::CHANNEL_DIRECT,
+        ?SessionStoreInterface $session = null
+    ): bool {
         if ($isOwner) {
             return true;
         }
@@ -59,6 +66,6 @@ final class FileSharePolicy
         if (self::isDirectEnabled($file)) {
             return true;
         }
-        return self::isNormalEnabled($file) && self::hasNormalGrant($file);
+        return self::isNormalEnabled($file) && self::hasNormalGrant($file, $session);
     }
 }

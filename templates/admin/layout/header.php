@@ -22,19 +22,20 @@ return static function (array $data): void {
     $siteIcon = (string) ($conf['site_icon'] ?? '');
     $siteTitle = (string) ($conf['title'] ?? '');
     $currentPage = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '.php');
-    $currentMod = isset($_GET['mod']) && is_string($_GET['mod']) ? $_GET['mod'] : '';
-    if ($currentPage === 'set' && $currentMod === '') {
-        $currentMod = 'site';
+    $currentMode = isset($_GET['mode']) && is_string($_GET['mode']) ? $_GET['mode'] : '';
+    if ($currentPage === 'set' && $currentMode === '') {
+        $currentMode = 'site';
     }
-    $navActive = static function (string $page, ?string $mod = null) use ($currentPage, $currentMod): string {
+    $navActive = static function (string $page, ?string $mode = null) use ($currentPage, $currentMode): string {
         if ($currentPage !== $page) {
             return '';
         }
-        if ($mod === null) {
-            return $currentMod === '' ? 'active' : '';
+        if ($mode === null) {
+            return $currentMode === '' ? 'active' : '';
         }
-        return $currentMod === $mod ? 'active' : '';
+        return $currentMode === $mode ? 'active' : '';
     };
+    $settingsActive = $currentPage === 'set' || in_array($currentPage, ['set_stor', 'set_email', 'payment', 'recycle_cron', 'operations', 'update'], true) ? 'active' : '';
     $mainActive = static fn (string $pages): string => (string) (Http::checkIfActive($pages) ?? '');
 ?>
 <!DOCTYPE html>
@@ -55,7 +56,10 @@ return static function (array $data): void {
   <link href="<?= View::e(Asset::url('css/admin/layout-components.css', '../assets/')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::url('css/admin/tables-modals.css', '../assets/')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::url('css/admin/responsive-grid.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/dashboard-modules.css', '../assets/')) ?>" rel="stylesheet"/>
+  <link href="<?= View::e(Asset::url('css/admin/dashboard-cards.css', '../assets/')) ?>" rel="stylesheet"/>
+  <link href="<?= View::e(Asset::url('css/admin/dashboard-charts.css', '../assets/')) ?>" rel="stylesheet"/>
+  <link href="<?= View::e(Asset::url('css/admin/dashboard-tables.css', '../assets/')) ?>" rel="stylesheet"/>
+  <link href="<?= View::e(Asset::url('css/admin/dashboard-responsive.css', '../assets/')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::url('css/layer-theme.css', '../assets/')) ?>" rel="stylesheet"/>
   <?php foreach ($pageCss as $cssFile): ?>
   <link href="<?= View::e(Asset::url('css/' . (string) $cssFile, '../assets/')) ?>" rel="stylesheet"/>
@@ -76,7 +80,7 @@ return static function (array $data): void {
         <a class="topbar-brand" href="./"><?php if ($siteIcon !== ''): ?><i class="fa <?= View::e($siteIcon) ?>"></i><?php endif; ?> <?= View::e($siteTitle) ?></a>
       </div>
       <div class="topbar-right">
-        <a href="./login.php?logout=1" class="logout-btn" onclick="return confirm('是否确定退出登录？')" title="退出登录">
+        <a href="./login.php?logout=1" class="logout-btn" data-confirm="是否确定退出登录？" title="退出登录">
           <i class="fa fa-sign-out"></i>
           <span class="logout-text">退出</span>
         </a>
@@ -152,31 +156,31 @@ return static function (array $data): void {
             <span class="sidebar-text">IP封禁管理</span>
           </a>
         </li>
-        <li class="sidebar-item has-submenu <?= View::e($mainActive('set,set_stor,set_email,payment,recycle_cron,operations')) ?>">
+        <li class="sidebar-item has-submenu <?= View::e($settingsActive) ?>">
           <a href="javascript:void(0);" class="sidebar-link">
             <i class="fa fa-cog"></i>
             <span class="sidebar-text">系统设置</span>
             <i class="fa fa-angle-right submenu-arrow"></i>
           </a>
           <ul class="submenu">
-            <li class="<?= View::e($navActive('set', 'site')) ?>"><a href="./set.php?mod=site"><i class="fa fa-globe"></i> 网站信息设置</a></li>
-            <li class="<?= View::e($navActive('set', 'user')) ?>"><a href="./set.php?mod=user"><i class="fa fa-user"></i> 用户登录设置</a></li>
-            <li class="<?= View::e($navActive('set', 'security')) ?>"><a href="./set.php?mod=security"><i class="fa fa-shield"></i> 安全验证设置</a></li>
-            <li class="<?= View::e($navActive('set', 'traffic')) ?>"><a href="./set.php?mod=traffic"><i class="fa fa-tachometer"></i> 配额与流量设置</a></li>
-            <li class="<?= View::e($navActive('set_stor')) ?>"><a href="./set_stor.php"><i class="fa fa-database"></i> 存储类型设置</a></li>
-            <li class="<?= View::e($navActive('set_email')) ?>"><a href="./set_email.php"><i class="fa fa-envelope"></i> 邮箱配置</a></li>
-            <li class="<?= View::e($navActive('payment')) ?>"><a href="./payment.php"><i class="fa fa-credit-card"></i> 支付配置</a></li>
-            <li class="<?= View::e($navActive('set', 'file')) ?>"><a href="./set.php?mod=file"><i class="fa fa-upload"></i> 文件上传设置</a></li>
-            <li class="<?= View::e($navActive('set', 'green')) ?>"><a href="./set.php?mod=green"><i class="fa fa-shield"></i> 图片检测设置</a></li>
-            <li class="<?= View::e($navActive('set', 'api')) ?>"><a href="./set.php?mod=api"><i class="fa fa-code"></i> 系统 API 设置</a></li>
-            <li class="<?= View::e($navActive('set', 'iptype')) ?>"><a href="./set.php?mod=iptype"><i class="fa fa-map-marker"></i> IP地址设置</a></li>
-            <li class="<?= View::e($navActive('set', 'announcement')) ?>"><a href="./set.php?mod=announcement"><i class="fa fa-bullhorn"></i> 用户中心公告</a></li>
-            <li class="<?= View::e($navActive('set', 'tour')) ?>"><a href="./set.php?mod=tour"><i class="fa fa-user-secret"></i> 游客中心公告</a></li>
-            <li class="<?= View::e($navActive('set', 'account')) ?>"><a href="./set.php?mod=account"><i class="fa fa-lock"></i> 管理账号设置</a></li>
-            <li class="<?= View::e($navActive('recycle_cron')) ?>"><a href="./recycle_cron.php"><i class="fa fa-clock-o"></i> 回收站清理任务</a></li>
-            <li class="<?= View::e($navActive('operations')) ?>"><a href="./operations.php"><i class="fa fa-heartbeat"></i> 运营核对</a></li>
+            <li class="<?= View::e($navActive('set', 'site')) ?>"><a href="./set.php?mode=site"><i class="fa fa-globe"></i> 网站信息设置</a></li>
+            <li class="<?= View::e($navActive('set', 'user')) ?>"><a href="./set.php?mode=user"><i class="fa fa-user"></i> 用户登录设置</a></li>
+            <li class="<?= View::e($navActive('set', 'security')) ?>"><a href="./set.php?mode=security"><i class="fa fa-shield"></i> 安全验证设置</a></li>
+            <li class="<?= View::e($navActive('set', 'traffic')) ?>"><a href="./set.php?mode=traffic"><i class="fa fa-tachometer"></i> 配额与流量设置</a></li>
+            <li class="<?= View::e($navActive('set', 'storage')) ?>"><a href="./set.php?mode=storage"><i class="fa fa-database"></i> 存储类型设置</a></li>
+            <li class="<?= View::e($navActive('set', 'email')) ?>"><a href="./set.php?mode=email"><i class="fa fa-envelope"></i> 邮箱配置</a></li>
+            <li class="<?= View::e($navActive('set', 'payment')) ?>"><a href="./set.php?mode=payment"><i class="fa fa-credit-card"></i> 支付配置</a></li>
+            <li class="<?= View::e($navActive('set', 'file')) ?>"><a href="./set.php?mode=file"><i class="fa fa-upload"></i> 文件上传设置</a></li>
+            <li class="<?= View::e($navActive('set', 'green')) ?>"><a href="./set.php?mode=green"><i class="fa fa-shield"></i> 图片检测设置</a></li>
+            <li class="<?= View::e($navActive('set', 'api')) ?>"><a href="./set.php?mode=api"><i class="fa fa-code"></i> 系统 API 设置</a></li>
+            <li class="<?= View::e($navActive('set', 'iptype')) ?>"><a href="./set.php?mode=iptype"><i class="fa fa-map-marker"></i> IP地址设置</a></li>
+            <li class="<?= View::e($navActive('set', 'announcement')) ?>"><a href="./set.php?mode=announcement"><i class="fa fa-bullhorn"></i> 用户中心公告</a></li>
+            <li class="<?= View::e($navActive('set', 'tour')) ?>"><a href="./set.php?mode=tour"><i class="fa fa-user-secret"></i> 游客中心公告</a></li>
+            <li class="<?= View::e($navActive('set', 'account')) ?>"><a href="./set.php?mode=account"><i class="fa fa-lock"></i> 管理账号设置</a></li>
+            <li class="<?= View::e($navActive('set', 'recycle_cron')) ?>"><a href="./set.php?mode=recycle_cron"><i class="fa fa-clock-o"></i> 回收站清理任务</a></li>
+            <li class="<?= View::e($navActive('set', 'operations')) ?>"><a href="./set.php?mode=operations"><i class="fa fa-heartbeat"></i> 运营核对</a></li>
             <li class="divider"></li>
-            <li class="<?= View::e($navActive('update')) ?>"><a href="./update.php"><i class="fa fa-refresh"></i> 检查系统更新</a></li>
+            <li class="<?= View::e($navActive('set', 'update')) ?>"><a href="./set.php?mode=update"><i class="fa fa-refresh"></i> 检查系统更新</a></li>
           </ul>
         </li>
       </ul>

@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace RainbowDrive\Admin;
 
 use InvalidArgumentException;
+use RainbowDrive\Admin\Input\AdminAccountSaveInput;
+use RainbowDrive\Admin\Input\AdminSettingsInput;
 use RainbowDrive\Api\Manifest\ApiManifest;
-use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\ShopFormatter;
 use RainbowDrive\Core\App;
 use RainbowDrive\Core\Settings;
@@ -85,91 +86,91 @@ final class SettingsAdminService
         return [];
     }
 
-    public function saveAll(array $post): void
+    public function saveAll(AdminSettingsInput $input): void
     {
-        if (isset($post['green_label_porn']) && is_array($post['green_label_porn'])) {
-            $post['green_label_porn'] = implode(',', $post['green_label_porn']);
+        $values = $input->values;
+        if ($input->greenLabelPorn !== null) {
+            $values['green_label_porn'] = $input->greenLabelPorn;
         }
-        if (isset($post['green_label_terrorism']) && is_array($post['green_label_terrorism'])) {
-            $post['green_label_terrorism'] = implode(',', $post['green_label_terrorism']);
+        if ($input->greenLabelTerrorism !== null) {
+            $values['green_label_terrorism'] = $input->greenLabelTerrorism;
         }
-        if (isset($post['site_icon'])) {
-            $siteIcon = trim((string) $post['site_icon']);
+        if ($input->siteIcon !== null) {
+            $siteIcon = trim($input->siteIcon);
             if ($siteIcon !== '' && !preg_match('/^fa-[a-z0-9-]{1,40}$/', $siteIcon)) {
                 throw new InvalidArgumentException('图标名称格式无效');
             }
-            $post['site_icon'] = $siteIcon;
+            $values['site_icon'] = $siteIcon;
         }
-        if (isset($post['admin_qq'])) {
-            $adminQq = trim((string) $post['admin_qq']);
+        if ($input->adminQq !== null) {
+            $adminQq = trim($input->adminQq);
             if ($adminQq !== '' && !preg_match('/^\d{5,12}$/', $adminQq)) {
                 throw new InvalidArgumentException('管理员 QQ 格式无效');
             }
-            $post['admin_qq'] = $adminQq;
+            $values['admin_qq'] = $adminQq;
         }
-        if (isset($post['verify_provider'])) {
-            $verifyProvider = (string) $post['verify_provider'];
-            if (!in_array($verifyProvider, ['off', 'dingxiang', 'geetest', 'turnstile'], true)) {
+        if ($input->verifyProvider !== null) {
+            if (!in_array($input->verifyProvider, ['off', 'dingxiang', 'geetest', 'turnstile'], true)) {
                 throw new InvalidArgumentException('人机验证平台无效');
             }
         }
-        $keyFields = [
-            'turnstile_sitekey' => 'Turnstile Site Key',
-            'turnstile_secretkey' => 'Turnstile Secret Key',
-            'geetest_captcha_id' => '极验 Captcha ID',
-            'geetest_captcha_key' => '极验 Captcha Key',
-            'dingxiang_app_id' => '顶象 App ID',
-            'dingxiang_app_secret' => '顶象 App Secret',
+        $keyFieldValues = [
+            'turnstile_sitekey' => [$input->turnstileSitekey, 'Turnstile Site Key'],
+            'turnstile_secretkey' => [$input->turnstileSecretkey, 'Turnstile Secret Key'],
+            'geetest_captcha_id' => [$input->geetestCaptchaId, '极验 Captcha ID'],
+            'geetest_captcha_key' => [$input->geetestCaptchaKey, '极验 Captcha Key'],
+            'dingxiang_app_id' => [$input->dingxiangAppId, '顶象 App ID'],
+            'dingxiang_app_secret' => [$input->dingxiangAppSecret, '顶象 App Secret'],
         ];
-        foreach ($keyFields as $field => $label) {
-            if (!isset($post[$field])) {
+        foreach ($keyFieldValues as $field => [$fieldValue, $label]) {
+            if ($fieldValue === null) {
                 continue;
             }
-            $value = trim((string) $post[$field]);
+            $value = trim($fieldValue);
             if ($value !== '' && !preg_match('/^[A-Za-z0-9._-]{1,200}$/', $value)) {
                 throw new InvalidArgumentException($label . ' 格式无效');
             }
-            $post[$field] = $value;
+            $values[$field] = $value;
         }
-        if (isset($post['dingxiang_api_server'])) {
-            $server = trim((string) $post['dingxiang_api_server']);
+        if ($input->dingxiangApiServer !== null) {
+            $server = trim($input->dingxiangApiServer);
             if ($server !== '') {
                 if (!filter_var($server, FILTER_VALIDATE_URL) || !preg_match('/^https?:\/\//i', $server)) {
                     throw new InvalidArgumentException('顶象 API Server 格式无效');
                 }
                 $server = rtrim($server, '/');
             }
-            $post['dingxiang_api_server'] = $server;
+            $values['dingxiang_api_server'] = $server;
         }
-        if (isset($post['verify_provider']) && $post['verify_provider'] !== 'off') {
+        if ($input->verifyProvider !== null && $input->verifyProvider !== 'off') {
             $requirements = [
                 'turnstile' => [['turnstile_sitekey', 'Site Key'], ['turnstile_secretkey', 'Secret Key']],
                 'geetest' => [['geetest_captcha_id', 'Captcha ID'], ['geetest_captcha_key', 'Captcha Key']],
                 'dingxiang' => [['dingxiang_app_id', 'App ID'], ['dingxiang_app_secret', 'App Secret']],
             ];
-            $provider = (string) $post['verify_provider'];
-            foreach (($requirements[$provider] ?? []) as $requirement) {
-                if (trim((string) ($post[$requirement[0]] ?? '')) === '') {
+            foreach ($requirements[$input->verifyProvider] as $requirement) {
+                $value = $values[$requirement[0]] ?? '';
+                if (trim(is_scalar($value) ? (string) $value : '') === '') {
                     throw new InvalidArgumentException('启用该验证平台前请填写 ' . $requirement[1]);
                 }
             }
         }
-        if (isset($post['message_rate_limit'])) {
-            $limit = trim((string) $post['message_rate_limit']);
+        if ($input->messageRateLimit !== null) {
+            $limit = trim($input->messageRateLimit);
             if (!preg_match('/^\d{1,4}$/', $limit) || intval($limit) > 1000) {
                 throw new InvalidArgumentException('消息发送频率限制无效');
             }
-            $post['message_rate_limit'] = (string) intval($limit);
+            $values['message_rate_limit'] = (string) intval($limit);
         }
-        if (isset($post['ip_type'])) {
-            $ipType = filter_var($post['ip_type'], FILTER_VALIDATE_INT);
+        if ($input->ipType !== null) {
+            $ipType = filter_var($input->ipType, FILTER_VALIDATE_INT);
             if ($ipType === false || !in_array($ipType, [0, 1, 2], true)) {
                 throw new InvalidArgumentException('访客 IP 来源无效');
             }
-            $post['ip_type'] = (string) $ipType;
+            $values['ip_type'] = (string) $ipType;
         }
-        if (isset($post['trusted_proxy_ips'])) {
-            $raw = trim((string) $post['trusted_proxy_ips']);
+        if ($input->trustedProxyIps !== null) {
+            $raw = trim($input->trustedProxyIps);
             $trusted = [];
             $parts = $raw === '' ? [] : (preg_split('/[\s,;|]+/', $raw) ?: []);
             foreach ($parts as $proxyIp) {
@@ -179,21 +180,20 @@ final class SettingsAdminService
                 }
                 $trusted[$proxyIp] = true;
             }
-            $post['trusted_proxy_ips'] = implode(',', array_keys($trusted));
+            $values['trusted_proxy_ips'] = implode(',', array_keys($trusted));
         }
-        unset($post['csrf_token']);
         $settings = new Settings($this->db);
-        foreach ($post as $key => $value) {
+        foreach ($values as $key => $value) {
             $settings->set((string) $key, $value);
         }
     }
 
-    public function saveAccount(array $post, array $conf): array
+    public function saveAccount(AdminAccountSaveInput $input, array $conf): array
     {
-        $user = trim((string) ($post['user'] ?? ''));
-        $oldPwd = (string) ($post['oldpwd'] ?? '');
-        $newPwd = (string) ($post['newpwd'] ?? '');
-        $newPwd2 = (string) ($post['newpwd2'] ?? '');
+        $user = trim($input->user);
+        $oldPwd = $input->oldPwd;
+        $newPwd = $input->newPwd;
+        $newPwd2 = $input->newPwd2;
         if ($user === '') {
             return ['ok' => false, 'msg' => '用户名不能为空！'];
         }

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Update;
 
+use Throwable;
+use RuntimeException;
 use PDO;
 use RainbowDrive\Database\ConnectionInterface;
-use RuntimeException;
-use Throwable;
 
 final class DatabaseMigrator
 {
@@ -199,19 +199,6 @@ final class DatabaseMigrator
             : 'REPLACE INTO `pre_config` (`k`, `v`) VALUES (:k, :v)';
 
         return $this->execSql($sql, [':k' => 'version', ':v' => $version]) !== false;
-    }
-
-    public function markAllAsExecuted(): int
-    {
-        $pending = $this->getPendingMigrations();
-        $count = 0;
-        foreach ($pending as $migration) {
-            if ($this->recordExecuted($migration['version'])) {
-                $count++;
-            }
-        }
-
-        return $count;
     }
 
     private function recordExecuted(string $version): bool

@@ -81,29 +81,24 @@ final class MessageService
         ));
     }
 
-    public function checkUserMessageRate(int $uid, string $verifyPayload = ''): array
+    public function checkUserMessageRate(int $uid, string $verifyPayload = ''): MessageRateResult
     {
         $limit = $this->messageRateLimit();
         if ($limit <= 0 || $this->userRecentMessageCount($uid) < $limit) {
-            return ['allowed' => true];
+            return MessageRateResult::allowed();
         }
         if (!Security::humanVerifyEnabled($this->conf)) {
-            return ['allowed' => false, 'code' => 'rate_limited', 'msg' => '发送过于频繁，请稍后再试。'];
+            return MessageRateResult::blocked('rate_limited', '发送过于频繁，请稍后再试。');
         }
         if (!Security::humanVerifyVerify($verifyPayload, 'message', $this->conf)) {
-            return ['allowed' => false, 'code' => 'verify_required', 'msg' => '请完成人机验证后继续发送。'];
+            return MessageRateResult::blocked('verify_required', '请完成人机验证后继续发送。');
         }
-        return ['allowed' => true];
+        return MessageRateResult::allowed();
     }
 
-    public function adminAvatarInfo(): array
+    public function adminAvatarInfo(): MessageAvatar
     {
         return MessageFormatter::avatarInfo($this->conf);
-    }
-
-    public function adminAvatarUrl(): string
-    {
-        return $this->adminAvatarInfo()['url'];
     }
 
     public function unreadMessages(int $uid): int
@@ -119,62 +114,51 @@ final class MessageService
         ));
     }
 
-    public function markThreadRead(int $uid, array $thread): int
+    public function markThreadRead(int $uid, MessageThread $thread): int
     {
-        $ids = [];
-        foreach ($thread as $row) {
-            if (
-                ($row['recipient_role'] ?? '') === MessageRole::USER->value
-                && intval($row['recipient_uid'] ?? 0) === $uid
-                && intval($row['is_read'] ?? 0) === MessageState::UNREAD
-            ) {
-                $ids[] = intval($row['id']);
-            }
-        }
+        $ids = $thread->unreadIdsFor(MessageRole::USER, $uid);
         return $ids === [] ? 0 : $this->threads->markAsRead($ids);
     }
 
-    public function findMessageRoot(array $message): array
+    public function findMessageRoot(MessageRecord $message): MessageRecord
     {
         return $this->threads->findMessageRoot($message);
     }
 
-    public function resolveMessageRoot(int $messageId): ?array
+    public function resolveMessageRoot(int $messageId): ?MessageRecord
     {
         return $this->threads->resolveMessageRoot($messageId);
     }
 
-    public function collectMessageThread(int $rootId, int $uid, bool $includeDeleted = false): array
+    public function collectMessageThread(int $rootId, int $uid, bool $includeDeleted = false): MessageThread
     {
         return $this->threads->collectMessageThread($rootId, $uid, $includeDeleted);
     }
 
-    public function getThreadForUser(int $messageId, int $uid, bool $includeDeleted = false): array
+    public function getThreadForUser(int $messageId, int $uid, bool $includeDeleted = false): MessageThreadLookup
     {
         return $this->threads->getThreadForUser($messageId, $uid, $includeDeleted);
     }
 
-    public function deleteThreadForUser(int $messageId, int $uid): array
+    public function deleteThreadForUser(int $messageId, int $uid): MessageDeleteResult
     {
         return $this->threads->deleteThreadForUser($messageId, $uid);
     }
-
     public function userConversations(int $uid): array
     {
         return $this->threads->userConversations($uid);
     }
-
     public function adminConversations(): array
     {
         return $this->threads->adminConversations();
     }
 
-    public function adminThread(int $messageId): array
+    public function adminThread(int $messageId): MessageThreadLookup
     {
         return $this->threads->adminThread($messageId);
     }
 
-    public function deleteAdminThread(int $messageId): array
+    public function deleteAdminThread(int $messageId): MessageDeleteResult
     {
         return $this->threads->deleteAdminThread($messageId);
     }
@@ -183,5 +167,4 @@ final class MessageService
     {
         $this->threads->normalizeMessageThreads();
     }
-
 }

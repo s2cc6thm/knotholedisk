@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Mail;
 
+use Throwable;
 use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\Logger;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Support\Http;
-use Throwable;
 
 class EmailVerify
 {
@@ -78,7 +79,8 @@ class EmailVerify
                 ]
             );
             if ($inserted === false) {
-                return ['code' => ApiCode::ERROR->value, 'msg' => '发送失败：' . ($this->db->error() ?? '数据库写入失败')];
+                Logger::error('Email verification code insert failed: ' . (string) $this->db->error());
+                return ['code' => ApiCode::ERROR->value, 'msg' => '验证码发送失败，请稍后重试'];
             }
 
             $sendResult = $this->emailSender->sendVerifyCode($email, $code, $type);
@@ -86,9 +88,11 @@ class EmailVerify
                 return ['code' => ApiCode::OK->value, 'msg' => '验证码已发送，请查收邮件'];
             }
 
-            return ['code' => ApiCode::ERROR->value, 'msg' => '邮件发送失败：' . $this->emailSender->getError()];
+            Logger::error('Email verification send failed: ' . (string) $this->emailSender->getError());
+            return ['code' => ApiCode::ERROR->value, 'msg' => '邮件发送失败，请检查邮箱配置后重试'];
         } catch (Throwable $e) {
-            return ['code' => ApiCode::ERROR->value, 'msg' => '发送失败：' . $e->getMessage()];
+            Logger::error('Email verification send error: ' . $e->getMessage());
+            return ['code' => ApiCode::ERROR->value, 'msg' => '验证码发送失败，请稍后重试'];
         }
     }
 
@@ -125,12 +129,14 @@ class EmailVerify
                 [':id' => $record['id']]
             );
             if ($updated === false) {
-                return ['code' => ApiCode::ERROR->value, 'msg' => '验证失败：' . ($this->db->error() ?? '状态更新失败')];
+                Logger::error('Email verification status update failed: ' . (string) $this->db->error());
+                return ['code' => ApiCode::ERROR->value, 'msg' => '验证码校验失败，请稍后重试'];
             }
 
             return ['code' => ApiCode::OK->value, 'msg' => '验证成功'];
         } catch (Throwable $e) {
-            return ['code' => ApiCode::ERROR->value, 'msg' => '验证失败：' . $e->getMessage()];
+            Logger::error('Email verification failed: ' . $e->getMessage());
+            return ['code' => ApiCode::ERROR->value, 'msg' => '验证码校验失败，请稍后重试'];
         }
     }
 

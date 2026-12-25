@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Tests\Unit;
 
+use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\Billing\OrderService;
 use RainbowDrive\Billing\EpaySigner;
@@ -145,12 +146,12 @@ final class OrderServiceTest extends TestCase
         ];
         $dbZero = $this->fakeDb($order, null, 0);
         $resZero = (new OrderService($dbZero))->rejectOrder(11, '未收到款项', '管理员');
-        $this->assertSame(ApiCode::ERROR->value, $resZero['code']);
+        $this->assertSame(ApiCode::ERROR->value, $resZero->code);
         $this->assertCount(2, $dbZero->calls);
 
         $dbOne = $this->fakeDb($order, ['username' => 'alice', 'email' => ''], 1);
         $resOne = (new OrderService($dbOne))->rejectOrder(11, '未收到款项', '管理员');
-        $this->assertSame(ApiCode::OK->value, $resOne['code']);
+        $this->assertSame(ApiCode::OK->value, $resOne->code);
     }
 
     public function testApplyOrderGrantsQuotaAndCommits(): void
@@ -175,7 +176,7 @@ final class OrderServiceTest extends TestCase
         $db = $this->fakeDb($order, $user, 1);
 
         $res = (new OrderService($db))->applyOrder(20, '管理员');
-        $this->assertSame(ApiCode::OK->value, $res['code']);
+        $this->assertSame(ApiCode::OK->value, $res->code);
         $this->assertTrue($db->committed);
         $this->assertFalse($db->rolledBack);
     }

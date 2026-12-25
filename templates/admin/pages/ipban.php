@@ -22,7 +22,7 @@ return static function (array $data): void {
             <h1>IP封禁管理</h1>
         </div>
         <div class="page-actions">
-            <button type="button" class="btn btn-danger" onclick="showAddModal()"><i class="fa fa-plus"></i> 添加封禁</button>
+            <button type="button" class="btn btn-danger" data-ipban-open-add><i class="fa fa-plus"></i> 添加封禁</button>
         </div>
     </div>
     <div class="stats-grid">
@@ -85,7 +85,7 @@ return static function (array $data): void {
     </div>
     <div class="toolbar-section">
         <div class="batch-actions">
-            <button type="button" class="btn-batch delete" onclick="batchAction('del')"><i class="fa fa-trash"></i> 批量删除</button>
+            <button type="button" class="btn-batch delete" data-ipban-batch="del"><i class="fa fa-trash"></i> 批量删除</button>
         </div>
         <div class="selected-count">已选择 <span id="selectedCount">0</span> 项</div>
     </div>
@@ -137,7 +137,7 @@ return static function (array $data): void {
                         </td>
                         <td class="col-actions">
                             <div class="action-group">
-                                <button type="button" class="btn-action delete" onclick="delIpban(<?= intval($row['id'] ?? 0) ?>)" title="删除"><i class="fa fa-trash"></i></button>
+                                <button type="button" class="btn-action delete" data-ipban-delete="<?= intval($row['id'] ?? 0) ?>" title="删除"><i class="fa fa-trash"></i></button>
                             </div>
                         </td>
                     </tr>
@@ -191,11 +191,17 @@ return static function (array $data): void {
         </div>
     </div>
 </div>
-<div class="custom-modal-overlay" id="addModal">
-    <div class="custom-modal">
+<div class="custom-modal-overlay" id="addModal" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+    <div class="custom-modal" role="document">
         <div class="custom-modal-header modal-header-danger">
-            <h4><i class="fa fa-ban"></i> 添加IP封禁</h4>
-            <button type="button" class="custom-modal-close" onclick="closeAddModal()">&times;</button>
+            <div class="custom-modal-heading">
+                <span class="custom-modal-icon"><i class="fa fa-ban" aria-hidden="true"></i></span>
+                <div class="custom-modal-heading-copy">
+                    <h4 id="addModalTitle">添加IP封禁</h4>
+                    <p>填写 IPv4 地址、封禁时长与原因备注</p>
+                </div>
+            </div>
+            <button type="button" class="custom-modal-close" data-ipban-close-add aria-label="关闭">&times;</button>
         </div>
         <div class="custom-modal-body">
             <form id="addForm">
@@ -223,8 +229,8 @@ return static function (array $data): void {
             </form>
         </div>
         <div class="custom-modal-footer">
-            <button type="button" class="btn btn-secondary" onclick="closeAddModal()">取消</button>
-            <button type="button" class="btn btn-danger" onclick="addIpban()"><i class="fa fa-ban"></i> 确认封禁</button>
+            <button type="button" class="btn btn-secondary" data-ipban-close-add>取消</button>
+            <button type="button" class="btn btn-danger" data-ipban-add><i class="fa fa-ban"></i> 确认封禁</button>
         </div>
     </div>
 </div>

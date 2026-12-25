@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RainbowDrive\User;
 
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\File\FileRecord;
 
 final class FileActionService
 {
@@ -12,30 +13,33 @@ final class FileActionService
     {
     }
 
-    public function findById(int $id): array|false
+    public function findById(int $id): ?FileRecord
     {
-        return $this->db->getRow('SELECT * FROM pre_file WHERE id=:id', [':id' => $id]);
+        $row = $this->db->getRow('SELECT * FROM pre_file WHERE id=:id', [':id' => $id]);
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
 
-    public function findByHash(string $hash): array|false
+    public function findByHash(string $hash): ?FileRecord
     {
-        return $this->db->getRow('SELECT * FROM pre_file WHERE hash=:hash', [':hash' => $hash]);
+        $row = $this->db->getRow('SELECT * FROM pre_file WHERE hash=:hash', [':hash' => $hash]);
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
 
-    public function findOwnedByHash(string $hash, int $uid): array|false
+    public function findOwnedByHash(string $hash, int $uid): ?FileRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             'SELECT id FROM pre_file WHERE hash=:hash AND uid=:uid LIMIT 1',
             [':hash' => $hash, ':uid' => $uid]
         );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
 
-    public function toggleHide(array $row): int
+    public function toggleHide(FileRecord $row): int
     {
-        $newHide = intval($row['hide'] ?? 0) === 1 ? 0 : 1;
+        $newHide = $row->hide === 1 ? 0 : 1;
         $this->db->exec(
             'UPDATE pre_file SET hide=:hide WHERE id=:id',
-            [':hide' => $newHide, ':id' => intval($row['id'] ?? 0)]
+            [':hide' => $newHide, ':id' => $row->id]
         );
         return $newHide;
     }

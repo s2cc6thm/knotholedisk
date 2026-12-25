@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Tests\Unit;
 
+use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\User\TrafficAnomalyService;

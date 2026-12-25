@@ -4,7 +4,10 @@
   let countdown = 0;
   let countdownTimer = null;
   const emailEnabled = document.body.getAttribute('data-email-enabled') === '1';
-  const defaultBtnHtml = $('<div>').html('<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2.5l7.5 3v5.4c0 4.9-3.1 9.1-7.5 10.6-4.4-1.5-7.5-5.7-7.5-10.6V5.5l7.5-3zm0 2.16L6.5 6.72v4.18c0 3.95 2.4 7.4 5.5 8.74 3.1-1.34 5.5-4.79 5.5-8.74V6.72L12 4.66z"/></svg>').html();
+  const defaultBtnHtml = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" ' +
+    'aria-hidden="true"><path d="M12 2.5l7.5 3v5.4c0 4.9-3.1 9.1-7.5 10.6-4.4-1.5-7.5-5.7-7.5-10.6' +
+    'V5.5l7.5-3zm0 2.16L6.5 6.72v4.18c0 3.95 2.4 7.4 5.5 8.74 3.1-1.34 5.5-4.79 5.5-8.74V6.72' +
+    'L12 4.66z"/></svg>';
   const loadingBtnHtml = '<span class="auth-spinner" aria-hidden="true"></span><span>正在创建...</span>';
 
   function startCountdown() {
@@ -64,9 +67,10 @@
       return;
     }
     const btn = $('#btnSendCode');
-    if (window.CBVerify && window.CBVerify.isEnabled()) {
+    const verifyApi = window.KD && window.KD.CBVerify;
+    if (verifyApi && verifyApi.isEnabled()) {
       btn.prop('disabled', true).html('请完成验证...');
-      window.CBVerify.open({
+      verifyApi.open({
         action: 'register_code',
         title: '获取验证码验证',
         description: '请完成人机验证后发送邮箱验证码'

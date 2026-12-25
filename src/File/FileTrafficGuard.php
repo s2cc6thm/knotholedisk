@@ -6,10 +6,12 @@ namespace RainbowDrive\File;
 
 use RainbowDrive\Core\ApiCode;
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\Http\Response;
 use RainbowDrive\Support\Http;
 use RainbowDrive\Support\StatusPage;
 use RainbowDrive\User\AnomalyRole;
 use RainbowDrive\User\QuotaAlertService;
+use RainbowDrive\User\QuotaCheckResult;
 use RainbowDrive\User\QuotaResource;
 use RainbowDrive\User\QuotaService;
 use RainbowDrive\User\TrafficAccessType;
@@ -36,47 +38,47 @@ final class FileTrafficGuard
         $this->traffic = new TrafficService($db, $conf);
     }
 
-    public function checkOwnerQuota(int $ownerUid, int $trafficSize): array
+    public function checkOwnerQuota(int $ownerUid, int $trafficSize): QuotaCheckResult
     {
         if ($ownerUid <= 0) {
-            return ['code' => ApiCode::OK->value];
+            return QuotaCheckResult::allowed();
         }
         $ownerRow = $this->pageRepo->findUserByUid($ownerUid);
         if (!is_array($ownerRow)) {
-            return ['code' => ApiCode::OK->value];
+            return QuotaCheckResult::allowed();
         }
-        return $this->quota->checkQuota($ownerRow, false, QuotaResource::TRAFFIC, $trafficSize);
+        return $this->quota->evaluateQuota($ownerRow, false, QuotaResource::TRAFFIC, $trafficSize);
     }
 
     public function enforceVisitorAnomalyPolicy(
-        array $fileRow,
+        FileRecord $fileRow,
         int $ownerUid,
         int $visitorUid,
         string $visitorIp,
         string $logContext
-    ): void {
+    ): ?Response {
         $banCheck = $this->anomalyService->checkGuestQuotaWithBan($visitorIp);
         if (($banCheck['code'] ?? 0) !== ApiCode::OK->value) {
-            $this->renderBannedPage((string) ($banCheck['msg'] ?? ''));
+            return $this->bannedResponse((string) ($banCheck['msg'] ?? ''));
         }
         if ((int) ($this->conf['traffic_anomaly_detection'] ?? 0) !== 1) {
-            return;
+            return null;
         }
         $anomaly = $this->anomalyService->detect($visitorUid > 0 ? $visitorUid : null, $visitorUid === 0 ? $visitorIp : null);
         if (is_array($anomaly) && !empty($anomaly['is_anomaly'])) {
-            $this->handleAnomalyDetected($fileRow, $ownerUid, $visitorUid, $visitorIp, $anomaly, $logContext);
-            return;
+            return $this->handleAnomalyDetected($fileRow, $ownerUid, $visitorUid, $visitorIp, $anomaly, $logContext);
         }
         if ($ownerUid > 0) {
             $ownerAnomaly = $this->anomalyService->detect(null, null, null, null, null, $ownerUid);
             if (is_array($ownerAnomaly) && !empty($ownerAnomaly['is_anomaly'])) {
-                $this->alerts->notifyTrafficAnomalyAlert($ownerUid, $ownerAnomaly, AnomalyRole::OWNER, (string) $fileRow['name']);
+                $this->alerts->notifyTrafficAnomalyAlert($ownerUid, $ownerAnomaly, AnomalyRole::OWNER, $fileRow->name);
             }
         }
+        return null;
     }
 
     public function chargeAndLog(
-        array $fileRow,
+        FileRecord $fileRow,
         string $storedHash,
         int $ownerUid,
         int $visitorUid,
@@ -96,11 +98,11 @@ final class FileTrafficGuard
         $logId = 0;
         if ((int) ($this->conf['traffic_log_enabled'] ?? 0) === 1) {
             $logged = $this->traffic->logUsage(
-                (int) $fileRow['id'],
+                $fileRow->id,
                 $storedHash,
-                (string) $fileRow['name'],
-                (int) $fileRow['size'],
-                (string) $fileRow['type'],
+                $fileRow->name,
+                $fileRow->size,
+                $fileRow->type,
                 $ownerUid,
                 $visitorUid,
                 $visitorIp,
@@ -128,13 +130,13 @@ final class FileTrafficGuard
     }
 
     private function handleAnomalyDetected(
-        array $fileRow,
+        FileRecord $fileRow,
         int $ownerUid,
         int $visitorUid,
         string $visitorIp,
         array $anomaly,
         string $logContext
-    ): void {
+    ): ?Response {
         FileDelivery::writeLog(sprintf(
             'Traffic anomaly detected%s - UID:%d, IP:%s, AccessCount:%d, TotalTraffic:%d, Reason:%s',
             $logContext !== '' ? ' (' . $logContext . ')' : '',
@@ -145,7 +147,7 @@ final class FileTrafficGuard
             (string) ($anomaly['anomaly_reason'] ?? '')
         ));
         if ($ownerUid > 0) {
-            $this->alerts->notifyTrafficAnomalyAlert($ownerUid, $anomaly, AnomalyRole::OWNER, (string) $fileRow['name']);
+            $this->alerts->notifyTrafficAnomalyAlert($ownerUid, $anomaly, AnomalyRole::OWNER, $fileRow->name);
         }
         if ($visitorUid === 0) {
             $banReason = sprintf(
@@ -162,7 +164,7 @@ final class FileTrafficGuard
                 'avg_traffic' => $anomaly['avg_traffic'] ?? 0,
                 'anomaly_reason' => $anomaly['anomaly_reason'] ?? '',
             ]);
-            $this->renderBannedPage('您的IP已被临时封禁，原因：' . $banReason . '，解封时间：' . date('Y-m-d H:i:s', time() + $banDuration));
+            return $this->bannedResponse('您的IP已被临时封禁，原因：' . $banReason . '，解封时间：' . date('Y-m-d H:i:s', time() + $banDuration));
         }
         if ((int) ($this->conf['user_anomaly_ban_enabled'] ?? 0) === 1) {
             $banDuration = isset($this->conf['user_anomaly_ban_duration']) ? (int) $this->conf['user_anomaly_ban_duration'] : 86400;
@@ -175,15 +177,17 @@ final class FileTrafficGuard
                 (string) ($anomaly['anomaly_reason'] ?? ''),
                 $banDuration
             ));
-            $this->alerts->notifyTrafficAnomalyAlert($visitorUid, $anomaly, AnomalyRole::VISITOR, (string) $fileRow['name'], $banEnd);
-            setcookie('user_token', '', [
-                'expires' => time() - 3600,
-                'path' => '/',
-                'secure' => Http::isHttps(),
-                'httponly' => true,
-                'samesite' => 'Lax',
-            ]);
-            StatusPage::render([
+            $this->alerts->notifyTrafficAnomalyAlert($visitorUid, $anomaly, AnomalyRole::VISITOR, $fileRow->name, $banEnd);
+            $cookie = ['user_token='];
+            $cookie[] = 'expires=' . gmdate('D, d M Y H:i:s', time() - 3600) . ' GMT';
+            $cookie[] = 'Max-Age=0';
+            $cookie[] = 'path=/';
+            if (Http::isHttps()) {
+                $cookie[] = 'secure';
+            }
+            $cookie[] = 'HttpOnly';
+            $cookie[] = 'SameSite=Lax';
+            return StatusPage::response([
                 'code' => 403,
                 'badge' => '403',
                 'tone' => 'danger',
@@ -192,14 +196,15 @@ final class FileTrafficGuard
                 'message' => '您的账号因检测到异常流量行为已被临时封禁，原因：'
                     . (string) ($anomaly['anomaly_reason'] ?? '')
                     . '（' . (int) ($anomaly['window_minutes'] ?? 0) . '分钟内访问' . (int) ($anomaly['access_count'] ?? 0) . '次），解封时间：' . $banEnd,
-            ]);
+            ])->withHeader('Set-Cookie', implode('; ', $cookie));
         }
-        $this->alerts->notifyTrafficAnomalyAlert($visitorUid, $anomaly, AnomalyRole::VISITOR, (string) $fileRow['name']);
+        $this->alerts->notifyTrafficAnomalyAlert($visitorUid, $anomaly, AnomalyRole::VISITOR, $fileRow->name);
+        return null;
     }
 
-    private function renderBannedPage(string $message): never
+    private function bannedResponse(string $message): Response
     {
-        StatusPage::render([
+        return StatusPage::response([
             'code' => 403,
             'badge' => '403',
             'tone' => 'danger',

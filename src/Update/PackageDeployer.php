@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Update;
 
-use FilesystemIterator;
 use RecursiveDirectoryIterator;
+use FilesystemIterator;
 use RecursiveIteratorIterator;
 
 final class PackageDeployer

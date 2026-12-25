@@ -1,0 +1,70 @@
+.recycle-cron-page .recycle-cron-config-form {
+  display: grid;
+  gap: 12px;
+}
+
+.recycle-cron-page .recycle-cron-config-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(140px, 180px) minmax(130px, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.recycle-cron-page .recycle-cron-config-row label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.recycle-cron-page .recycle-cron-config-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recycle-cron-page .recycle-cron-config-control .form-control {
+  min-width: 0;
+}
+
+.recycle-cron-page .recycle-cron-config-due {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.recycle-cron-page .recycle-cron-config-actions {
+  padding-top: 4px;
+}
+
+.recycle-cron-page .recycle-cron-log-wrap {
+  overflow-x: auto;
+}
+
+.recycle-cron-page .recycle-cron-log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.recycle-cron-page .recycle-cron-log-table th,
+.recycle-cron-page .recycle-cron-log-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+  vertical-align: top;
+}
+
+.recycle-cron-page .recycle-cron-log-table th {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .recycle-cron-page .recycle-cron-config-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .recycle-cron-page .recycle-cron-config-control {
+    max-width: 220px;
+  }
+}

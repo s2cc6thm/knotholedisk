@@ -15,7 +15,7 @@ return static function (array $data): void {
         <div class="cb-page-hero-title">
             <span class="cb-eyebrow"><i class="fa fa-cloud"></i> 文件管理</span>
             <h1 id="drive-title">我的网盘</h1>
-            <p>文件、文件夹与共享内容都在这里统一管理。</p>
+            <p>文件、文件夹与共享内容都在这里统一管理，长按列表左侧拖动点可上下排序。</p>
         </div>
         <div class="cb-page-hero-actions">
             <span class="ol-chip">当前目录 <b id="drive-total">0</b> 项</span>
@@ -45,7 +45,7 @@ return static function (array $data): void {
             <thead>
                 <tr><th><input type="checkbox" id="check-all" class="item-checkbox" aria-label="全选"></th><th>名称</th><th>大小</th><th>修改时间</th><th>操作</th></tr>
             </thead>
-            <tbody id="file-list-body"><tr><td colspan="5" class="empty-state"><i class="fa fa-spinner fa-spin"></i><p>加载中...</p></td></tr></tbody>
+            <tbody id="file-list-body"><tr class="loading-row"><td colspan="5"><div class="empty-state is-loading"><i class="fa fa-spinner fa-spin" aria-hidden="true"></i><p>加载中...</p></div></td></tr></tbody>
         </table>
     </main>
 </div>

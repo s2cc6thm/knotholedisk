@@ -12,12 +12,13 @@ final class FolderRepository
     {
     }
 
-    public function findById(int $folderId, int $uid): array|false
+    public function findById(int $folderId, int $uid): ?FolderRecord
     {
-        return $this->db->getRow('SELECT * FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1', [':id' => $folderId, ':uid' => $uid]);
+        $row = $this->db->getRow('SELECT * FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1', [':id' => $folderId, ':uid' => $uid]);
+        return is_array($row) ? FolderRecord::fromRow($row) : null;
     }
 
-    public function findByName(int $uid, int $parentId, string $name, int $excludeId = 0): array|false
+    public function findByName(int $uid, int $parentId, string $name, int $excludeId = 0): ?FolderRecord
     {
         $sql = 'SELECT * FROM pre_folder WHERE uid=:uid AND parent_id=:pid AND name=:name';
         $params = [':uid' => $uid, ':pid' => $parentId, ':name' => $name];
@@ -25,48 +26,68 @@ final class FolderRepository
             $sql .= ' AND folder_id!=:id';
             $params[':id'] = $excludeId;
         }
-        return $this->db->getRow($sql . ' LIMIT 1', $params);
+        $row = $this->db->getRow($sql . ' LIMIT 1', $params);
+        return is_array($row) ? FolderRecord::fromRow($row) : null;
     }
 
-    public function findSharedByKey(string $shareKey): array|false
+    public function findSharedByKey(string $shareKey): ?FolderRecord
     {
-        return $this->db->getRow('SELECT * FROM pre_folder WHERE share_key=:key LIMIT 1', [':key' => $shareKey]);
+        $row = $this->db->getRow('SELECT * FROM pre_folder WHERE share_key=:key LIMIT 1', [':key' => $shareKey]);
+        return is_array($row) ? FolderRecord::fromRow($row) : null;
     }
 
+    /**
+     * @return list<FolderRecord>
+     */
     public function listByParent(int $uid, int $parentId): array
     {
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             'SELECT * FROM pre_folder WHERE uid=:uid AND parent_id=:pid ORDER BY sort ASC, name ASC, folder_id ASC',
             [':uid' => $uid, ':pid' => $parentId]
-        ) ?: [];
+        ));
     }
 
+    /**
+     * @return list<FolderRecord>
+     */
     public function search(int $uid, string $keyword): array
     {
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             'SELECT * FROM pre_folder WHERE uid=:uid AND name LIKE :kw ORDER BY sort ASC, folder_id DESC',
             [':uid' => $uid, ':kw' => '%' . $keyword . '%']
-        ) ?: [];
+        ));
     }
 
+    /**
+     * @return list<FolderRecord>
+     */
     public function listAllForLabel(int $uid): array
     {
-        return $this->db->getAll('SELECT folder_id,parent_id,name FROM pre_folder WHERE uid=:uid ORDER BY name ASC', [':uid' => $uid]) ?: [];
+        return $this->hydrateAll($this->db->getAll(
+            'SELECT folder_id,parent_id,name FROM pre_folder WHERE uid=:uid ORDER BY name ASC',
+            [':uid' => $uid]
+        ));
     }
 
+    /**
+     * @return list<FolderRecord>
+     */
     public function listShared(int $uid, int $limit): array
     {
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_folder WHERE uid=:uid AND NULLIF(share_key,'') IS NOT NULL ORDER BY folder_id DESC LIMIT {$limit}",
             [':uid' => $uid]
-        ) ?: [];
+        ));
     }
 
+    /**
+     * @return list<int>
+     */
     public function childIds(int $uid, int $parentId): array
     {
-        $rows = $this->db->getAll('SELECT folder_id FROM pre_folder WHERE uid=:uid AND parent_id=:pid', [':uid' => $uid, ':pid' => $parentId]) ?: [];
+        $rows = $this->db->getAll('SELECT folder_id FROM pre_folder WHERE uid=:uid AND parent_id=:pid', [':uid' => $uid, ':pid' => $parentId]);
         $ids = [];
-        foreach ($rows as $row) {
+        foreach (is_array($rows) ? $rows : [] as $row) {
             $id = intval($row['folder_id'] ?? 0);
             if ($id > 0) {
                 $ids[] = $id;
@@ -75,9 +96,12 @@ final class FolderRepository
         return $ids;
     }
 
+    /**
+     * @return list<int>
+     */
     public function treeIds(int $uid, int $folderId): array
     {
-        if (!is_array($this->findById($folderId, $uid))) {
+        if ($this->findById($folderId, $uid) === null) {
             return [];
         }
         $ids = [$folderId];
@@ -99,6 +123,9 @@ final class FolderRepository
         return $ids;
     }
 
+    /**
+     * @return list<FolderPathNode>
+     */
     public function path(int $uid, int $folderId): array
     {
         $path = [];
@@ -109,12 +136,9 @@ final class FolderRepository
             if (!is_array($row)) {
                 break;
             }
-            array_unshift($path, [
-                'folder_id' => intval($row['folder_id']),
-                'parent_id' => intval($row['parent_id']),
-                'name' => (string) $row['name'],
-            ]);
-            $current = intval($row['parent_id']);
+            $node = FolderPathNode::fromRow($row);
+            array_unshift($path, $node);
+            $current = $node->parentId;
             $guard++;
         }
         return $path;
@@ -198,6 +222,9 @@ final class FolderRepository
         ) !== false;
     }
 
+    /**
+     * @param array<string, mixed> $share
+     */
     public function updateShare(int $folderId, int $uid, array $share): bool
     {
         return $this->db->exec(
@@ -213,6 +240,9 @@ final class FolderRepository
         ) !== false;
     }
 
+    /**
+     * @param list<int> $folderIds
+     */
     public function deleteByIds(int $uid, array $folderIds): bool
     {
         if ($folderIds === []) {
@@ -220,7 +250,7 @@ final class FolderRepository
         }
         $marks = [];
         $params = [':uid' => $uid];
-        foreach (array_values($folderIds) as $i => $folderId) {
+        foreach ($folderIds as $i => $folderId) {
             $marks[] = ':id' . $i;
             $params[':id' . $i] = intval($folderId);
         }
@@ -234,11 +264,29 @@ final class FolderRepository
     {
         $candidate = $name;
         for ($i = 1; $i <= FileLimits::UNIQUE_NAME_MAX_ATTEMPTS; $i++) {
-            if (!$this->findByName($uid, $parentId, $candidate, $excludeId)) {
+            if ($this->findByName($uid, $parentId, $candidate, $excludeId) === null) {
                 return $candidate;
             }
             $candidate = $name . '(' . $i . ')';
         }
         return $candidate;
+    }
+
+    /**
+     * @param array<int|string, mixed>|false $rows
+     * @return list<FolderRecord>
+     */
+    private function hydrateAll(array|false $rows): array
+    {
+        if (!is_array($rows)) {
+            return [];
+        }
+        $records = [];
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $records[] = FolderRecord::fromRow($row);
+            }
+        }
+        return $records;
     }
 }

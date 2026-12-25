@@ -2,13 +2,20 @@
 
 declare(strict_types=1);
 
+/* 用户注册服务：用户名可用性检查、邮箱验证码发送与账号创建。 */
+
 namespace RainbowDrive\User;
 
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\SessionStoreInterface;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Mail\EmailCodeType;
 use RainbowDrive\Mail\EmailSender;
 use RainbowDrive\Mail\EmailVerify;
 use RainbowDrive\Support\Http;
+use RainbowDrive\User\Input\EmailCodeRequestInput;
+use RainbowDrive\User\Input\UserRegisterInput;
+use RainbowDrive\User\Input\UsernameCheckInput;
 use RainbowDrive\Support\Security;
 
 final class UserRegistrationService
@@ -16,14 +23,17 @@ final class UserRegistrationService
     private UserAuthRepository $repo;
     private EmailSender $emailSender;
     private EmailVerify $emailVerify;
+    private SessionStoreInterface $session;
 
     public function __construct(
         ConnectionInterface $db,
-        private string $clientIp
+        private string $clientIp,
+        ?SessionStoreInterface $session = null
     ) {
         $this->repo = new UserAuthRepository($db);
         $this->emailSender = EmailSender::fromDatabase($db);
         $this->emailVerify = new EmailVerify($db, $this->emailSender);
+        $this->session = $session ?? App::session();
     }
 
     public function emailEnabled(): bool
@@ -31,19 +41,19 @@ final class UserRegistrationService
         return $this->emailSender->isReady();
     }
 
-    public function checkUsername(array $post): array
+    public function checkUsername(UsernameCheckInput $input): array
     {
         if (!Http::checkRefererHost() || !Security::csrfVerify()) {
             return ['available' => false];
         }
-        $username = trim((string) ($post['check_username'] ?? ''));
+        $username = trim($input->username);
         if ($username === '' || preg_match('/^[a-zA-Z0-9_]{4,20}$/', $username) !== 1) {
             return ['available' => false];
         }
         return ['available' => !$this->repo->usernameExists($username)];
     }
 
-    public function sendCode(array $post): array
+    public function sendCode(EmailCodeRequestInput $input): array
     {
         if (!Http::checkRefererHost()) {
             return ['code' => -1, 'msg' => '请求来源非法'];
@@ -51,13 +61,13 @@ final class UserRegistrationService
         if (!Security::csrfVerify()) {
             return ['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'];
         }
-        if (Security::humanVerifyEnabled() && !Security::humanVerifyVerify(Security::humanVerifyReadPayload($post), 'register_code')) {
+        if (Security::humanVerifyEnabled() && !Security::humanVerifyVerify($input->humanVerifyPayload, 'register_code')) {
             return ['code' => -1, 'msg' => '人机验证未通过，请重试'];
         }
         if (!$this->emailEnabled()) {
             return ['code' => -1, 'msg' => '邮件功能未启用'];
         }
-        $email = trim((string) ($post['email'] ?? ''));
+        $email = trim($input->email);
         if ($email === '') {
             return ['code' => -1, 'msg' => '请输入邮箱地址'];
         }
@@ -70,7 +80,7 @@ final class UserRegistrationService
         return $this->emailVerify->sendCode($email, EmailCodeType::REGISTER->value);
     }
 
-    public function register(array $post): array
+    public function register(UserRegisterInput $input): array
     {
         if (!Http::checkRefererHost()) {
             return ['code' => -1, 'msg' => '请求来源非法'];
@@ -78,12 +88,12 @@ final class UserRegistrationService
         if (!Security::csrfVerify()) {
             return ['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'];
         }
-        $username = trim((string) ($post['username'] ?? ''));
-        $password = (string) ($post['password'] ?? '');
-        $confirmPassword = (string) ($post['confirm_password'] ?? '');
-        $nickname = trim((string) ($post['nickname'] ?? ''));
-        $email = trim((string) ($post['email'] ?? ''));
-        $emailCode = trim((string) ($post['email_code'] ?? ''));
+        $username = trim($input->username);
+        $password = $input->password;
+        $confirmPassword = $input->confirmPassword;
+        $nickname = trim($input->nickname);
+        $email = trim($input->email);
+        $emailCode = trim($input->emailCode);
         if ($username === '') {
             return ['code' => -1, 'msg' => '请输入用户名'];
         }
@@ -136,7 +146,7 @@ final class UserRegistrationService
         if (!$result) {
             return ['code' => -1, 'msg' => '注册失败，请稍后重试'];
         }
-        unset($_SESSION['csrf_token']);
+        $this->session->remove('csrf_token');
         return ['code' => 0, 'msg' => '注册成功！即将跳转到登录页面...'];
     }
 }

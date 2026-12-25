@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Api;
 
+use RainbowDrive\Billing\FilePaymentOrderRecord;
 use RainbowDrive\Billing\OrderStatus;
+use RainbowDrive\Billing\PaymentSelection;
 use RainbowDrive\Billing\PaymentType;
 use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\ShopFormatter;
+use RainbowDrive\Billing\ShopOrderRecord;
 use RainbowDrive\Core\ApiCode;
 use RainbowDrive\Database\ConnectionInterface;
 
@@ -74,45 +77,46 @@ final class CloudApiPaymentHelper
         return $methods;
     }
 
-    public function parsePayment(string $choice): array
+    public function parsePayment(string $choice): PaymentSelection
     {
         $choice = trim($choice);
         if ($choice === '') {
             ApiHelper::fail('payment 不能为空', ApiCode::INVALID_PARAM->value);
         }
         if ($choice === PaymentType::WALLET->value) {
-            return [PaymentType::WALLET->value, null];
+            return new PaymentSelection(PaymentType::WALLET, null);
         }
         $parts = explode('_', $choice, 2);
         if (count($parts) !== 2) {
             ApiHelper::fail('payment 参数无效', ApiCode::INVALID_PARAM->value);
         }
-        [$type, $method] = $parts;
+        [$typeValue, $method] = $parts;
         $labels = ShopFormatter::paymentLabels();
-        if (!in_array($type, [PaymentType::EPAY->value, PaymentType::DELAY->value], true) || !isset($labels[$method])) {
+        $type = PaymentType::tryFrom($typeValue);
+        if ($type === null || !in_array($type, [PaymentType::EPAY, PaymentType::DELAY], true) || !isset($labels[$method])) {
             ApiHelper::fail('payment 参数无效', ApiCode::INVALID_PARAM->value);
         }
-        if ($type === PaymentType::EPAY->value && !$this->epayReady()) {
+        if ($type === PaymentType::EPAY && !$this->epayReady()) {
             ApiHelper::fail('该支付方式不可用', ApiCode::ERROR->value);
         }
-        if ($type === PaymentType::DELAY->value && $this->delayQr($method) === '') {
+        if ($type === PaymentType::DELAY && $this->delayQr($method) === '') {
             ApiHelper::fail('该支付方式不可用', ApiCode::ERROR->value);
         }
-        return [$type, $method];
+        return new PaymentSelection($type, $method);
     }
 
     public function appendDelayPayInfo(
         array $formatted,
-        array $order,
+        ShopOrderRecord|FilePaymentOrderRecord $order,
         string $base,
         string $username,
         string $payPath,
         string $submitEndpoint
     ): array {
-        $pending = ((string) ($order['status'] ?? '')) === OrderStatus::PENDING_PAYMENT->value;
-        $formatted['qr_url'] = ApiHelper::qrUrl($this->delayQr((string) ($order['payment_method'] ?? '')), $base);
-        $formatted['pay_url'] = $base . $payPath . '?order=' . rawurlencode((string) $order['order_no']);
-        $formatted['amount_text'] = '¥' . number_format((float) $order['amount'], 2, '.', '');
+        $pending = $order->status === OrderStatus::PENDING_PAYMENT;
+        $formatted['qr_url'] = ApiHelper::qrUrl($this->delayQr($order->paymentMethod), $base);
+        $formatted['pay_url'] = $base . $payPath . '?order=' . rawurlencode($order->orderNo);
+        $formatted['amount_text'] = '¥' . number_format($order->amount, 2, '.', '');
         $formatted['pay_remark'] = $username;
         $formatted['client_action'] = $pending ? 'pay_then_submit_paid' : 'wait_review';
         if ($pending) {

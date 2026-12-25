@@ -1,3 +1,4 @@
+/* 管理后台仪表盘与弹窗响应式适配样式 */
 @media (max-width: 576px) {
   .popup-notice-modal-wrapper {
     padding: 14px;

@@ -50,6 +50,17 @@ final class FileWriteRepository
         return $this->updateRow($id, $uid, 'hide=:hide', [':hide' => $hide ? 1 : 0]);
     }
 
+    public function updateSort(int $id, int $uid, int $sort): bool
+    {
+        return $this->updateRow(
+            $id,
+            $uid,
+            'sort=:sort',
+            [':sort' => $sort],
+            " AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "'"
+        );
+    }
+
     public function updatePassword(int $id, int $uid, ?string $stored): bool
     {
         return $this->updateRow(

@@ -23,7 +23,19 @@
             submitReject(form, fallback);
             return;
         }
-        const content = '<div class="admin-reject-dialog"><div class="admin-reject-tip"><i class="fa fa-info-circle" aria-hidden="true"></i><span class="admin-reject-tip-text"></span></div><div class="admin-reject-field"><textarea class="admin-reject-textarea" maxlength="500"></textarea><div class="admin-reject-hint"><span>必填 · 最多 500 字</span><b class="admin-reject-count">0/500</b></div></div></div>';
+        const content = '<div class="admin-reject-dialog">' +
+            '<div class="admin-reject-tip">' +
+            '<i class="fa fa-info-circle" aria-hidden="true"></i>' +
+            '<span class="admin-reject-tip-text"></span>' +
+            '</div>' +
+            '<div class="admin-reject-field">' +
+            '<textarea class="admin-reject-textarea" maxlength="500"></textarea>' +
+            '<div class="admin-reject-hint">' +
+            '<span>必填 · 最多 500 字</span>' +
+            '<b class="admin-reject-count">0/500</b>' +
+            '</div>' +
+            '</div>' +
+            '</div>';
         const tip = button.getAttribute('data-reject-tip') || '原因会同步给用户，请尽量说明具体问题，便于对方修改后重新提交。';
         let fitDialog = null;
         window.layer.open({

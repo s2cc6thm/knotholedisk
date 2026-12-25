@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminOrderReviewInput;
+use RainbowDrive\Billing\FilePaymentOrderRecord;
 use RainbowDrive\Billing\FilePaymentService;
 use RainbowDrive\Billing\OrderService;
+use RainbowDrive\Billing\OrderStatus;
+use RainbowDrive\Billing\PaymentType;
 use RainbowDrive\Billing\ShopHelper;
+use RainbowDrive\Billing\ShopOrderRecord;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Message\MessageRole;
 use RainbowDrive\Message\MessageService;
@@ -28,20 +33,24 @@ final class OrderAdminService
             $params[':status'] = $status;
         }
         $rows = $this->db->getAll("SELECT o.*,u.username FROM pre_shop_order o LEFT JOIN pre_user u ON u.uid=o.uid WHERE {$where} ORDER BY o.id DESC LIMIT 200", $params);
-        return is_array($rows) ? $rows : [];
+        $list = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $list[] = ShopOrderRecord::fromRow($row)->toArray();
+        }
+        return $list;
     }
 
-    public function handleShopAction(string $action, int $id, string $reason, string $reviewer): string
+    public function handleShopAction(AdminOrderReviewInput $input, string $reviewer): string
     {
         $orders = new OrderService($this->db, $this->conf);
-        if ($action === 'approve') {
-            $result = $orders->applyOrder($id, $reviewer);
-        } elseif ($action === 'reject') {
-            $result = $orders->rejectOrder($id, $reason, $reviewer);
+        if ($input->action === 'approve') {
+            $result = $orders->applyOrder($input->id, $reviewer);
+        } elseif ($input->action === 'reject') {
+            $result = $orders->rejectOrder($input->id, $input->reason, $reviewer);
         } else {
             return '';
         }
-        return (string) ($result['msg'] ?? '');
+        return $result->msg;
     }
 
     public function fileList(string $status): array
@@ -56,26 +65,33 @@ final class OrderAdminService
             "SELECT o.*,f.name,f.hash,u.username,u.nickname,u.email FROM pre_file_payment_order o LEFT JOIN pre_file f ON f.id=o.file_id LEFT JOIN pre_user u ON u.uid=o.buyer_uid WHERE {$where} ORDER BY o.id DESC LIMIT 200",
             $params
         );
-        return is_array($rows) ? $rows : [];
+        $list = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $list[] = FilePaymentOrderRecord::fromRow($row)->toArray();
+        }
+        return $list;
     }
 
-    public function handleFileAction(array $post, string $reviewer, string $siteTitle): string
+    public function handleFileAction(AdminOrderReviewInput $input, string $reviewer, string $siteTitle): string
     {
-        $id = intval($post['id'] ?? 0);
-        $action = (string) ($post['action'] ?? '');
+        $id = $input->id;
         $row = $this->db->getRow(
             'SELECT o.*,f.name,f.hash,u.username,u.nickname,u.email FROM pre_file_payment_order o LEFT JOIN pre_file f ON f.id=o.file_id LEFT JOIN pre_user u ON u.uid=o.buyer_uid WHERE o.id=:id LIMIT 1',
             [':id' => $id]
         );
-        if (!$row || $row['payment_type'] !== 'delay' || $row['status'] !== 'pending_review') {
+        if (!is_array($row)) {
             return '订单不存在、未提交审核或已经处理。';
         }
-        if ($action === 'approve') {
-            $result = (new FilePaymentService($this->db, $this->conf, false))->creditOrder($id, $reviewer);
-            return (string) ($result['msg'] ?? '');
+        $order = FilePaymentOrderRecord::fromRow($row);
+        if ($order->paymentType !== PaymentType::DELAY || $order->status !== OrderStatus::PENDING_REVIEW) {
+            return '订单不存在、未提交审核或已经处理。';
         }
-        if ($action === 'reject') {
-            $reason = trim((string) ($post['reason'] ?? ''));
+        if ($input->action === 'approve') {
+            $result = (new FilePaymentService($this->db, $this->conf, false))->creditOrder($id, $reviewer);
+            return $result->msg;
+        }
+        if ($input->action === 'reject') {
+            $reason = trim($input->reason);
             if ($reason === '') {
                 return '请填写不通过原因';
             }
@@ -89,17 +105,17 @@ final class OrderAdminService
             if (!$done) {
                 return '订单已被其他管理员处理。';
             }
-            $buyerUid = intval($row['buyer_uid']);
+            $buyerUid = $order->buyerUid;
             if ($buyerUid > 0) {
-                $content = '订单号：' . $row['order_no'] . "\n\n付费文件订单未通过审核。原因：\n" . $reason;
+                $content = '订单号：' . $order->orderNo . "\n\n付费文件订单未通过审核。原因：\n" . $reason;
                 $messages = new MessageService($this->db, $this->conf);
                 $messages->addMessage($buyerUid, MessageRole::USER, '付费文件订单未通过', $content, MessageRole::SYSTEM);
-                if (!empty($row['email'])) {
+                if ($order->email !== '') {
                     $shop = new ShopHelper($this->db, $this->conf);
                     $shop->sendEmail(
-                        (string) $row['email'],
+                        $order->email,
                         '付费文件订单未通过 - ' . $siteTitle,
-                        '<p>订单号：' . htmlspecialchars((string) $row['order_no']) . '</p><p>原因：' . nl2br(htmlspecialchars($reason)) . '</p>'
+                        '<p>订单号：' . htmlspecialchars($order->orderNo) . '</p><p>原因：' . nl2br(htmlspecialchars($reason)) . '</p>'
                     );
                 }
             }

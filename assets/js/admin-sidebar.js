@@ -34,6 +34,28 @@
         sidebar.classList.remove('show');
         overlay.classList.remove('show');
     }
+    document.addEventListener('click', function (event) {
+        const target = event.target instanceof Element ? event.target.closest('[data-confirm]') : null;
+        if (!target) {
+            return;
+        }
+        const message = target.getAttribute('data-confirm');
+        if (message && !window.confirm(message)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    });
+    document.addEventListener('submit', function (event) {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+        const message = form.getAttribute('data-confirm');
+        if (message && !window.confirm(message)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    });
     document.addEventListener('DOMContentLoaded', function () {
         const sidebarToggle = document.getElementById('sidebarToggle');
         if (sidebarToggle) {
@@ -48,8 +70,10 @@
                 document.body.classList.add('sidebar-collapsed');
             }
         }
-        document.querySelectorAll('.has-submenu.active').forEach(function (item) {
-            item.classList.add('open');
+        document.querySelectorAll('.has-submenu').forEach(function (item) {
+            if (item.classList.contains('active') || item.querySelector('.submenu .active')) {
+                item.classList.add('active', 'open');
+            }
         });
         const nav = document.querySelector('.sidebar-nav');
         if (nav) {

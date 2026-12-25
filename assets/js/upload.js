@@ -1,6 +1,8 @@
 (function (window, document, $) {
     'use strict';
 
+    const KD = window.KD || {};
+
     let xhr = null;
     let isBlock = false;
     let ot = 0;
@@ -15,19 +17,21 @@
         return size.toFixed(2) + units;
     }
 
-    function show_msg(msg, error) {
+    function showMessage(msg, error) {
         isBlock = false;
-        const isError = error || 0;
-        $('#progressBar').hide();
-        $('#progressBar').html('<div class="alert alert-dismissible alert-' + (isError == 1 ? 'danger' : 'success') + '"><button type="button" class="close" data-dismiss="alert">×</button><strong>' + msg + '</strong></div>');
-        $('#progressBar').fadeIn();
+        const alertType = Number(error || 0) === 1 ? 'danger' : 'success';
+        const html = '<div class="alert alert-dismissible alert-' + alertType + '">' +
+            '<button type="button" class="close" data-dismiss="alert">×</button>' +
+            '<strong>' + KD.escapeHtml(msg) + '</strong>' +
+            '</div>';
+        $('#progressBar').hide().html(html).fadeIn();
     }
 
     function progressFunction(evt) {
         if (evt.lengthComputable) {
             const percentage = Math.round(evt.loaded / evt.total * 100);
             $('.progress-bar').css('width', percentage + '%');
-            $('#percentage').html(percentage + '%');
+            $('#percentage').text(percentage + '%');
         }
         const nt = Date.now();
         const pertime = (nt - ot) / 1000;
@@ -41,8 +45,8 @@
         if (speed / 1024 > 1) { speed /= 1024; units = 'KB/s'; }
         if (speed / 1024 > 1) { speed /= 1024; units = 'MB/s'; }
         const resttime = ((evt.total - evt.loaded) / bspeed).toFixed(2);
-        $('#uploadspeed').html(speed.toFixed(2) + units);
-        if (resttime == 0) $('.progress-bar').html('正在保存中');
+        $('#uploadspeed').text(speed.toFixed(2) + units);
+        if (resttime === 0) $('.progress-bar').text('正在保存中');
     }
 
     function UploadFile(fileObj) {
@@ -65,29 +69,37 @@
             const nt = (Date.now() - ot) / 1000;
             try {
                 const json = JSON.parse(evt.target.responseText);
-                if (json.code == 0) {
-                    let jumpurl = 'file.php?hash=' + json.hash;
+                if (json.code === 0) {
+                    let jumpurl = 'file.php?hash=' + encodeURIComponent(json.hash || '');
                     if ($('#ispwd').prop('checked') && $('#pwd').val() !== '') {
-                        jumpurl += '&pwd=' + $('#pwd').val();
+                        jumpurl += '&pwd=' + encodeURIComponent($('#pwd').val());
                     }
-                    show_msg('上传成功！总用时：' + nt.toFixed(2) + '秒。正在跳转到文件查看页面...');
+                    showMessage('上传成功！总用时：' + nt.toFixed(2) + '秒。正在跳转到文件查看页面...');
                     setTimeout(function () { window.location.href = jumpurl; }, 800);
                 } else {
-                    show_msg(json.msg, 1);
+                    showMessage(json.msg, 1);
                 }
             } catch (e) {
-                show_msg('上传失败，请稍后再试或联系站长', 1);
+                showMessage('上传失败，请稍后再试或联系站长', 1);
             }
         };
         xhr.onerror = function () {
-            show_msg('上传失败，请稍后再试或联系站长', 1);
+            showMessage('上传失败，请稍后再试或联系站长', 1);
         };
         xhr.upload.onprogress = progressFunction;
         xhr.upload.onloadstart = function () {
             isBlock = true;
             ot = Date.now();
             oloaded = 0;
-            $('#progressBar').html('<div class="progress progress-striped active"><div class="progress-bar" style="width: 0%"></div></div><div class="row"><div class="col-xs-3" style="text-align:left;" id="percentage">0%</div><div class="col-xs-6 filename">' + targetFile.name + ' (' + filesize + ')</div><div class="col-xs-3" style="text-align:right;" id="uploadspeed">0 KB/s</div></div>');
+            const html = '<div class="progress progress-striped active">' +
+                '<div class="progress-bar" style="width: 0%"></div>' +
+                '</div>' +
+                '<div class="row">' +
+                '<div class="col-xs-3" style="text-align:left;" id="percentage">0%</div>' +
+                '<div class="col-xs-6 filename">' + KD.escapeHtml(targetFile.name) + ' (' + KD.escapeHtml(filesize) + ')</div>' +
+                '<div class="col-xs-3" style="text-align:right;" id="uploadspeed">0 KB/s</div>' +
+                '</div>';
+            $('#progressBar').html(html);
         };
         xhr.send(form);
     }
@@ -99,12 +111,19 @@
     }
 
     $(document).ready(function () {
-        $('#uploadFile').click(function () {
+        $('#uploadFile').on('click', function () {
             if (isBlock) return;
-            $('#upload_block').html('<input type="file" id="file" name="myfile" onchange="UploadFile()" style="display:none"/>');
-            $('#file').trigger('click');
+            const $input = $('<input>', {
+                type: 'file',
+                id: 'file',
+                name: 'myfile'
+            }).css('display', 'none').on('change', function () {
+                UploadFile();
+            });
+            $('#upload_block').empty().append($input);
+            $input.trigger('click');
         });
-        $('#ispwd').click(function () {
+        $('#ispwd').on('click', function () {
             if ($(this).prop('checked')) $('#pwd_frame').show();
             else $('#pwd_frame').hide();
         });
@@ -140,9 +159,4 @@
             if (file) UploadFile(file);
         });
     });
-
-    window.UploadFile = UploadFile;
-    window.cancleUploadFile = cancleUploadFile;
-    window.progressFunction = progressFunction;
-    window.show_msg = show_msg;
 })(window, document, window.jQuery);

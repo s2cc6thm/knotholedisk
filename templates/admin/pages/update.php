@@ -48,7 +48,7 @@ return static function (array $data): void {
                     <h3>检测到 <?= count($pendingMigrations) ?> 项待执行的数据库更新</h3>
                     <p>当前源码包含尚未同步到数据库的表结构或初始数据变更，请立即执行以保证功能正常。</p>
                     <div class="status-actions">
-                        <form method="post" action="?act=do_migrate" class="inline-form" onsubmit="return confirm('确定立即执行数据库更新吗？建议先备份数据库。')">
+                        <form method="post" action="./set.php?mode=update&act=do_migrate" class="inline-form" data-confirm="确定立即执行数据库更新吗？建议先备份数据库。">
                             <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                             <button type="submit" class="btn btn-warning">
                                 <i class="fa fa-play"></i> 立即执行数据库更新
@@ -75,7 +75,7 @@ return static function (array $data): void {
                     <h3>检查更新失败</h3>
                     <p><?= View::e($errorText) ?></p>
                     <div class="status-actions">
-                        <a href="./update.php?refresh=1" class="btn btn-primary"><i class="fa fa-refresh"></i> 重新检查</a>
+                        <a href="./set.php?mode=update&refresh=1" class="btn btn-primary"><i class="fa fa-refresh"></i> 重新检查</a>
                     </div>
                 </div>
             </div>
@@ -96,13 +96,13 @@ return static function (array $data): void {
                     <h3>发现新版本 v<?= View::e($remoteName) ?></h3>
                     <p>当前版本：<strong>v<?= View::e($currentVersion) ?></strong>（#<?= $currentVersionCode ?>） &rarr; 最新版本：<strong>v<?= View::e($remoteName) ?></strong>（#<?= $remoteCode ?>）</p>
                     <div class="status-actions">
-                        <form method="post" action="?act=do_update" class="inline-form" onsubmit="return confirm('确定要执行在线更新吗？更新将自动覆盖程序文件并执行数据库更新，建议先做好备份。')">
+                        <form method="post" action="./set.php?mode=update&act=do_update" class="inline-form" data-confirm="确定要执行在线更新吗？更新将自动覆盖程序文件并执行数据库更新，建议先做好备份。">
                             <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                             <button type="submit" class="btn btn-success btn-lg">
                                 <i class="fa fa-download"></i> 立即更新
                             </button>
                         </form>
-                        <a href="./update.php?refresh=1" class="btn btn-secondary">
+                        <a href="./set.php?mode=update&refresh=1" class="btn btn-secondary">
                             <i class="fa fa-refresh"></i> 重新检查
                         </a>
                         <?php if ($releaseUrl !== '' && preg_match('/^https:\/\//i', $releaseUrl)): ?>
@@ -122,7 +122,7 @@ return static function (array $data): void {
                     <h3>当前已是最新版本</h3>
                     <p>当前版本：<strong>v<?= View::e($currentVersion) ?></strong>（#<?= $currentVersionCode ?>），已通过官方签名校验。</p>
                     <div class="status-actions">
-                        <a href="./update.php?refresh=1" class="btn btn-primary">
+                        <a href="./set.php?mode=update&refresh=1" class="btn btn-primary">
                             <i class="fa fa-refresh"></i> 重新检查
                         </a>
                         <a href="<?= View::e($githubReleasesUrl) ?>" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">

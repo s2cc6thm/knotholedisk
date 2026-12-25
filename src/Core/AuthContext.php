@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/*
+ * 身份认证上下文值对象。
+ * 鉴权失败时统一抛出 UnauthenticatedException，不直接输出 HTTP 响应或调用 exit，
+ * 以便 CLI、API 与单元测试可干净捕获并复用。
+ */
+
 namespace RainbowDrive\Core;
 
 use RainbowDrive\Database\ConnectionInterface;
@@ -10,6 +16,9 @@ final class AuthContext
 {
     private static ?self $current = null;
 
+    /**
+     * @param array<string, mixed>|null $userRow
+     */
     public function __construct(
         private bool $admin = false,
         private bool $user = false,
@@ -32,8 +41,15 @@ final class AuthContext
         return self::$current;
     }
 
-    public static function detect(ConnectionInterface $db, array $conf, string $passwordHash): self
-    {
+    /**
+     * @param array<string, mixed> $conf
+     */
+    public static function detect(
+        ConnectionInterface $db,
+        array $conf,
+        string $passwordHash,
+        ?SessionStoreInterface $session = null
+    ): self {
         $admin = false;
         $user = false;
         $userId = 0;
@@ -66,8 +82,8 @@ final class AuthContext
                         $user = true;
                         $userId = intval($row['uid']);
                         $userRow = $row;
-                    } elseif (session_status() === PHP_SESSION_ACTIVE) {
-                        $_SESSION['user_block'] = true;
+                    } else {
+                        ($session ?? App::session())->set('user_block', true);
                     }
                 }
             }
@@ -96,6 +112,9 @@ final class AuthContext
         return $this->userId;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function userRow(): ?array
     {
         return $this->userRow;
@@ -106,39 +125,26 @@ final class AuthContext
         return $this->adminUser;
     }
 
+    /**
+     * @throws UnauthenticatedException
+     */
     public function requireAdmin(?string $loginUrl = null): void
     {
         if ($this->admin) {
             return;
         }
-        $this->deny($loginUrl ?? 'login.php');
+        throw new UnauthenticatedException($loginUrl ?? 'login.php');
     }
 
+    /**
+     * @throws UnauthenticatedException
+     */
     public function requireUser(?string $loginUrl = null): void
     {
         if ($this->user) {
             return;
         }
-        $this->deny($loginUrl ?? 'login.php');
-    }
-
-    private function deny(string $loginUrl): void
-    {
-        $accept = (string) ($_SERVER['HTTP_ACCEPT'] ?? '');
-        $isJson = (strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest')
-            || stripos($accept, 'application/json') !== false;
-        if ($isJson) {
-            if (!headers_sent()) {
-                http_response_code(401);
-                header('Content-Type: application/json; charset=UTF-8');
-            }
-            echo json_encode(['code' => -1, 'msg' => '请先登录'], JSON_UNESCAPED_UNICODE);
-            exit;
-        }
-        if (!headers_sent()) {
-            header('Location: ' . $loginUrl);
-        }
-        exit;
+        throw new UnauthenticatedException($loginUrl ?? 'login.php');
     }
 
     private static function cleanCredential(mixed $value): string

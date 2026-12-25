@@ -7,7 +7,7 @@ use RainbowDrive\Support\View;
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
 ?>
-        <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+        <form method="post" class="settings-form" data-settings-form>
         <div class="card">
             <div class="card-header">
                 <h3><i class="fa fa-hdd-o"></i> 用户存储与流量配额设置</h3>
@@ -151,10 +151,10 @@ return static function (array $data): void {
                     <div class="form-group">
                         <label class="form-label">重置状态查看</label>
                         <div class="btn-group-inline">
-                            <button type="button" class="btn btn-info" onclick="checkResetStatus()">
+                            <button type="button" class="btn btn-info" data-settings-action="check-reset-status">
                                 <i class="fa fa-search"></i> 检查用户重置状态
                             </button>
-                            <button type="button" class="btn btn-warning" onclick="fixResetIssues()">
+                            <button type="button" class="btn btn-warning" data-settings-action="fix-reset-issues">
                                 <i class="fa fa-wrench"></i> 修复重置问题
                             </button>
                         </div>

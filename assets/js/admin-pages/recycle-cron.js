@@ -3,6 +3,9 @@
     const input = document.getElementById('cronUrl');
     const btn = document.getElementById('copyCron');
     if (!input || !btn) return;
+    input.addEventListener('click', function () {
+        input.select();
+    });
     btn.addEventListener('click', function () {
         const text = input.value;
         const done = function () {

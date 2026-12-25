@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace RainbowDrive\WebDav;
 
-use RainbowDrive\File\FileLimits;
 use RainbowDrive\File\FileRepository;
+use RainbowDrive\File\FolderRecord;
 use RainbowDrive\File\FolderRepository;
 
 final class WebDavPathResolver
@@ -16,16 +16,20 @@ final class WebDavPathResolver
     ) {
     }
 
+    /**
+     * @param list<string> $parts
+     * @return array{kind: string, row: \RainbowDrive\File\FileRecord|\RainbowDrive\File\FolderRecord}|false
+     */
     public function resolve(int $uid, int $rootFolderId, array $parts): array|false
     {
         $parentId = $rootFolderId;
         if ($parentId > 0) {
             $folder = $this->folders->findById($parentId, $uid);
-            if (!is_array($folder)) {
+            if ($folder === null) {
                 return false;
             }
         } else {
-            $folder = ['folder_id' => 0, 'parent_id' => 0, 'name' => ''];
+            $folder = FolderRecord::fromRow(['folder_id' => 0, 'uid' => $uid, 'parent_id' => 0, 'name' => '']);
         }
         if ($parts === []) {
             return ['kind' => 'folder', 'row' => $folder];
@@ -33,9 +37,9 @@ final class WebDavPathResolver
         $lastIndex = count($parts) - 1;
         foreach ($parts as $index => $name) {
             $nextFolder = $this->folders->findByName($uid, $parentId, $name);
-            if (is_array($nextFolder)) {
+            if ($nextFolder !== null) {
                 $folder = $nextFolder;
-                $parentId = intval($folder['folder_id']);
+                $parentId = $folder->folderId;
                 if ($index === $lastIndex) {
                     return ['kind' => 'folder', 'row' => $folder];
                 }
@@ -45,7 +49,7 @@ final class WebDavPathResolver
                 return false;
             }
             $file = $this->files->findActiveByName($uid, $parentId, $name);
-            if (!is_array($file) || intval($file['block'] ?? 0) !== FileLimits::BLOCK_NONE) {
+            if ($file === null || $file->isBlocked()) {
                 return false;
             }
             return ['kind' => 'file', 'row' => $file];
@@ -53,6 +57,9 @@ final class WebDavPathResolver
         return ['kind' => 'folder', 'row' => $folder];
     }
 
+    /**
+     * @return array{folders: list<\RainbowDrive\File\FolderRecord>, files: list<\RainbowDrive\File\FileRecord>}
+     */
     public function children(int $uid, int $folderId): array
     {
         return [

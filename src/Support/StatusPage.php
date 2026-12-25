@@ -5,37 +5,21 @@ declare(strict_types=1);
 namespace RainbowDrive\Support;
 
 use RainbowDrive\Core\App;
+use RainbowDrive\Http\Response;
 
 final class StatusPage
 {
-    public static function escape(mixed $value): string
-    {
-        return View::e($value);
-    }
-
     public static function basePath(): string
     {
         return SitePath::basePath();
     }
 
-    public static function asset(string $path): string
-    {
-        $clean = ltrim($path, '/');
-        $file = dirname(__DIR__, 2) . '/assets/' . $clean;
-        $version = is_file($file) ? (string) filemtime($file) : '1';
-        return SitePath::assetUrl($clean) . '?v=' . rawurlencode($version);
-    }
-
-    public static function render(array $options = []): never
+    public static function response(array $options = []): Response
     {
         $httpCode = isset($options['code']) ? (int) $options['code'] : 200;
-        if ($httpCode >= 100 && $httpCode < 600 && !headers_sent()) {
-            http_response_code($httpCode);
+        if ($httpCode < 100 || $httpCode >= 600) {
+            $httpCode = 200;
         }
-        if (!headers_sent()) {
-            header('Content-Type: text/html; charset=UTF-8');
-        }
-
         $basePath = self::basePath();
         $siteTitleRaw = isset($options['site_title']) && $options['site_title'] !== ''
             ? (string) $options['site_title']
@@ -75,6 +59,8 @@ final class StatusPage
         $richHtml = isset($options['html']) ? (string) $options['html'] : '';
         $tips = isset($options['tips']) && is_array($options['tips']) ? $options['tips'] : [];
         $compact = !empty($options['compact']);
+        $redirect = isset($options['redirect']) ? trim((string) $options['redirect']) : '';
+        $redirectDelay = isset($options['redirectDelay']) ? max(0, (int) $options['redirectDelay']) : 3;
         $brandIcon = trim((string) App::setting('site_icon', 'fa-cloud'));
         if ($brandIcon === '') {
             $brandIcon = 'fa-cloud';
@@ -113,7 +99,7 @@ final class StatusPage
 
         $bodyClass = $compact ? 'is-status is-status-compact' : 'is-status';
         $pageTitle = $title . ' - ' . $siteTitleRaw;
-        View::render('errors/status', [
+        $html = View::capture('errors/status', [
             'basePath' => $basePath,
             'siteTitleRaw' => $siteTitleRaw,
             'brandMain' => $brandMain,
@@ -129,9 +115,11 @@ final class StatusPage
             'tips' => $tips,
             'actions' => $actions,
             'compact' => $compact,
+            'redirect' => $redirect,
+            'redirectDelay' => $redirectDelay,
             'bodyClass' => $bodyClass,
             'pageTitle' => $pageTitle,
         ]);
-        exit;
+        return Response::html($html, $httpCode);
     }
 }

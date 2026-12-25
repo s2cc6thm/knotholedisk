@@ -13,7 +13,7 @@ return static function (array $data): void {
                 <h3><i class="fa fa-lock"></i> 管理员账号设置</h3>
             </div>
             <div class="card-body">
-                <form action="./set.php?mod=account" method="post" class="settings-form">
+                <form action="./set.php?mode=account" method="post" class="settings-form">
                     <input type="hidden" name="do" value="submit"/>
                     <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>"/>
                     <div class="form-row">

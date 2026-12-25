@@ -98,10 +98,10 @@ final class CloudApiQuota
         ];
     }
 
-    public function trafficLogs(array $params): array
+    public function trafficLogs(ApiInput $params): array
     {
-        [$page, $limit, $offset] = ApiHelper::pagination($params, 20, 100);
-        $days = max(1, min(90, ApiHelper::int($params, 'days', 7)));
+        [$page, $limit, $offset] = $params->pagination(20, 100);
+        $days = max(1, min(90, $params->int('days', 7)));
         $since = date('Y-m-d H:i:s', time() - $days * 86400);
         $total = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_traffic_log WHERE owner_uid=:uid AND created_at>=:since', [':uid' => $this->uid, ':since' => $since]));
         $rows = $this->db->getAll("SELECT * FROM pre_traffic_log WHERE owner_uid=:uid AND created_at>=:since ORDER BY id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid, ':since' => $since]);
@@ -124,31 +124,31 @@ final class CloudApiQuota
         return ['days' => $days, 'page' => $page, 'limit' => $limit, 'total' => $total, 'total_page' => (int) ceil($total / $limit), 'list' => $list];
     }
 
-    public function redeem(array $params): array
+    public function redeem(ApiInput $params): array
     {
-        $code = ApiHelper::text($params, 'card_code', '');
+        $code = $params->text('card_code');
         if ($code === '') {
             ApiHelper::fail('card_code 不能为空', ApiCode::INVALID_PARAM->value);
         }
-        $result = $this->cards->redeemCard($code, $this->uid);
-        if (($result['code'] ?? ApiCode::ERROR->value) !== ApiCode::OK->value) {
-            ApiHelper::fail((string) ($result['msg'] ?? '兑换失败'), ApiCode::ERROR->value);
+        $result = $this->cards->redeemCardResult($code, $this->uid);
+        if (!$result->isSucceeded()) {
+            ApiHelper::fail($result->message !== '' ? $result->message : '兑换失败', ApiCode::ERROR->value);
         }
-        $storageAdded = intval($result['storage_added'] ?? 0);
-        $trafficAdded = intval($result['traffic_added'] ?? 0);
+        $storageAdded = $result->storageAdded;
+        $trafficAdded = $result->trafficAdded;
         return [
             'storage_added' => $storageAdded,
             'storage_added_formatted' => $storageAdded > 0 ? FileFormatter::sizeFormat($storageAdded) : '',
             'traffic_added' => $trafficAdded,
             'traffic_added_formatted' => $trafficAdded > 0 ? FileFormatter::sizeFormat($trafficAdded) : '',
-            'level_upgraded' => !empty($result['level_upgraded']),
+            'level_upgraded' => $result->levelUpgraded,
             'resource' => $this->info(),
         ];
     }
 
-    public function redeemHistory(array $params): array
+    public function redeemHistory(ApiInput $params): array
     {
-        [$page, $limit, $offset] = ApiHelper::pagination($params, 20, 100);
+        [$page, $limit, $offset] = $params->pagination(20, 100);
         $total = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE used_uid=:uid AND status=1', [':uid' => $this->uid]));
         $rows = $this->db->getAll("SELECT * FROM pre_card WHERE used_uid=:uid AND status=1 ORDER BY used_time DESC, id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid]);
         $list = [];

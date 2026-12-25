@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RainbowDrive\Tests\Unit;
 
 use InvalidArgumentException;
+use RainbowDrive\File\FileRecord;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\File\FilePasswordService;
 use RainbowDrive\Tests\Support\FakeConnection;
@@ -42,7 +43,7 @@ final class FilePasswordServiceTest extends TestCase
         $db = new FakeConnection();
         $service = new FilePasswordService($db);
         $existingHash = FilePasswordService::hashForStorage('oldpass');
-        $row = ['id' => 15, 'pwd' => $existingHash];
+        $row = FileRecord::fromRow(['id' => 15, 'pwd' => $existingHash]);
 
         $this->assertTrue($service->updateSingle($row, 'newpass99', 'oldpass'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
@@ -56,7 +57,7 @@ final class FilePasswordServiceTest extends TestCase
     {
         $db = new FakeConnection();
         $service = new FilePasswordService($db);
-        $row = ['id' => 15, 'pwd' => FilePasswordService::hashForStorage('oldpass')];
+        $row = FileRecord::fromRow(['id' => 15, 'pwd' => FilePasswordService::hashForStorage('oldpass')]);
 
         $this->expectException(InvalidArgumentException::class);
         $service->updateSingle($row, 'newpass99', 'wrong-old');

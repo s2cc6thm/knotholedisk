@@ -1,3 +1,4 @@
+/* 网盘文件列表、图标视图与选中态样式 */
 #drive-ui-v2 .disk-table {
   width: 100%;
   border-collapse: separate;
@@ -39,9 +40,9 @@
 }
 
 #drive-ui-v2 .disk-table tbody td:first-child, #drive-ui-v2 .disk-table thead th:first-child {
-  width: 46px;
+  width: 68px;
   padding-right: 0;
-  padding-left: 16px;
+  padding-left: 8px;
   text-align: left;
 }
 
@@ -160,7 +161,10 @@
 }
 
 #drive-ui-v2 .disk-table tbody tr:has(.empty-state) td {
-  width: 100% !important;
+  width: auto;
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
 }
 
 #drive-ui-v2 .empty-state {
@@ -212,4 +216,95 @@
   height: 15px;
   accent-color: var(--brand);
   cursor: pointer;
+}
+
+.disk-table .drive-select-cell {
+  display: table-cell;
+  white-space: nowrap;
+}
+
+.drive-select-inner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.drive-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  flex-shrink: 0;
+}
+
+.drive-drag-handle:hover,
+.drive-drag-handle:focus-visible {
+  background: #eef2f7;
+  color: #475569;
+  outline: none;
+}
+
+.drive-drag-handle.is-active {
+  background: #e6f9f7;
+  color: var(--brand);
+  cursor: grabbing;
+}
+
+.drive-drag-dots {
+  display: grid;
+  grid-template-columns: repeat(2, 3px);
+  grid-template-rows: repeat(3, 3px);
+  gap: 3px 4px;
+  pointer-events: none;
+}
+
+.drive-drag-dots i {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+#file-list-body[data-sortable="0"] .drive-drag-handle {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.disk-table tr.is-dragging,
+.disk-table tr.is-dragging td {
+  background: #f0fdfa;
+}
+
+.disk-table tr.is-dragging {
+  box-shadow: inset 3px 0 0 var(--brand);
+  opacity: 0.88;
+}
+
+body.drive-sorting {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+body.drive-sorting .drive-drag-handle {
+  cursor: grabbing;
+}
+
+#drive-ui-v2 .disk-table .empty-state {
+  width: auto;
+  min-height: 150px;
 }

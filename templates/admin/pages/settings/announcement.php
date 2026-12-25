@@ -15,7 +15,7 @@ return static function (array $data): void {
         <div class="card">
             <div class="card-header">
                 <h3><i class="fa fa-bullhorn"></i> 公告列表</h3>
-                <a href="./set.php?mod=announcement&action=add" class="btn btn-primary btn-sm">
+                <a href="./set.php?mode=announcement&action=add" class="btn btn-primary btn-sm">
                     <i class="fa fa-plus"></i> 添加公告
                 </a>
             </div>
@@ -59,9 +59,9 @@ return static function (array $data): void {
                                 </td>
                                 <td data-label="创建时间"><?= View::e($item['create_time'] ?? '') ?></td>
                                 <td class="col-ann-actions" data-label="操作">
-                                    <a href="./set.php?mod=announcement&action=edit&id=<?= intval($item['id'] ?? 0) ?>" class="btn btn-xs btn-info"><i class="fa fa-edit"></i> 编辑</a>
-                                    <button type="button" class="btn btn-xs <?= intval($item['status'] ?? 0) === 1 ? 'btn-warning' : 'btn-success' ?>" onclick="toggleAnnouncement(<?= intval($item['id'] ?? 0) ?>, <?= intval($item['status'] ?? 0) === 1 ? 0 : 1 ?>)"><i class="fa fa-<?= intval($item['status'] ?? 0) === 1 ? 'pause' : 'play' ?>"></i> <?= intval($item['status'] ?? 0) === 1 ? '禁用' : '启用' ?></button>
-                                    <button type="button" class="btn btn-xs btn-danger" onclick="deleteAnnouncement(<?= intval($item['id'] ?? 0) ?>)"><i class="fa fa-trash"></i> 删除</button>
+                                    <a href="./set.php?mode=announcement&action=edit&id=<?= intval($item['id'] ?? 0) ?>" class="btn btn-xs btn-info"><i class="fa fa-edit"></i> 编辑</a>
+                                    <button type="button" class="btn btn-xs <?= intval($item['status'] ?? 0) === 1 ? 'btn-warning' : 'btn-success' ?>" data-announcement-toggle="<?= intval($item['id'] ?? 0) ?>" data-announcement-status="<?= intval($item['status'] ?? 0) === 1 ? 0 : 1 ?>"><i class="fa fa-<?= intval($item['status'] ?? 0) === 1 ? 'pause' : 'play' ?>"></i> <?= intval($item['status'] ?? 0) === 1 ? '禁用' : '启用' ?></button>
+                                    <button type="button" class="btn btn-xs btn-danger" data-announcement-delete="<?= intval($item['id'] ?? 0) ?>"><i class="fa fa-trash"></i> 删除</button>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
@@ -81,7 +81,7 @@ return static function (array $data): void {
                     </div>
                 </div>
                 <?php else: ?>
-                <form action="./set.php?mod=announcement" method="post" class="settings-form">
+                <form action="./set.php?mode=announcement" method="post" class="settings-form">
                     <input type="hidden" name="do" value="<?= View::e($action) ?>"/>
                     <?php if ($isEdit): ?>
                     <input type="hidden" name="id" value="<?= intval($editItem['id'] ?? 0) ?>"/>
@@ -139,7 +139,7 @@ return static function (array $data): void {
                         <button type="submit" class="btn btn-primary">
                             <i class="fa fa-save"></i> <?= $action === 'add' ? '添加公告' : '保存修改' ?>
                         </button>
-                        <a href="./set.php?mod=announcement" class="btn btn-default">
+                        <a href="./set.php?mode=announcement" class="btn btn-default">
                             <i class="fa fa-arrow-left"></i> 返回列表
                         </a>
                     </div>

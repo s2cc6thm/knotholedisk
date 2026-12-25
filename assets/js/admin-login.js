@@ -27,7 +27,8 @@
     });
     if (loginForm) {
         loginForm.addEventListener('submit', function (e) {
-            if (!window.CBVerify || !window.CBVerify.isEnabled()) {
+            const verifyApi = window.KD && window.KD.CBVerify;
+            if (!verifyApi || !verifyApi.isEnabled()) {
                 return;
             }
             e.preventDefault();
@@ -35,7 +36,7 @@
                 return;
             }
             submitting = true;
-            window.CBVerify.open({
+            verifyApi.open({
                 action: 'admin_login',
                 title: '管理员登录验证',
                 description: '请完成人机验证后登录管理后台'

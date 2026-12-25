@@ -28,34 +28,32 @@ final class CloudApiUpload
         private int $uid,
         private array $conf,
         private StorageInterface $stor,
-        private CloudApiDrive $drive,
+        private DriveContext $drive,
         ?array $userrow = null
     ) {
         $this->userrow = $userrow ?? [];
     }
 
-    public function prepare(array $params): array
+    public function prepare(ApiInput $params): array
     {
-        $name = $this->validateName(ApiHelper::text($params, 'name', ''));
-        $hash = strtolower(ApiHelper::text($params, 'hash', ''));
+        $name = $this->validateName($params->text('name'));
+        $hash = strtolower($params->text('hash'));
         if (preg_match('/^[a-f0-9]{32}$/', $hash) !== 1) {
             ApiHelper::fail('hash 必须是 32 位 MD5 值', ApiCode::INVALID_PARAM->value);
         }
-        if (!isset($params['size'])) {
+        if ($params->raw('size') === null) {
             ApiHelper::fail('size 不能为空', ApiCode::INVALID_PARAM->value);
         }
-        $size = (int) $params['size'];
+        $size = $params->int('size', 0);
         if ($size < 0) {
             ApiHelper::fail('size 无效', ApiCode::INVALID_PARAM->value);
         }
-        $folderId = max(0, ApiHelper::int($params, 'folder_id', 0));
+        $folderId = max(0, $params->int('folder_id', 0));
         if ($folderId > 0) {
-            $this->drive->assertFolder($folderId);
+            $this->drive->access->assertFolder($folderId);
         }
-        $hide = ApiHelper::int($params, 'hide', 0) ? 1 : 0;
-        $password = isset($params['password']) && !is_array($params['password']) && !is_object($params['password'])
-            ? trim((string) $params['password'])
-            : '';
+        $hide = $params->int('hide', 0) ? 1 : 0;
+        $password = $params->text('password');
         if ($password !== '' && preg_match('/^[a-zA-Z0-9]{4,64}$/', $password) !== 1) {
             ApiHelper::fail('文件密码仅支持 4-64 位字母和数字', ApiCode::INVALID_PARAM->value);
         }
@@ -77,11 +75,11 @@ final class CloudApiUpload
                 ApiHelper::fail('上传文件大小限制为 ' . $limitMb . 'MB', ApiCode::ERROR->value);
             }
             $this->assertStorageRemaining($existingSize);
-            $uniqueName = $this->drive->uniqueFileName($folderId, $name);
-            $id = $this->drive->insertActiveFile($folderId, $uniqueName, $existingType, $existingSize, $hash, $hide, $storedPassword, true);
-            $this->drive->applyContentReview($id, $hash, $existingType, $this->bypassLimits());
+            $uniqueName = $this->drive->access->uniqueFileName($folderId, $name);
+            $id = $this->drive->fileWriter->insertActiveFile($folderId, $uniqueName, $existingType, $existingSize, $hash, $hide, $storedPassword, true);
+            $this->drive->fileWriter->applyContentReview($id, $hash, $existingType, $this->bypassLimits());
             $row = $this->db->getRow('SELECT * FROM pre_file WHERE id=:id LIMIT 1', [':id' => $id]);
-            return ['mode' => 'instant', 'completed' => true, 'file' => $this->drive->formatFile(is_array($row) ? $row : [])];
+            return ['mode' => 'instant', 'completed' => true, 'file' => $this->drive->formatter->formatFile(\RainbowDrive\File\FileRecord::fromRow(is_array($row) ? $row : []))];
         }
 
         $this->assertStorageRemaining($size);
@@ -123,18 +121,19 @@ final class CloudApiUpload
         ];
     }
 
-    public function part(array $params, array $files): array
+    public function part(ApiInput $params, UploadedFiles $files): array
     {
-        $ticket = ApiHelper::text($params, 'ticket', '');
+        $ticket = $params->text('ticket');
         $data = CloudApiUploadTicket::decode($ticket, $this->uid);
         if (($data['mode'] ?? '') !== 'multipart') {
             ApiHelper::fail('当前上传任务不是分块模式', ApiCode::INVALID_PARAM->value);
         }
-        if (!isset($files['file']) || !is_array($files['file'])) {
+        $file = $files->get('file');
+        if ($file === null) {
             ApiHelper::fail('请选择要上传的文件分块', ApiCode::INVALID_PARAM->value);
         }
-        $this->assertUploadedFile($files['file']);
-        $chunk = ApiHelper::int($params, 'chunk', 0);
+        $this->assertUploadedFile($file);
+        $chunk = $params->int('chunk', 0);
         $chunks = (int) ($data['chunks'] ?? 1);
         if ($chunk < 1 || $chunk > $chunks) {
             ApiHelper::fail('chunk 超出范围', ApiCode::INVALID_PARAM->value);
@@ -142,7 +141,7 @@ final class CloudApiUpload
         $hash = (string) $data['hash'];
         $size = (int) $data['size'];
         $ext = (string) $data['ext'];
-        $tmp = (string) $files['file']['tmp_name'];
+        $tmp = (string) $file['tmp_name'];
 
         if ($chunks > 1) {
             if (!move_uploaded_file($tmp, CloudApiUploadTicket::chunkPath($ticket, $chunk))) {
@@ -172,9 +171,9 @@ final class CloudApiUpload
         return ['chunk' => $chunk, 'completed' => true];
     }
 
-    public function complete(array $params): array
+    public function complete(ApiInput $params): array
     {
-        $data = CloudApiUploadTicket::decode(ApiHelper::text($params, 'ticket', ''), $this->uid);
+        $data = CloudApiUploadTicket::decode($params->text('ticket'), $this->uid);
         $hash = (string) $data['hash'];
         if (!$this->stor->exists($hash)) {
             ApiHelper::fail('文件尚未上传完成', ApiCode::ERROR->value);
@@ -186,16 +185,16 @@ final class CloudApiUpload
         }
         $folderId = (int) ($data['folder_id'] ?? 0);
         if ($folderId > 0) {
-            $this->drive->assertFolder($folderId);
+            $this->drive->access->assertFolder($folderId);
         }
         $this->assertStorageRemaining($size);
-        $uniqueName = $this->drive->uniqueFileName($folderId, (string) $data['name']);
+        $uniqueName = $this->drive->access->uniqueFileName($folderId, (string) $data['name']);
         $ext = (string) $data['ext'];
         $pwd = !empty($data['pwd']) ? (string) $data['pwd'] : null;
-        $id = $this->drive->insertActiveFile($folderId, $uniqueName, $ext, $size, $hash, (int) ($data['hide'] ?? 0), $pwd, true);
-        $this->drive->applyContentReview($id, $hash, $ext, $this->bypassLimits());
+        $id = $this->drive->fileWriter->insertActiveFile($folderId, $uniqueName, $ext, $size, $hash, (int) ($data['hide'] ?? 0), $pwd, true);
+        $this->drive->fileWriter->applyContentReview($id, $hash, $ext, $this->bypassLimits());
         $row = $this->db->getRow('SELECT * FROM pre_file WHERE id=:id LIMIT 1', [':id' => $id]);
-        return ['file' => $this->drive->formatFile(is_array($row) ? $row : [])];
+        return ['file' => $this->drive->formatter->formatFile(\RainbowDrive\File\FileRecord::fromRow(is_array($row) ? $row : []))];
     }
 
     private function bypassLimits(): bool

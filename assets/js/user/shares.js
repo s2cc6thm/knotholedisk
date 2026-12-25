@@ -13,7 +13,10 @@
       rows.forEach(function (row) {
         const matchesName = (row.getAttribute('data-name') || '').indexOf(query) !== -1;
         const rowState = row.getAttribute('data-state') || '';
-        const matchesState = state === 'all' || (state === 'active' && rowState === 'active') || (state === 'off' && rowState === 'off') || (state === 'expired' && rowState === 'expired');
+        const matchesState = state === 'all' ||
+          (state === 'active' && rowState === 'active') ||
+          (state === 'off' && rowState === 'off') ||
+          (state === 'expired' && rowState === 'expired');
         row.hidden = !(matchesName && matchesState);
         if (!row.hidden) {
           visible++;

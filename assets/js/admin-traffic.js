@@ -76,8 +76,10 @@
             }
         }
     });
-    window.trafficCtx = trafficCtx;
-    window.trafficChart = trafficChart;
-    window.pieCtx = pieCtx;
-    window.pieChart = pieChart;
+    const daysSelect = document.querySelector('.traffic-days-select');
+    if (daysSelect) {
+        daysSelect.addEventListener('change', function () {
+            window.location.href = '?days=' + encodeURIComponent(daysSelect.value);
+        });
+    }
 })(window, document);

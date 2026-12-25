@@ -62,8 +62,4 @@ final class SitePath
         return !self::isSubRoute() && basename(self::currentScript(), '.php') === 'index';
     }
 
-    public static function assetUrl(string $path): string
-    {
-        return self::basePath() . 'assets/' . ltrim($path, '/');
-    }
 }

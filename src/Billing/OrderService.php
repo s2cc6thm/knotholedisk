@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Billing;
 
-use Exception;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\DbHelper;
+use Throwable;
+use RainbowDrive\Core\BusinessException;
+use RainbowDrive\Core\Logger;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Message\MessageRole;
 use RainbowDrive\Message\MessageService;
@@ -25,14 +25,14 @@ final class OrderService
         private array $conf = []
     ) {
         $this->shop = new ShopHelper($db, $conf);
-        $this->wallet = new WalletService($db, $conf);
+        $this->wallet = new WalletService($db);
         $this->messages = new MessageService($db, $conf);
     }
 
-    public function orderEmail(array $order, OrderStatus $kind, string $reason = ''): bool
+    public function orderEmail(ShopOrderRecord $order, OrderStatus $kind, string $reason = ''): bool
     {
-        $user = $this->db->getRow('SELECT username,email FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => intval($order['uid'])]);
-        if (!$user || empty($user['email'])) {
+        $user = $this->db->getRow('SELECT username,email FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $order->uid]);
+        if (!is_array($user) || empty($user['email'])) {
             return false;
         }
 
@@ -40,61 +40,58 @@ final class OrderService
         $site = htmlspecialchars($siteTitle);
         if ($kind === OrderStatus::PAID) {
             $subject = '订单已完成 - ' . $siteTitle;
-            $body = '<p>您好，您的订单 <b>' . htmlspecialchars((string) $order['order_no']) . '</b> 已审核通过，配额已到账。</p>';
+            $body = '<p>您好，您的订单 <b>' . htmlspecialchars($order->orderNo) . '</b> 已审核通过，配额已到账。</p>';
         } else {
             $subject = '订单审核未通过 - ' . $siteTitle;
-            $body = '<p>您好，订单 <b>' . htmlspecialchars((string) $order['order_no']) . '</b> 未通过审核。</p><p>原因：' . nl2br(htmlspecialchars($reason)) . '</p>';
+            $body = '<p>您好，订单 <b>' . htmlspecialchars($order->orderNo) . '</b> 未通过审核。</p><p>原因：' . nl2br(htmlspecialchars($reason)) . '</p>';
         }
 
         return $this->shop->sendEmail((string) $user['email'], $subject, '<h2>' . $site . '</h2>' . $body);
     }
 
-    public function createOrder(int $uid, array $product, string $paymentType, ?string $paymentMethod): array|false
+    public function createOrder(int $uid, ShopProductRecord $product, PaymentType $paymentType, ?string $paymentMethod): ?ShopOrderRecord
     {
-        if (!PaymentType::isValid($paymentType)) {
-            return false;
-        }
-
         $orderNo = 'Q' . date('YmdHis') . strtoupper(substr(md5(uniqid((string) $uid, true)), 0, 8));
         $ok = $this->db->exec(
             'INSERT INTO pre_shop_order (order_no,uid,product_id,product_title,product_type,storage_quota,traffic_quota,amount,payment_type,payment_method,status,created_at) VALUES (:order_no,:uid,:product_id,:product_title,:product_type,:storage_quota,:traffic_quota,:amount,:payment_type,:payment_method,:status,NOW())',
             [
                 ':order_no' => $orderNo,
                 ':uid' => $uid,
-                ':product_id' => intval($product['id']),
-                ':product_title' => $product['title'],
-                ':product_type' => $product['product_type'],
-                ':storage_quota' => intval($product['storage_quota']),
-                ':traffic_quota' => intval($product['traffic_quota']),
-                ':amount' => $product['price'],
-                ':payment_type' => $paymentType,
+                ':product_id' => $product->id,
+                ':product_title' => $product->title,
+                ':product_type' => $product->productType,
+                ':storage_quota' => $product->storageQuota,
+                ':traffic_quota' => $product->trafficQuota,
+                ':amount' => $product->price,
+                ':payment_type' => $paymentType->value,
                 ':payment_method' => $paymentMethod,
                 ':status' => OrderStatus::PENDING_PAYMENT->value,
             ]
         );
         if (!$ok) {
-            return false;
+            return null;
         }
-        return $this->db->getRow('SELECT * FROM pre_shop_order WHERE order_no=:order_no LIMIT 1', [':order_no' => $orderNo]);
+        $row = $this->db->getRow('SELECT * FROM pre_shop_order WHERE order_no=:order_no LIMIT 1', [':order_no' => $orderNo]);
+        return is_array($row) ? ShopOrderRecord::fromRow($row) : null;
     }
 
-    public function walletPayProduct(int $uid, array $product): array
+    public function walletPayProduct(int $uid, ShopProductRecord $product): ShopOrderResult
     {
         if (!$this->db->beginTransaction()) {
-            return ['code' => ApiCode::ERROR->value, 'msg' => '无法开启钱包事务'];
+            return ShopOrderResult::failed('无法开启钱包事务');
         }
 
         try {
             $this->wallet->ensureAccount($uid);
             $wallet = $this->db->getRow('SELECT balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
-            $amount = round((float) $product['price'], 2);
-            if (!$wallet || (float) $wallet['balance'] < $amount) {
-                throw new Exception('钱包余额不足');
+            $amount = round($product->price, 2);
+            if (!is_array($wallet) || (float) $wallet['balance'] < $amount) {
+                throw new BusinessException('钱包余额不足');
             }
 
-            $order = $this->createOrder($uid, $product, PaymentType::WALLET->value, null);
-            if (!$order) {
-                throw new Exception('订单创建失败');
+            $order = $this->createOrder($uid, $product, PaymentType::WALLET, null);
+            if ($order === null) {
+                throw new BusinessException('订单创建失败');
             }
 
             $balanceAfter = round((float) $wallet['balance'] - $amount, 2);
@@ -102,7 +99,7 @@ final class OrderService
                 'UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
                 [':balance' => $balanceAfter, ':uid' => $uid]
             ) === false) {
-                throw new Exception('钱包扣款失败');
+                throw new BusinessException('钱包扣款失败');
             }
             $this->wallet->addLedger(
                 $uid,
@@ -112,78 +109,80 @@ final class OrderService
                 $balanceAfter,
                 null,
                 WalletService::REF_SHOP_ORDER,
-                intval($order['id']),
-                '购买：' . $product['title']
+                $order->id,
+                '购买：' . $product->title
             );
 
-            $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
-            if (!$user) {
-                throw new Exception('用户不存在');
+            $userRow = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
+            if (!is_array($userRow)) {
+                throw new BusinessException('用户不存在');
             }
 
-            [$updates, $params] = $this->buildQuotaGrantUpdates($user, $order, $uid);
+            [$updates, $params] = $this->buildQuotaGrantUpdates(UserQuotaSnapshot::fromRow($userRow), $order, $uid);
             if ($updates === []) {
-                throw new Exception('订单没有可发放的配额');
+                throw new BusinessException('订单没有可发放的配额');
             }
             if ($this->db->exec('UPDATE pre_user SET ' . implode(',', $updates) . ' WHERE uid=:uid', $params) === false) {
-                throw new Exception('配额发放失败');
+                throw new BusinessException('配额发放失败');
             }
             if ($this->db->exec(
                 'UPDATE pre_shop_order SET status=:status,reviewed_by=:reviewed_by,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id',
-                [':status' => OrderStatus::PAID->value, ':reviewed_by' => '钱包支付', ':id' => intval($order['id'])]
+                [':status' => OrderStatus::PAID->value, ':reviewed_by' => '钱包支付', ':id' => $order->id]
             ) === false) {
-                throw new Exception('订单状态更新失败');
+                throw new BusinessException('订单状态更新失败');
             }
 
             $this->db->commit();
-        } catch (Exception $e) {
+            $paidOrder = $order->withStatus(OrderStatus::PAID);
+        } catch (BusinessException $e) {
             $this->db->rollBack();
-            return ['code' => ApiCode::ERROR->value, 'msg' => $e->getMessage()];
+            return ShopOrderResult::failed($e->getMessage());
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            Logger::error('Wallet payment failed: ' . $e->getMessage());
+            return ShopOrderResult::failed('钱包支付失败，请稍后重试');
         }
 
         $this->messages->addMessage(
             $uid,
             MessageRole::USER,
             '钱包支付成功',
-            '订单号：' . $order['order_no'] . "\n\n已使用钱包余额支付 ¥" . number_format($amount, 2) . '，配额已到账。',
+            '订单号：' . $paidOrder->orderNo . "\n\n已使用钱包余额支付 ¥" . number_format($amount, 2) . '，配额已到账。',
             MessageRole::SYSTEM
         );
-        return ['code' => ApiCode::OK->value, 'msg' => '钱包支付成功，配额已到账', 'order' => $order];
+        return ShopOrderResult::succeeded('钱包支付成功，配额已到账', $paidOrder);
     }
 
-    public function applyOrder(int $orderId, string $reviewer = '管理员'): array
+    public function applyOrder(int $orderId, string $reviewer = '管理员'): OperationResult
     {
         if (!$this->db->beginTransaction()) {
-            return ['code' => ApiCode::ERROR->value, 'msg' => '无法开启订单事务'];
+            return OperationResult::failed('无法开启订单事务');
         }
 
         try {
-            $order = $this->db->getRow('SELECT * FROM pre_shop_order WHERE id=:id FOR UPDATE', [':id' => $orderId]);
-            if (!$order) {
-                throw new Exception('订单不存在');
+            $row = $this->db->getRow('SELECT * FROM pre_shop_order WHERE id=:id FOR UPDATE', [':id' => $orderId]);
+            if (!is_array($row)) {
+                throw new BusinessException('订单不存在');
             }
-            $status = OrderStatus::tryFrom((string) ($order['status'] ?? ''));
-            if ($status === null || !$status->isReviewable()) {
-                throw new Exception('订单当前不能审核');
-            }
-
-            $orderUid = intval($order['uid']);
-            $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $orderUid]);
-            if (!$user) {
-                throw new Exception('用户不存在');
+            $order = ShopOrderRecord::fromRow($row);
+            if ($order->status === null || !$order->status->isReviewable()) {
+                throw new BusinessException('订单当前不能审核');
             }
 
-            [$updates, $params] = $this->buildQuotaGrantUpdates($user, $order, $orderUid);
+            $userRow = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $order->uid]);
+            if (!is_array($userRow)) {
+                throw new BusinessException('用户不存在');
+            }
+
+            [$updates, $params] = $this->buildQuotaGrantUpdates(UserQuotaSnapshot::fromRow($userRow), $order, $order->uid);
             if ($updates === []) {
-                throw new Exception('订单没有可发放的配额');
+                throw new BusinessException('订单没有可发放的配额');
             }
             if ($this->db->exec('UPDATE pre_user SET ' . implode(',', $updates) . ' WHERE uid=:uid', $params) === false) {
-                throw new Exception('配额发放失败');
+                throw new BusinessException('配额发放失败');
             }
 
-            $affected = DbHelper::execAffected(
-                $this->db,
-                'UPDATE pre_shop_order SET status=:paid,reviewed_by=:reviewed_by,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id AND status IN (:pending_payment,:pending_review)',
+            $affected = $this->db->execAffected('UPDATE pre_shop_order SET status=:paid,reviewed_by=:reviewed_by,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id AND status IN (:pending_payment,:pending_review)',
                 [
                     ':paid' => OrderStatus::PAID->value,
                     ':reviewed_by' => $reviewer,
@@ -193,36 +192,39 @@ final class OrderService
                 ]
             );
             if ($affected === false || $affected < 1) {
-                throw new Exception('订单状态更新失败');
+                throw new BusinessException('订单状态更新失败');
             }
 
             $this->db->commit();
-        } catch (Exception $e) {
+        } catch (BusinessException $e) {
             $this->db->rollBack();
-            return ['code' => ApiCode::ERROR->value, 'msg' => $e->getMessage()];
+            return OperationResult::failed($e->getMessage());
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            Logger::error('Order approval failed: ' . $e->getMessage());
+            return OperationResult::failed('订单审核失败，请稍后重试');
         }
 
-        $content = '订单号：' . $order['order_no'] . "\n\n您的订单已审核通过，配额已发放到账户。";
-        $this->messages->addMessage(intval($order['uid']), MessageRole::USER, '订单审核通过', $content, MessageRole::SYSTEM);
+        $content = '订单号：' . $order->orderNo . "\n\n您的订单已审核通过，配额已发放到账户。";
+        $this->messages->addMessage($order->uid, MessageRole::USER, '订单审核通过', $content, MessageRole::SYSTEM);
         $this->orderEmail($order, OrderStatus::PAID);
-        return ['code' => ApiCode::OK->value, 'msg' => '订单已通过审核，配额已发放'];
+        return OperationResult::ok('订单已通过审核，配额已发放');
     }
 
-    public function rejectOrder(int $orderId, string $reason, string $reviewer = '管理员'): array
+    public function rejectOrder(int $orderId, string $reason, string $reviewer = '管理员'): OperationResult
     {
         $reason = trim($reason);
         if ($reason === '') {
-            return ['code' => ApiCode::ERROR->value, 'msg' => '请填写不通过原因'];
+            return OperationResult::failed('请填写不通过原因');
         }
 
-        $order = $this->db->getRow('SELECT * FROM pre_shop_order WHERE id=:id LIMIT 1', [':id' => $orderId]);
-        if (!$order || $order['status'] !== OrderStatus::PENDING_REVIEW->value) {
-            return ['code' => ApiCode::ERROR->value, 'msg' => '订单当前不能拒绝'];
+        $row = $this->db->getRow('SELECT * FROM pre_shop_order WHERE id=:id LIMIT 1', [':id' => $orderId]);
+        $order = is_array($row) ? ShopOrderRecord::fromRow($row) : null;
+        if ($order === null || $order->status !== OrderStatus::PENDING_REVIEW) {
+            return OperationResult::failed('订单当前不能拒绝');
         }
 
-        $affected = DbHelper::execAffected(
-            $this->db,
-            'UPDATE pre_shop_order SET status=:rejected,reject_reason=:reason,reviewed_by=:reviewed_by,reviewed_at=NOW() WHERE id=:id AND status=:pending_review',
+        $affected = $this->db->execAffected('UPDATE pre_shop_order SET status=:rejected,reject_reason=:reason,reviewed_by=:reviewed_by,reviewed_at=NOW() WHERE id=:id AND status=:pending_review',
             [
                 ':rejected' => OrderStatus::REJECTED->value,
                 ':reason' => $reason,
@@ -232,21 +234,21 @@ final class OrderService
             ]
         );
         if ($affected === false || $affected < 1) {
-            return ['code' => ApiCode::ERROR->value, 'msg' => '订单当前不能拒绝或处理失败'];
+            return OperationResult::failed('订单当前不能拒绝或处理失败');
         }
 
         $this->messages->addMessage(
-            intval($order['uid']),
+            $order->uid,
             MessageRole::USER,
             '订单审核未通过',
-            '订单号：' . $order['order_no'] . "\n\n审核未通过原因：\n" . $reason,
+            '订单号：' . $order->orderNo . "\n\n审核未通过原因：\n" . $reason,
             MessageRole::SYSTEM
         );
         $this->orderEmail($order, OrderStatus::REJECTED, $reason);
-        return ['code' => ApiCode::OK->value, 'msg' => '已拒绝订单，并已通知用户'];
+        return OperationResult::ok('已拒绝订单，并已通知用户');
     }
 
-    public function epayUrl(array $order): string|false
+    public function epayUrl(ShopOrderRecord $order): string|false
     {
         $api = trim((string) $this->shop->setting('epay_api'));
         $pid = trim((string) $this->shop->setting('epay_pid'));
@@ -257,38 +259,35 @@ final class OrderService
         $base = ShopFormatter::baseUrl();
         $params = [
             'pid' => $pid,
-            'type' => (string) ($order['payment_method'] ?? ''),
-            'out_trade_no' => (string) $order['order_no'],
+            'type' => $order->paymentMethod,
+            'out_trade_no' => $order->orderNo,
             'notify_url' => $base . 'pay/notify.php',
             'return_url' => $base . 'user/shop.php?paid=1',
-            'name' => (string) $order['product_title'],
-            'money' => number_format((float) $order['amount'], 2, '.', ''),
+            'name' => $order->productTitle,
+            'money' => number_format($order->amount, 2, '.', ''),
         ];
         $params['sign'] = EpaySigner::sign($params, $key);
         $params['sign_type'] = 'MD5';
         return rtrim($api, '?') . (strpos($api, '?') === false ? '?' : '&') . http_build_query($params);
     }
-
-    private function buildQuotaGrantUpdates(array $user, array $order, int $uid): array
+    private function buildQuotaGrantUpdates(UserQuotaSnapshot $user, ShopOrderRecord $order, int $uid): array
     {
         $updates = [];
         $params = [':uid' => $uid];
         $now = time();
 
-        $storageQuota = intval($order['storage_quota'] ?? 0);
-        if ($storageQuota > 0) {
-            $current = (!empty($user['u_storage_expire']) && strtotime((string) $user['u_storage_expire']) < $now) ? 0 : intval($user['u_storage_quota'] ?? 0);
+        if ($order->storageQuota > 0) {
+            $current = ($user->storageExpire !== null && strtotime($user->storageExpire) < $now) ? 0 : $user->storageQuota;
             $updates[] = 'u_storage_quota=:storage_quota';
             $updates[] = 'u_storage_expire=NULL';
-            $params[':storage_quota'] = $current + $storageQuota;
+            $params[':storage_quota'] = $current + $order->storageQuota;
         }
 
-        $trafficQuota = intval($order['traffic_quota'] ?? 0);
-        if ($trafficQuota > 0) {
-            $current = (!empty($user['u_traffic_expire']) && strtotime((string) $user['u_traffic_expire']) < $now) ? 0 : intval($user['u_traffic_quota'] ?? 0);
+        if ($order->trafficQuota > 0) {
+            $current = ($user->trafficExpire !== null && strtotime($user->trafficExpire) < $now) ? 0 : $user->trafficQuota;
             $updates[] = 'u_traffic_quota=:traffic_quota';
             $updates[] = 'u_traffic_expire=NULL';
-            $params[':traffic_quota'] = $current + $trafficQuota;
+            $params[':traffic_quota'] = $current + $order->trafficQuota;
         }
 
         return [$updates, $params];

@@ -24,7 +24,7 @@ return static function (array $data): void {
             <h3><i class="fa fa-hdd-o"></i> 存储类型选择</h3>
         </div>
         <div class="card-body">
-            <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+            <form method="post" class="settings-form" data-settings-form>
                 <div class="form-row">
                     <div class="form-group">
                         <label class="form-label">切换存储类型</label>

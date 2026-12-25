@@ -59,18 +59,14 @@ final class FilePasswordService
         return $stored;
     }
 
-    public function updateSingle(array $fileRow, string $newPassword, string $oldPassword = ''): bool
+    public function updateSingle(FileRecord $fileRow, string $newPassword, string $oldPassword = ''): bool
     {
-        $existing = (string) ($fileRow['pwd'] ?? '');
+        $existing = $fileRow->pwd ?? '';
         if ($existing !== '' && !self::verify($oldPassword, $existing)) {
             throw new InvalidArgumentException('原密码错误');
         }
         $stored = self::hashForStorage($newPassword);
-        return (new FileWriteRepository($this->db))->updatePassword(
-            intval($fileRow['id'] ?? 0),
-            intval($fileRow['uid'] ?? 0),
-            $stored
-        );
+        return (new FileWriteRepository($this->db))->updatePassword($fileRow->id, $fileRow->uid, $stored);
     }
 
     public function updateBatch(int $uid, array $fileIds, string $newPassword): int

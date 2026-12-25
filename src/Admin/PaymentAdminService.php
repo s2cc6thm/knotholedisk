@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
-use Exception;
+use Throwable;
+use RainbowDrive\Admin\Input\AdminPaymentConfigInput;
 use RainbowDrive\Billing\ShopHelper;
+use RainbowDrive\Core\BusinessException;
+use RainbowDrive\Core\Logger;
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\User\Upload\UploadedFile;
 
 final class PaymentAdminService
 {
@@ -40,50 +44,57 @@ final class PaymentAdminService
         return ['paySettings' => $settings, 'paymentMethods' => $methods];
     }
 
-    public function handlePost(array $post, array $files): array
+    public function handlePost(AdminPaymentConfigInput $input): array
     {
         try {
-            foreach (['epay_enabled', 'delay_enabled'] as $key) {
-                $this->shop->saveSetting($key, isset($post[$key]) ? '1' : '0');
-            }
-            foreach (['epay_api', 'epay_pid', 'epay_key', 'delay_admin_email'] as $key) {
-                $this->shop->saveSetting($key, trim((string) ($post[$key] ?? '')));
-            }
-            foreach (['qqpay', 'wxpay', 'alipay'] as $method) {
-                $file = $this->uploadQr($files, 'delay_' . $method . '_qr');
-                if ($file !== null) {
-                    $this->shop->saveSetting('delay_' . $method . '_qr', $file);
+            $this->shop->saveSetting('epay_enabled', $input->epayEnabled ? '1' : '0');
+            $this->shop->saveSetting('delay_enabled', $input->delayEnabled ? '1' : '0');
+            $this->shop->saveSetting('epay_api', trim($input->epayApi));
+            $this->shop->saveSetting('epay_pid', trim($input->epayPid));
+            $this->shop->saveSetting('epay_key', trim($input->epayKey));
+            $this->shop->saveSetting('delay_admin_email', trim($input->delayAdminEmail));
+            $methods = [
+                'qqpay' => [$input->qqpayQr, $input->clearQqpay],
+                'wxpay' => [$input->wxpayQr, $input->clearWxpay],
+                'alipay' => [$input->alipayQr, $input->clearAlipay],
+            ];
+            foreach ($methods as $method => [$file, $clear]) {
+                $saved = $this->uploadQr($file, 'delay_' . $method . '_qr');
+                if ($saved !== null) {
+                    $this->shop->saveSetting('delay_' . $method . '_qr', $saved);
                 }
-                if (isset($post['clear_' . $method])) {
+                if ($clear) {
                     $this->shop->saveSetting('delay_' . $method . '_qr', '');
                 }
             }
             return ['ok' => true, 'msg' => '支付配置已保存。'];
-        } catch (Exception $e) {
+        } catch (BusinessException $e) {
             return ['ok' => false, 'msg' => $e->getMessage()];
+        } catch (Throwable $e) {
+            Logger::error('Payment settings save failed: ' . $e->getMessage());
+            return ['ok' => false, 'msg' => '支付配置保存失败，请稍后重试'];
         }
     }
 
-    private function uploadQr(array $files, string $field): ?string
+    private function uploadQr(?UploadedFile $file, string $field): ?string
     {
-        $file = $files[$field] ?? null;
-        if (!is_array($file) || empty($file['name']) || intval($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        if ($file === null || !$file->isPresent()) {
             return null;
         }
-        if (intval($file['error'] ?? 0) !== UPLOAD_ERR_OK || intval($file['size'] ?? 0) > 2 * 1024 * 1024) {
-            throw new Exception('收款二维码上传失败或文件超过 2MB');
+        if ($file->error !== UPLOAD_ERR_OK || $file->size > 2 * 1024 * 1024) {
+            throw new BusinessException('收款二维码上传失败或文件超过 2MB');
         }
-        $ext = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+        $ext = $file->extension();
         if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true)) {
-            throw new Exception('二维码仅支持 PNG、JPG、WEBP 图片');
+            throw new BusinessException('二维码仅支持 PNG、JPG、WEBP 图片');
         }
         $dir = ROOT . 'file/shop_qr/';
         if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
-            throw new Exception('无法创建二维码目录');
+            throw new BusinessException('无法创建二维码目录');
         }
         $name = $field . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        if (!move_uploaded_file((string) $file['tmp_name'], $dir . $name)) {
-            throw new Exception('二维码保存失败');
+        if (!move_uploaded_file($file->tmpName, $dir . $name)) {
+            throw new BusinessException('二维码保存失败');
         }
         return 'file/shop_qr/' . $name;
     }

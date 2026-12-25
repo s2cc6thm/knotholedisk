@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+/* 聚合 OAuth 快捷登录客户端，通过注入 SessionStoreInterface 与显式参数避免直接读写超全局变量。 */
+
 namespace RainbowDrive\Security;
 
 use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\SessionStoreInterface;
 
 class OauthClient
 {
@@ -14,22 +18,32 @@ class OauthClient
     private string $appId;
     private string $appKey;
     private string $callback;
+    private SessionStoreInterface $session;
 
-    public function __construct(string $apiUrl, string $appId, string $appKey, string $siteUrl)
-    {
+    public function __construct(
+        string $apiUrl,
+        string $appId,
+        string $appKey,
+        string $siteUrl,
+        ?SessionStoreInterface $session = null
+    ) {
         $base = rtrim($apiUrl, '/') . '/';
         $this->apiUrl = $base . 'connect.php';
         $this->appId = $appId;
         $this->appKey = $appKey;
         $this->callback = rtrim($siteUrl, '/') . '/login.php';
+        $this->session = $session ?? App::session();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function login(string $type, ?string $callback = null, ?string $state = null): array
     {
         if ($state === null) {
             $state = bin2hex(random_bytes(16));
         }
-        $_SESSION[self::SESSION_STATE_KEY] = $state;
+        $this->session->set(self::SESSION_STATE_KEY, $state);
 
         if ($callback === null) {
             $callback = $this->callback;
@@ -51,14 +65,16 @@ class OauthClient
         );
     }
 
-    public function callback(?string $code = null): array
+    /**
+     * @return array<string, mixed>
+     */
+    public function callback(string $code = ''): array
     {
-        $resolvedCode = $code ?? (string) ($_GET['code'] ?? '');
         $query = http_build_query([
             'act' => 'callback',
             'appid' => $this->appId,
             'appkey' => $this->appKey,
-            'code' => $resolvedCode,
+            'code' => $code,
         ]);
 
         return $this->requestJson(
@@ -68,6 +84,9 @@ class OauthClient
         );
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function query(string $type, string $socialUid): array
     {
         $query = http_build_query([
@@ -85,6 +104,9 @@ class OauthClient
         );
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function requestJson(string $url, string $emptyMsg, string $invalidMsg): array
     {
         $ch = curl_init();

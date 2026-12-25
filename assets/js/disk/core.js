@@ -1,7 +1,8 @@
 (function (window, document, $) {
     'use strict';
 
-    window.KD = window.KD || {};
+    const KD = window.KD || {};
+    window.KD = KD;
 
     const FILE_TONE_GROUPS = {
         image: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'ico', 'svg', 'svgz', 'tif', 'tiff', 'heic', 'avif', 'psd'],
@@ -12,7 +13,10 @@
         excel: ['xls', 'xlsx', 'ods', 'csv'],
         ppt: ['ppt', 'pptx', 'pptm', 'odp'],
         archive: ['zip', '7z', 'rar', 'tgz', 'gz', 'xz', 'tar', 'jar', 'iso', 'cab', 'bz2'],
-        code: ['php', 'py', 'js', 'css', 'html', 'htm', 'json', 'xml', 'sql', 'java', 'go', 'c', 'cpp', 'h', 'sh', 'bat', 'rb', 'ts', 'vue', 'yml', 'yaml'],
+        code: [
+            'php', 'py', 'js', 'css', 'html', 'htm', 'json', 'xml', 'sql', 'java',
+            'go', 'c', 'cpp', 'h', 'sh', 'bat', 'rb', 'ts', 'vue', 'yml', 'yaml'
+        ],
         text: ['txt', 'log', 'md', 'ini', 'conf', 'config']
     };
 
@@ -40,31 +44,20 @@
         fsSelectedFolderId: null
     };
 
-    window.currentFolderId = 0;
-    window.fsCurrentParentId = 0;
-
     function setCurrentFolderId(id) {
         state.currentFolderId = id;
-        window.currentFolderId = id;
     }
 
     function setSelectorParentId(id) {
         state.fsCurrentParentId = id;
-        window.fsCurrentParentId = id;
     }
 
     function getCsrfToken() {
         return $('#csrf_token').val() || $('input[name="csrf_token"]').val() || '';
     }
 
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text == null ? '' : String(text);
-        return div.innerHTML;
-    }
-
     function escapeJsStr(text) {
-        return String(text == null ? '' : text)
+        return String(text === null || text === undefined ? '' : text)
             .replace(/\\/g, '\\\\')
             .replace(/'/g, "\\'")
             .replace(/\r/g, '\\r')
@@ -119,24 +112,25 @@
         const match = name.match(/\.([a-z0-9]+)$/i);
         const ext = (match ? match[1] : type).toLowerCase();
         if (type.indexOf('image/') === 0 || PREVIEW_IMAGE_EXTS.indexOf(ext) !== -1) {
-            return '<div class="file-icon is-image image-preview"><img src="../thumb.php?id=' + encodeURIComponent(file.id) + '" alt="" loading="lazy"></div>';
+            const thumbUrl = '../thumb.php?id=' + encodeURIComponent(file.id);
+            return '<div class="file-icon is-image image-preview">' +
+                '<img src="' + thumbUrl + '" alt="" loading="lazy">' +
+                '</div>';
         }
         return '<div class="file-icon is-' + meta.tone + '"><i class="fa ' + meta.icon + '"></i></div>';
     }
 
-    window.KD.disk = {
+    KD.disk = {
         state: state,
         setCurrentFolderId: setCurrentFolderId,
         setSelectorParentId: setSelectorParentId,
         getCsrfToken: getCsrfToken,
-        escapeHtml: escapeHtml,
+        escapeHtml: KD.escapeHtml,
+        escapeAttr: KD.escapeAttr,
         escapeJsStr: escapeJsStr,
         formatSize: formatSize,
         copyDriveText: copyDriveText,
         driveFileTone: driveFileTone,
         driveFileVisual: driveFileVisual
     };
-
-    window.escapeHtml = escapeHtml;
-    window.formatSize = formatSize;
 })(window, document, window.jQuery);

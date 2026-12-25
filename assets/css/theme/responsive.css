@@ -1,3 +1,4 @@
+/* 主题导航与页面容器响应式适配样式 */
 @media (max-width: 1023.98px) {
   .cb-nav {
     display: none;

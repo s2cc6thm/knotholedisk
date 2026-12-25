@@ -49,7 +49,7 @@ return static function (array $data): void {
                    data-unread="<?= !empty($item['unread']) ? '1' : '0' ?>"
                    data-search="<?= View::e($item['search'] ?? '') ?>">
                     <span class="msg-avatar" aria-hidden="true">
-                        <img src="<?= View::e(($item['avatar_url'] ?? '') !== '' ? (string) $item['avatar_url'] : '../assets/img/avatar.png') ?>" alt="" onerror="this.onerror=null;this.src='../assets/img/avatar.png';this.onerror=this.remove.bind(this)">
+                        <img src="<?= View::e(($item['avatar_url'] ?? '') !== '' ? (string) $item['avatar_url'] : '../assets/img/avatar.png') ?>" alt="" data-avatar-fallback="../assets/img/avatar.png">
                         <span><?= View::e($item['avatar_char'] ?? '用') ?></span>
                         <?php if (!empty($item['unread'])): ?><i class="msg-unread-dot" aria-label="未读"></i><?php endif; ?>
                     </span>

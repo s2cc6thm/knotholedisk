@@ -17,7 +17,7 @@ return static function (array $data): void {
                 <h3><i class="fa fa-shield"></i> 内容安全检测配置</h3>
             </div>
             <div class="card-body">
-                <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+                <form method="post" class="settings-form" data-settings-form>
                     <div class="form-row two-col">
                         <div class="form-group">
                             <label class="form-label">图片违规检测</label>

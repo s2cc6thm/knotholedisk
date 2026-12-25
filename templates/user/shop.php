@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\ShopFormatter;
 use RainbowDrive\Support\Security;
 use RainbowDrive\Support\View;

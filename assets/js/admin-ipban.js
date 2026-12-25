@@ -1,63 +1,90 @@
 (function (window, document, $) {
     'use strict';
+
+    const KD = window.KD = window.KD || {};
+
     function updateSelectedCount() {
         const count = document.querySelectorAll('input[name="ids[]"]:checked').length;
-        document.getElementById('selectedCount').textContent = count;
+        const el = document.getElementById('selectedCount');
+        if (el) {
+            el.textContent = String(count);
+        }
     }
+
     function getSelectedIds() {
         const ids = [];
-        document.querySelectorAll('input[name="ids[]"]:checked').forEach(function (cb) {
-            ids.push(cb.value);
+        document.querySelectorAll('input[name="ids[]"]:checked').forEach(function (checkbox) {
+            ids.push(checkbox.value);
         });
         return ids;
     }
+
     function getCsrfToken() {
-        return document.querySelector('#addForm [name="csrf_token"]').value;
+        const input = document.querySelector('#addForm [name="csrf_token"]');
+        return input ? input.value : '';
     }
+
     function batchAction(action) {
         const ids = getSelectedIds();
         if (ids.length === 0) {
-            alert('请选择要操作的封禁记录');
+            window.alert('请选择要操作的封禁记录');
             return;
         }
-        if (!confirm('确定要删除选中的 ' + ids.length + ' 条封禁记录吗？')) return;
+        if (!window.confirm('确定要删除选中的 ' + ids.length + ' 条封禁记录吗？')) {
+            return;
+        }
         $.post('./ipban.php', { ids: ids, do: action, csrf_token: getCsrfToken() }, function (data) {
-            if (data.code === 0) {
-                alert(data.msg);
-                location.reload();
-            } else {
-                alert('操作失败');
+            if (Number(data.code) === 0) {
+                window.alert(data.msg);
+                window.location.reload();
+                return;
             }
+            window.alert('操作失败');
         }, 'json');
     }
+
     function delIpban(id) {
-        if (!confirm('确定要删除该封禁记录吗？')) return;
+        if (!window.confirm('确定要删除该封禁记录吗？')) {
+            return;
+        }
         $.post('./ipban.php', { action: 'delete', id: id, csrf_token: getCsrfToken() }, function (data) {
-            if (data.code === 0) {
-                alert(data.msg);
-                location.reload();
-            } else {
-                alert('删除失败');
+            if (Number(data.code) === 0) {
+                window.alert(data.msg);
+                window.location.reload();
+                return;
             }
+            window.alert('删除失败');
         }, 'json');
     }
+
     function showAddModal() {
-        document.getElementById('addModal').classList.add('show');
+        const modal = document.getElementById('addModal');
+        if (modal) {
+            modal.classList.add('show');
+        }
     }
+
     function closeAddModal() {
-        document.getElementById('addModal').classList.remove('show');
+        const modal = document.getElementById('addModal');
+        if (modal) {
+            modal.classList.remove('show');
+        }
     }
+
     function addIpban() {
         const form = document.getElementById('addForm');
+        if (!form) {
+            return;
+        }
         const formData = new FormData(form);
-        const ip = formData.get('ip').trim();
+        const ip = String(formData.get('ip') || '').trim();
         if (!ip) {
-            alert('请输入IP地址');
+            window.alert('请输入IP地址');
             return;
         }
         const ipPattern = /^(\d{1,3}\.){3}\d{1,3}$/;
         if (!ipPattern.test(ip)) {
-            alert('请输入有效的IPv4地址');
+            window.alert('请输入有效的IPv4地址');
             return;
         }
         $.ajax({
@@ -72,39 +99,83 @@
             },
             dataType: 'json',
             success: function (data) {
-                if (data.code === 0) {
-                    alert(data.msg);
+                if (Number(data.code) === 0) {
+                    window.alert(data.msg);
                     closeAddModal();
-                    location.reload();
-                } else {
-                    alert(data.msg || '添加失败');
+                    window.location.reload();
+                    return;
                 }
+                window.alert(data.msg || '添加失败');
             },
             error: function () {
-                alert('网络错误，请重试');
+                window.alert('网络错误，请重试');
             }
         });
     }
-    document.getElementById('selectAll').addEventListener('change', function () {
-        const checkboxes = document.querySelectorAll('input[name="ids[]"]');
-        checkboxes.forEach(function (cb) {
-            cb.checked = this.checked;
-        }, this);
-        updateSelectedCount();
-    });
-    document.querySelectorAll('input[name="ids[]"]').forEach(function (cb) {
-        cb.addEventListener('change', updateSelectedCount);
-    });
-    document.getElementById('addModal').addEventListener('click', function (e) {
-        if (e.target === this) {
-            closeAddModal();
+
+    function bindEvents() {
+        const selectAll = document.getElementById('selectAll');
+        if (selectAll) {
+            selectAll.addEventListener('change', function () {
+                document.querySelectorAll('input[name="ids[]"]').forEach(function (checkbox) {
+                    checkbox.checked = selectAll.checked;
+                });
+                updateSelectedCount();
+            });
         }
-    });
-    window.updateSelectedCount = updateSelectedCount;
-    window.getSelectedIds = getSelectedIds;
-    window.batchAction = batchAction;
-    window.delIpban = delIpban;
-    window.showAddModal = showAddModal;
-    window.closeAddModal = closeAddModal;
-    window.addIpban = addIpban;
+        document.querySelectorAll('input[name="ids[]"]').forEach(function (checkbox) {
+            checkbox.addEventListener('change', updateSelectedCount);
+        });
+        const modal = document.getElementById('addModal');
+        if (modal) {
+            modal.addEventListener('click', function (event) {
+                if (event.target === modal) {
+                    closeAddModal();
+                }
+            });
+        }
+        document.addEventListener('click', function (event) {
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target) {
+                return;
+            }
+            const openBtn = target.closest('[data-ipban-open-add]');
+            if (openBtn) {
+                showAddModal();
+                return;
+            }
+            const closeBtn = target.closest('[data-ipban-close-add]');
+            if (closeBtn) {
+                closeAddModal();
+                return;
+            }
+            const addBtn = target.closest('[data-ipban-add]');
+            if (addBtn) {
+                addIpban();
+                return;
+            }
+            const batchBtn = target.closest('[data-ipban-batch]');
+            if (batchBtn) {
+                batchAction(batchBtn.getAttribute('data-ipban-batch') || '');
+                return;
+            }
+            const deleteBtn = target.closest('[data-ipban-delete]');
+            if (deleteBtn) {
+                delIpban(Number(deleteBtn.getAttribute('data-ipban-delete')) || 0);
+            }
+        });
+    }
+
+    bindEvents();
+
+    KD.admin = KD.admin || {};
+    KD.admin.ipban = {
+        updateSelectedCount: updateSelectedCount,
+        getSelectedIds: getSelectedIds,
+        batchAction: batchAction,
+        delIpban: delIpban,
+        showAddModal: showAddModal,
+        closeAddModal: closeAddModal,
+        addIpban: addIpban
+    };
 })(window, document, window.jQuery);

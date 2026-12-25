@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+/* 应用统一启动引导器：按阶段完成自动加载、安全头、会话、数据库、配置、鉴权与存储初始化。 */
+
 namespace RainbowDrive\Core;
 
 use RainbowDrive\Database\Connection;
+use RainbowDrive\Database\DatabaseException;
+use RainbowDrive\Http\Request;
+use RainbowDrive\Http\Response;
 use RainbowDrive\Storage\StorageFactory;
 use RainbowDrive\Support\BotFilter;
 use RainbowDrive\Support\Http;
@@ -14,7 +19,62 @@ use RainbowDrive\Support\StatusPage;
 
 final class Bootstrap
 {
+    /**
+     * @param array<string, mixed> $options
+     */
     public static function boot(array $options = []): void
+    {
+        self::defineConstants();
+        self::registerAutoloaders();
+        self::configureErrorHandlingAndHeaders($options);
+
+        $isHttpsRequest = Http::isHttps();
+        $isInstallMode = !empty($options['install']);
+        require_once ROOT . 'config/update.php';
+        date_default_timezone_set('Asia/Shanghai');
+
+        self::configureSession($isHttpsRequest, $isInstallMode || !empty($options['session']));
+
+        if (!empty($options['tx_protect']) && !BotFilter::guard(false)) {
+            Response::empty(404)->send();
+        }
+
+        if ($isInstallMode) {
+            $clientIp = self::initRequestContext($isHttpsRequest);
+            App::setRequest(Request::capture(App::session(), $clientIp, App::siteUrl()));
+            AuthContext::setCurrent(new AuthContext());
+            return;
+        }
+
+        $db = self::connectAndVerifyDatabase();
+        [$conf, $passwordHash] = self::loadSettingsAndVerifyVersion($db, false);
+
+        $clientIp = self::initRequestContext($isHttpsRequest);
+        App::setRequest(Request::capture(App::session(), $clientIp, App::siteUrl()));
+        $auth = AuthContext::detect($db, $conf, $passwordHash, App::session());
+        AuthContext::setCurrent($auth);
+
+        self::initializeStorageAndInstallLock($conf);
+        if (defined('IN_ADMIN')) {
+            return;
+        }
+
+        self::enforceIpBlacklist($conf, $clientIp, $auth);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function loadDbConfig(): array
+    {
+        $dbconfig = ['host' => '', 'port' => 3306, 'user' => '', 'pwd' => '', 'dbname' => ''];
+        if (is_file(ROOT . 'config.php')) {
+            require ROOT . 'config.php';
+        }
+        return $dbconfig;
+    }
+
+    private static function defineConstants(): void
     {
         $root = dirname(__DIR__, 2) . '/';
         if (!defined('ROOT')) {
@@ -30,14 +90,23 @@ final class Bootstrap
         if (!defined('VERSION')) {
             define('VERSION', DB_VERSION);
         }
+    }
 
+    private static function registerAutoloaders(): void
+    {
         require_once ROOT . 'src/Support/Psr4Autoloader.php';
         $loader = new Psr4Autoloader();
         $loader->addNamespace('RainbowDrive\\', ROOT . 'src');
         $loader->register();
 
         (new SdkAutoloader(SDK_ROOT))->register();
+    }
 
+    /**
+     * @param array<string, mixed> $options
+     */
+    private static function configureErrorHandlingAndHeaders(array $options): void
+    {
         $debug = !empty($options['debug'])
             || getenv('APP_DEBUG') === '1'
             || (isset($_SERVER['APP_DEBUG']) && $_SERVER['APP_DEBUG'] === '1');
@@ -52,12 +121,10 @@ final class Bootstrap
             header('Referrer-Policy: strict-origin-when-cross-origin');
             header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
         }
+    }
 
-        $isHttpsRequest = Http::isHttps();
-        require_once ROOT . 'config/update.php';
-        date_default_timezone_set('Asia/Shanghai');
-        $date = date('Y-m-d H:i:s');
-
+    private static function configureSession(bool $isHttpsRequest, bool $startSession): void
+    {
         ini_set('session.use_strict_mode', '1');
         ini_set('session.cookie_httponly', '1');
         ini_set('session.cookie_secure', $isHttpsRequest ? '1' : '0');
@@ -69,49 +136,83 @@ final class Bootstrap
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
-        if (!empty($options['session']) && session_status() !== PHP_SESSION_ACTIVE) {
+        if ($startSession && PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
             session_start();
         }
+        App::setSession(new NativeSessionStore());
+    }
 
-        if (!empty($options['tx_protect'])) {
-            BotFilter::guard(false);
-        }
-
+    private static function connectAndVerifyDatabase(): Connection
+    {
         $dbconfig = self::loadDbConfig();
         App::setDbConfig($dbconfig);
 
+        $installUrl = StatusPage::basePath() . 'install/';
         if (empty($dbconfig['user']) || empty($dbconfig['pwd']) || empty($dbconfig['dbname'])) {
-            StatusPage::render([
+            StatusPage::response([
                 'code' => 503,
                 'badge' => '未安装',
                 'tone' => 'primary',
                 'icon' => 'fa-wrench',
                 'title' => '系统尚未完成安装',
                 'message' => '请先完成数据库配置与初始化安装后再访问站点。',
+                'redirect' => $installUrl,
+                'redirectDelay' => 3,
                 'actions' => [
-                    ['label' => '前往安装', 'href' => StatusPage::basePath() . 'install/', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
+                    ['label' => '立即前往安装', 'href' => $installUrl, 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
                 ],
-            ]);
+            ])->send();
         }
 
-        $DB = new Connection($dbconfig);
-        App::setDb($DB);
+        try {
+            $db = new Connection($dbconfig);
+        } catch (DatabaseException) {
+            StatusPage::response([
+                'code' => 503,
+                'badge' => '503',
+                'tone' => 'danger',
+                'icon' => 'fa-database',
+                'title' => '数据库连接失败',
+                'message' => '当前无法连接数据库服务，请检查数据库状态或配置文件后重试。',
+                'actions' => [
+                    ['label' => '重新加载', 'href' => 'javascript:location.reload()', 'icon' => 'fa-refresh', 'variant' => 'primary'],
+                ],
+            ])->send();
+        }
+        App::setDb($db);
 
-        if ($DB->query('SELECT * FROM pre_config WHERE 1') === false) {
-            StatusPage::render([
+        try {
+            $probe = $db->query('SELECT * FROM pre_config WHERE 1');
+            $initialized = $probe !== false;
+        } catch (DatabaseException) {
+            $initialized = false;
+        }
+
+        if (!$initialized) {
+            StatusPage::response([
                 'code' => 503,
                 'badge' => '未初始化',
                 'tone' => 'primary',
                 'icon' => 'fa-database',
                 'title' => '数据表尚未初始化',
                 'message' => '未检测到系统配置表，请前往安装向导完成数据库初始化。',
+                'redirect' => $installUrl,
+                'redirectDelay' => 3,
                 'actions' => [
-                    ['label' => '前往安装', 'href' => StatusPage::basePath() . 'install/', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
+                    ['label' => '立即前往安装', 'href' => $installUrl, 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
                 ],
-            ]);
+            ])->send();
         }
 
-        $settings = new Settings($DB);
+        return $db;
+    }
+
+    /**
+     * @return array{0: array<string, mixed>, 1: string}
+     */
+    private static function loadSettingsAndVerifyVersion(Connection $db, bool $isInstallMode): array
+    {
+        $settings = new Settings($db);
         $conf = $settings->all();
         App::setConf($conf);
         if (!defined('SYS_KEY')) {
@@ -120,11 +221,14 @@ final class Bootstrap
         $passwordHash = (string) ($conf['syskey'] ?? '!@#%!s!0');
         App::setPasswordHash($passwordHash);
 
-        if (!isset($conf['version']) || !$conf['version'] || $conf['version'] < DB_VERSION) {
+        if (!isset($conf['version']) || !$conf['version'] || version_compare((string) $conf['version'], (string) DB_VERSION, '<')) {
             $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
-            $isAdminUpdateRequest = preg_match('#(?:^|/)admin/update\.php$#', $scriptName) === 1;
-            if (empty($options['install']) && !$isAdminUpdateRequest) {
-                StatusPage::render([
+            $requestQuery = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY);
+            parse_str($requestQuery, $queryParameters);
+            $isAdminUpdateRequest = preg_match('#(?:^|/)admin/set\.php$#', $scriptName) === 1
+                && ($queryParameters['mode'] ?? '') === 'update';
+            if (!$isInstallMode && !$isAdminUpdateRequest) {
+                StatusPage::response([
                     'code' => 503,
                     'badge' => '需要升级',
                     'tone' => 'warning',
@@ -132,12 +236,17 @@ final class Bootstrap
                     'title' => '请先完成数据库升级',
                     'message' => '检测到当前数据库版本落后于程序版本，完成升级后即可恢复正常访问。',
                     'actions' => [
-                        ['label' => '前往升级', 'href' => StatusPage::basePath() . 'admin/update.php', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
+                        ['label' => '前往升级', 'href' => StatusPage::basePath() . 'admin/set.php?mode=update', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
                     ],
-                ]);
+                ])->send();
             }
         }
 
+        return [$conf, $passwordHash];
+    }
+
+    private static function initRequestContext(bool $isHttpsRequest): string
+    {
         $scriptpath = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
         $lastSlash = strrpos($scriptpath, '/');
         $sitepath = $lastSlash !== false ? substr($scriptpath, 0, $lastSlash) : '';
@@ -147,21 +256,26 @@ final class Bootstrap
 
         App::setSiteUrl($siteurl);
         App::setClientIp($clientip);
-        App::setRequestDate($date);
 
-        $auth = AuthContext::detect($DB, $conf, $passwordHash);
-        AuthContext::setCurrent($auth);
+        return $clientip;
+    }
 
-        if (defined('IN_ADMIN')) {
-            return;
+    /**
+     * @param array<string, mixed> $conf
+     */
+    private static function enforceIpBlacklist(array $conf, string $clientIp, AuthContext $auth): void
+    {
+        $denyIp = explode('|', (string) ($conf['blackip'] ?? ''));
+        if (in_array($clientIp, $denyIp, true) && !$auth->isAdmin()) {
+            Response::empty(403)->send();
         }
+    }
 
-        $denyip = explode('|', (string) ($conf['blackip'] ?? ''));
-        if (in_array($clientip, $denyip, true) && !$auth->isAdmin()) {
-            header('HTTP/1.1 403 Forbidden');
-            exit;
-        }
-
+    /**
+     * @param array<string, mixed> $conf
+     */
+    private static function initializeStorageAndInstallLock(array $conf): void
+    {
         if (is_file(SDK_ROOT . 'vendor/autoload.php')) {
             require_once SDK_ROOT . 'vendor/autoload.php';
         }
@@ -170,7 +284,7 @@ final class Bootstrap
         App::setStor($stor);
 
         if (!file_exists(ROOT . 'install/install.lock') && file_exists(ROOT . 'install/index.php')) {
-            StatusPage::render([
+            StatusPage::response([
                 'code' => 503,
                 'badge' => '安全保护',
                 'tone' => 'warning',
@@ -180,16 +294,7 @@ final class Bootstrap
                 'actions' => [
                     ['label' => '前往安装', 'href' => StatusPage::basePath() . 'install/', 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
                 ],
-            ]);
+            ])->send();
         }
-    }
-
-    public static function loadDbConfig(): array
-    {
-        $dbconfig = ['host' => '', 'port' => 3306, 'user' => '', 'pwd' => '', 'dbname' => ''];
-        if (is_file(ROOT . 'config.php')) {
-            require ROOT . 'config.php';
-        }
-        return $dbconfig;
     }
 }

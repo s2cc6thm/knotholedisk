@@ -18,7 +18,7 @@ return static function (array $data): void {
         </div>
     </div>
     <div class="provider-body">
-        <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+        <form method="post" class="settings-form" data-settings-form>
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label">本地存储路径</label>
@@ -46,7 +46,7 @@ return static function (array $data): void {
         </div>
     </div>
     <div class="provider-body">
-        <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+        <form method="post" class="settings-form" data-settings-form>
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label">SAE Storage名称</label>
@@ -76,7 +76,7 @@ return static function (array $data): void {
         </a>
     </div>
     <div class="provider-body">
-        <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+        <form method="post" class="settings-form" data-settings-form>
             <div class="form-row two-col">
                 <div class="form-group">
                     <label class="form-label">AccessKey Id</label>
@@ -119,7 +119,7 @@ return static function (array $data): void {
         </a>
     </div>
     <div class="provider-body">
-        <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+        <form method="post" class="settings-form" data-settings-form>
             <div class="form-row two-col">
                 <div class="form-group">
                     <label class="form-label">SecretId</label>

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace RainbowDrive\File;
 
 use Exception;
+use RainbowDrive\Core\BusinessException;
 use RainbowDrive\Core\Logger;
+use RainbowDrive\Http\HttpException;
+use RainbowDrive\Http\Response;
 use RainbowDrive\Moderation\AliyunGreen;
 use RainbowDrive\Moderation\QcloudGreen;
 use RainbowDrive\Storage\StorageFactory;
 use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\Support\StatusPage;
 
 final class FileDelivery
 {
@@ -127,7 +129,7 @@ final class FileDelivery
         }
         $out = fopen($savePathTemp, 'wb');
         if ($out === false) {
-            exit('{"code":-1,"msg":"文件合并失败，临时文件夹无写入权限"}');
+            throw new BusinessException('文件合并失败，临时文件夹无写入权限');
         }
         for ($index = 1; $index <= $chunks; $index++) {
             $chunkFile = $tempFilePre . $index;
@@ -135,7 +137,7 @@ final class FileDelivery
             if ($fpIn === false) {
                 fclose($out);
                 unlink($savePathTemp);
-                exit('{"code":-1,"msg":"文件合并失败，第' . $index . '分块读取失败"}');
+                throw new BusinessException('文件合并失败，第' . $index . '分块读取失败');
             }
             while (!feof($fpIn)) {
                 $chunk = fread($fpIn, 1024 * 200);
@@ -150,9 +152,12 @@ final class FileDelivery
         return $savePathTemp;
     }
 
-    public static function getFileRange(int $size): array|false
+    /**
+     * @return array{0: int, 1: int}|false
+     */
+    public static function getFileRange(int $size, ?string $rangeHeader = null): array|false
     {
-        $rangeHeader = (string) ($_SERVER['HTTP_RANGE'] ?? '');
+        $rangeHeader = $rangeHeader ?? (string) ($_SERVER['HTTP_RANGE'] ?? '');
         if ($rangeHeader !== '' && preg_match('/^bytes=(\d+)-(\d*)$/i', $rangeHeader, $match)) {
             $start = intval($match[1]);
             $end = $match[2] !== '' ? intval($match[2]) : ($size - 1);
@@ -170,41 +175,30 @@ final class FileDelivery
         return false;
     }
 
-    public static function fileOutput(
+    /**
+     * @param array<string, mixed> $conf
+     */
+    public static function output(
         string $hash,
         string $type,
-        int|string $size,
+        int $size,
         string $name,
         bool $isView,
         bool $isAdmin,
         array $conf,
-        StorageInterface $stor
-    ): bool {
-
-        @set_time_limit(0);
-        $size = intval($size);
-        if ($isAdmin) {
-            header('Pragma: no-cache');
-            header('Cache-Control: no-store, no-cache, must-revalidate');
-        } else {
-            header('Cache-Control: no-cache');
-            header('Pragma: no-cache');
-        }
-
+        StorageInterface $stor,
+        ?string $rangeHeader = null
+    ): Response {
         $filename = '"' . $name . '"; filename*=utf-8\'\'' . rawurlencode($name);
 
         if (StorageFactory::isCloud($conf) && intval($conf['downfile_type'] ?? 0) === 1) {
             $redirect = $stor->getDownUrl($hash, $name, $isView ? FileFormatter::minetype($type) : null);
             if ($redirect) {
-                header('Pragma: no-cache');
-                header('Cache-Control: no-store, no-cache, must-revalidate');
-                header('Location: ' . $redirect);
-                return true;
+                return Response::redirect($redirect)
+                    ->withHeader('Pragma', 'no-cache')
+                    ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
             }
-            if (ob_get_level() > 0) {
-                ob_clean();
-            }
-            StatusPage::render([
+            throw HttpException::page(502, [
                 'code' => 502,
                 'badge' => '502',
                 'tone' => 'danger',
@@ -214,33 +208,42 @@ final class FileDelivery
             ]);
         }
 
-        if (ob_get_level() > 0) {
-            ob_clean();
-        }
+        $headers = $isAdmin
+            ? ['Pragma' => 'no-cache', 'Cache-Control' => 'no-store, no-cache, must-revalidate']
+            : ['Cache-Control' => 'no-cache', 'Pragma' => 'no-cache'];
         if ($isView) {
-            header('Content-Type: ' . FileFormatter::minetype($type));
-            header("Content-Disposition: inline; filename={$filename}");
+            $headers['Content-Type'] = FileFormatter::minetype($type);
+            $headers['Content-Disposition'] = 'inline; filename=' . $filename;
         } else {
-            header('Content-Description: File Transfer');
-            header('Content-Type: application/force-download');
-            header("Content-Disposition: attachment; filename={$filename}");
+            $headers['Content-Description'] = 'File Transfer';
+            $headers['Content-Type'] = 'application/force-download';
+            $headers['Content-Disposition'] = 'attachment; filename=' . $filename;
         }
 
         $range = false;
         if (StorageFactory::isRangeSupported($conf)) {
-            header('Accept-Ranges: bytes');
-            $range = self::getFileRange($size);
+            $headers['Accept-Ranges'] = 'bytes';
+            $range = self::getFileRange($size, $rangeHeader);
         }
 
+        $status = 200;
+        $localRange = ($conf['storage'] ?? '') === 'local' ? [0, max(0, $size - 1)] : false;
         if (is_array($range)) {
-            header('HTTP/1.1 206 Partial Content');
-            header('Content-Length: ' . ($range[1] - $range[0] + 1));
-            header("Content-Range: bytes {$range[0]}-{$range[1]}/{$size}");
-            $stor->downfile($hash, $range);
+            $status = 206;
+            $headers['Content-Length'] = (string) ($range[1] - $range[0] + 1);
+            $headers['Content-Range'] = 'bytes ' . $range[0] . '-' . $range[1] . '/' . $size;
+            $localRange = $range;
         } else {
-            header("Content-Length: {$size}");
-            $stor->downfile($hash, ($conf['storage'] ?? '') === 'local' ? [0, max(0, $size - 1)] : false);
+            $headers['Content-Length'] = (string) $size;
         }
-        return true;
+
+        $writer = static function () use ($stor, $hash, $localRange): void {
+            @set_time_limit(0);
+            if (ob_get_level() > 0) {
+                ob_clean();
+            }
+            $stor->downfile($hash, $localRange);
+        };
+        return Response::stream($writer, $status, $headers);
     }
 }

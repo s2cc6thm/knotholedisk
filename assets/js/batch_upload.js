@@ -1,6 +1,8 @@
 (function (window, document) {
     'use strict';
 
+    const KD = window.KD = window.KD || {};
+
     class BatchUploader {
         constructor(options) {
             this.options = Object.assign({
@@ -201,7 +203,9 @@
             formData.append('size', fileItem.file.size);
             formData.append('csrf_token', this.csrf_token);
             formData.append('show', this.options.showInHome ? 1 : 0);
-            if (window.currentFolderId) formData.append('folder_id', window.currentFolderId);
+            const folderSelect = document.getElementById('folder_id');
+            const folderId = folderSelect ? Number(folderSelect.value) || 0 : 0;
+            if (folderId > 0) formData.append('folder_id', folderId);
 
             return fetch(this.options.endpoints.pre_upload, {
                 method: 'POST',
@@ -295,5 +299,5 @@
         }
     }
 
-    window.BatchUploader = BatchUploader;
+    KD.BatchUploader = BatchUploader;
 })(window, document);

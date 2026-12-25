@@ -32,10 +32,10 @@ final class FileLifecycleService
         $this->audit = new AuditLogger($db, $clientIp);
     }
 
-    public function softDelete(array $row, int $actorUid = 0, string $actorType = 'user'): bool
+    public function softDelete(FileRecord $row, int $actorUid = 0, string $actorType = 'user'): bool
     {
-        $fileId = intval($row['id'] ?? 0);
-        $ownerUid = intval($row['uid'] ?? 0);
+        $fileId = $row->id;
+        $ownerUid = $row->uid;
         if ($fileId <= 0) {
             return false;
         }
@@ -44,21 +44,21 @@ final class FileLifecycleService
             return false;
         }
         if ($ownerUid > 0) {
-            $this->quota->adjustStorageUsed($ownerUid, -intval($row['size'] ?? 0));
+            $this->quota->adjustStorageUsed($ownerUid, -$row->size);
         }
         $this->audit->logEvent('file', $fileId, 'file.deleted', [
-            'hash' => $row['hash'] ?? '',
-            'size' => intval($row['size'] ?? 0),
+            'hash' => $row->hash,
+            'size' => $row->size,
             'owner_uid' => $ownerUid,
             'soft_deleted' => true,
         ], $actorType, $actorUid);
         return true;
     }
 
-    public function restore(array $row, int $targetFolderId, int $actorUid = 0, string $actorType = 'user'): bool
+    public function restore(FileRecord $row, int $targetFolderId, int $actorUid = 0, string $actorType = 'user'): bool
     {
-        $fileId = intval($row['id'] ?? 0);
-        $ownerUid = intval($row['uid'] ?? 0);
+        $fileId = $row->id;
+        $ownerUid = $row->uid;
         if ($fileId <= 0) {
             return false;
         }
@@ -66,38 +66,38 @@ final class FileLifecycleService
             return false;
         }
         if ($ownerUid > 0) {
-            $this->quota->adjustStorageUsed($ownerUid, intval($row['size'] ?? 0));
+            $this->quota->adjustStorageUsed($ownerUid, $row->size);
         }
         $this->audit->logEvent('file', $fileId, 'file.restored', [
-            'hash' => $row['hash'] ?? '',
-            'size' => intval($row['size'] ?? 0),
+            'hash' => $row->hash,
+            'size' => $row->size,
         ], $actorType, $actorUid);
         return true;
     }
 
-    public function hardDelete(array $row, string $actorType = 'system', int $actorId = 0, string $logAction = 'file.deleted'): bool
+    public function hardDelete(FileRecord $row, string $actorType = 'system', int $actorId = 0, string $logAction = 'file.deleted'): bool
     {
-        $fileId = intval($row['id'] ?? 0);
+        $fileId = $row->id;
         if ($fileId <= 0) {
             return false;
         }
         if (!$this->writes->deleteById($fileId)) {
             return false;
         }
-        $this->blobs->deleteIfUnreferenced((string) ($row['hash'] ?? ''));
-        $ownerUid = intval($row['uid'] ?? 0);
+        $this->blobs->deleteIfUnreferenced((string) ($row->hash));
+        $ownerUid = $row->uid;
         if ($ownerUid > 0) {
             $this->quota->recalculateStorageUsed($ownerUid);
         }
         $this->audit->logEvent('file', $fileId, $logAction, [
-            'hash' => $row['hash'] ?? '',
-            'size' => intval($row['size'] ?? 0),
+            'hash' => $row->hash,
+            'size' => $row->size,
             'owner_uid' => $ownerUid,
         ], $actorType, $actorId);
         return true;
     }
 
-    public function purge(array $row, int $actorUid = 0, string $actorType = 'user'): bool
+    public function purge(FileRecord $row, int $actorUid = 0, string $actorType = 'user'): bool
     {
         return $this->hardDelete($row, $actorType, $actorUid, 'file.purged');
     }

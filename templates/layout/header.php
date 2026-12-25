@@ -41,10 +41,19 @@ return static function (array $data): void {
   <?php foreach ($cdnCss as $cdnKey): ?>
   <link href="<?= View::e(Asset::cdn((string) $cdnKey)) ?>" rel="stylesheet">
   <?php endforeach; ?>
-  <link href="<?= View::e(Asset::url('css/style.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/ol-ui.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/base/reset.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/base/components.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/base/responsive.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/base/utilities.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/ol-ui/layout.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/ol-ui/controls.css', $assetPrefix)) ?>" rel="stylesheet">
   <link href="<?= View::e(Asset::url('css/layer-theme.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/codebase-theme.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/tokens.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/layout.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/components.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/controls.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/dark.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/responsive.css', $assetPrefix)) ?>" rel="stylesheet">
   <?php if ($isInboxActive === 'active'): ?>
   <link href="<?= View::e(Asset::url('css/verify.css', $assetPrefix)) ?>" rel="stylesheet">
   <?php endif; ?>

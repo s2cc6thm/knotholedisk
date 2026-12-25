@@ -4,32 +4,38 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Api;
 
+use Throwable;
+use Closure;
 use RainbowDrive\Billing\OrderStatus;
 use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\WithdrawQrService;
 use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\BusinessException;
 use RainbowDrive\Core\Logger;
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\User\Upload\UploadedFile;
 use RainbowDrive\User\WalletDirection;
 use RainbowDrive\User\WalletService;
 use RainbowDrive\User\WalletTransactionType;
-use Throwable;
 
 final class CloudApiWallet
 {
     private array $userrow;
     private WalletService $wallet;
     private ShopHelper $shop;
+    private Closure $qrUploader;
 
     public function __construct(
         private ConnectionInterface $db,
         private int $uid,
         private array $conf,
-        ?array $userrow = null
+        ?array $userrow = null,
+        ?Closure $qrUploader = null
     ) {
         $this->userrow = $userrow ?? [];
-        $this->wallet = new WalletService($db, $conf);
+        $this->wallet = new WalletService($db);
         $this->shop = new ShopHelper($db, $conf);
+        $this->qrUploader = $qrUploader ?? static fn (UploadedFile $file): string => WithdrawQrService::storeUpload($file);
     }
 
     private function username(): string
@@ -44,9 +50,9 @@ final class CloudApiWallet
         return ['balance' => round($balance, 2), 'updated_at' => $updated ?: null];
     }
 
-    public function walletLedger(array $params): array
+    public function walletLedger(ApiInput $params): array
     {
-        [$page, $limit, $offset] = ApiHelper::pagination($params, 20, 100);
+        [$page, $limit, $offset] = $params->pagination(20, 100);
         $total = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_wallet_ledger WHERE uid=:uid', [':uid' => $this->uid]));
         $rows = $this->db->getAll("SELECT * FROM pre_wallet_ledger WHERE uid=:uid ORDER BY id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid]);
         $list = [];
@@ -67,19 +73,23 @@ final class CloudApiWallet
         return ['page' => $page, 'limit' => $limit, 'total' => $total, 'total_page' => (int) ceil($total / $limit), 'list' => $list];
     }
 
-    public function walletWithdraw(array $params, array $files): array
+    public function walletWithdraw(ApiInput $params, UploadedFiles $files): array
     {
-        $amount = round((float) ($params['amount'] ?? 0), 2);
+        $amount = round($params->float('amount', 0.0), 2);
         if ($amount <= 0) {
             ApiHelper::fail('请输入正确的提现金额', ApiCode::INVALID_PARAM->value);
         }
-        if (!isset($files['qr']) || !is_array($files['qr'])) {
+        $qr = $files->get('qr');
+        if ($qr === null) {
             ApiHelper::fail('请上传收款二维码', ApiCode::INVALID_PARAM->value);
         }
         try {
-            $relative = WithdrawQrService::storeUpload($files['qr']);
-        } catch (Throwable $e) {
+            $relative = ($this->qrUploader)(UploadedFile::fromArray($qr));
+        } catch (BusinessException $e) {
             ApiHelper::fail($e->getMessage(), ApiCode::INVALID_PARAM->value);
+        } catch (Throwable $e) {
+            Logger::error('Withdraw QR upload error: ' . $e->getMessage());
+            ApiHelper::fail('收款二维码处理失败，请稍后重试', ApiCode::INTERNAL_ERROR->value);
         }
         $destination = ROOT . $relative;
         $started = false;
@@ -141,7 +151,7 @@ final class CloudApiWallet
             );
         }
         $row = $this->db->getRow('SELECT * FROM pre_withdrawal WHERE id=:id LIMIT 1', [':id' => $withdrawalId]);
-        return $this->formatWithdrawal(is_array($row) ? $row : []);
+        return ['withdrawal' => $this->formatWithdrawal(is_array($row) ? $row : [])];
     }
 
     private function formatWithdrawal(array $row): array
@@ -156,9 +166,9 @@ final class CloudApiWallet
         ];
     }
 
-    public function walletWithdrawals(array $params): array
+    public function walletWithdrawals(ApiInput $params): array
     {
-        [$page, $limit, $offset] = ApiHelper::pagination($params, 20, 100);
+        [$page, $limit, $offset] = $params->pagination(20, 100);
         $total = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_withdrawal WHERE uid=:uid', [':uid' => $this->uid]));
         $rows = $this->db->getAll("SELECT * FROM pre_withdrawal WHERE uid=:uid ORDER BY id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid]);
         $list = [];

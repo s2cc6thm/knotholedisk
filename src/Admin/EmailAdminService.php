@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminEmailConfigInput;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Mail\EmailVerify;
 
@@ -13,7 +14,7 @@ final class EmailAdminService
     {
     }
 
-    public function ensureConfig(): array
+    public function ensureConfig(): EmailConfigRecord
     {
         $config = $this->db->getRow('SELECT * FROM pre_email_config WHERE id=1 LIMIT 1');
         if (!is_array($config)) {
@@ -22,7 +23,10 @@ final class EmailAdminService
             );
             $config = $this->db->getRow('SELECT * FROM pre_email_config WHERE id=1 LIMIT 1');
         }
-        return is_array($config) ? $config : [];
+        if (!is_array($config)) {
+            return new EmailConfigRecord(1, 'smtp.qq.com', 587, '', '', 'tls', '', '树洞网盘', 0, '');
+        }
+        return EmailConfigRecord::fromRow($config);
     }
 
     public function stats(): array
@@ -35,16 +39,16 @@ final class EmailAdminService
         ];
     }
 
-    public function saveConfig(array $input): array
+    public function saveConfig(AdminEmailConfigInput $input): array
     {
-        $server = trim((string) ($input['smtp_server'] ?? ''));
-        $port = intval($input['smtp_port'] ?? 0);
-        $user = trim((string) ($input['smtp_user'] ?? ''));
-        $pass = trim((string) ($input['smtp_pass'] ?? ''));
-        $secure = trim((string) ($input['smtp_secure'] ?? ''));
-        $fromEmail = trim((string) ($input['from_email'] ?? ''));
-        $fromName = trim((string) ($input['from_name'] ?? ''));
-        $enabled = isset($input['is_enabled']) ? 1 : 0;
+        $server = trim($input->smtpServer);
+        $port = $input->smtpPort;
+        $user = trim($input->smtpUser);
+        $pass = trim($input->smtpPass);
+        $secure = trim($input->smtpSecure);
+        $fromEmail = trim($input->fromEmail);
+        $fromName = trim($input->fromName);
+        $enabled = $input->enabled ? 1 : 0;
         if ($server === '' || $user === '' || $pass === '' || $fromEmail === '') {
             return ['code' => -1, 'msg' => '请填写完整配置信息'];
         }

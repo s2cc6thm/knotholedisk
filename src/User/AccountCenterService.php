@@ -2,47 +2,55 @@
 
 declare(strict_types=1);
 
+/* 个人账户中心操作服务：资料修改、密码变更、第三方与邮箱绑定解绑及卡密兑换。 */
+
 namespace RainbowDrive\User;
 
 use RainbowDrive\Billing\CardService;
-use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\SessionStoreInterface;
 use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Http;
 use RainbowDrive\Mail\EmailVerify;
+use RainbowDrive\Support\Http;
 use RainbowDrive\Support\Security;
+use RainbowDrive\User\Input\UserCenterUpdateInput;
 
 final class AccountCenterService
 {
+    private SessionStoreInterface $session;
+
     public function __construct(
         private ConnectionInterface $db,
         private array $conf,
         private int $uid,
-        private array $userRow,
-        private bool $emailEnabled
+        private UserRecord $user,
+        private bool $emailEnabled,
+        ?SessionStoreInterface $session = null
     ) {
+        $this->session = $session ?? App::session();
     }
 
-    public function handleAction(string $action, array $post): array
+    public function handleAction(string $action, UserCenterUpdateInput $input): array
     {
         return match ($action) {
-            'update_profile' => $this->updateProfile($post),
-            'change_password' => $this->changePassword($post),
-            'bind_social' => $this->bindSocial($post),
-            'unbind_social' => $this->unbindSocial($post),
-            'send_bind_code' => $this->sendBindCode($post),
-            'bind_email' => $this->bindEmail($post),
-            'send_unbind_code' => $this->sendUnbindCode($post),
-            'unbind_email' => $this->unbindEmail($post),
-            'redeem_card' => $this->redeemCard($post),
+            'update_profile' => $this->updateProfile($input),
+            'change_password' => $this->changePassword($input),
+            'bind_social' => $this->bindSocial($input),
+            'unbind_social' => $this->unbindSocial($input),
+            'send_bind_code' => $this->sendBindCode($input),
+            'bind_email' => $this->bindEmail($input),
+            'send_unbind_code' => $this->sendUnbindCode($input),
+            'unbind_email' => $this->unbindEmail($input),
+            'redeem_card' => $this->redeemCard($input),
             'get_resource' => $this->getResource(),
             default => ['code' => -1, 'msg' => '未知操作'],
         };
     }
 
-    private function updateProfile(array $post): array
+    private function updateProfile(UserCenterUpdateInput $input): array
     {
-        $nickname = trim((string) ($post['nickname'] ?? ''));
-        $email = trim((string) ($post['email'] ?? ''));
+        $nickname = trim($input->nickname);
+        $email = trim($input->email);
 
         if ($nickname === '') {
             return ['code' => -1, 'msg' => '昵称不能为空'];
@@ -53,7 +61,7 @@ final class AccountCenterService
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['code' => -1, 'msg' => '邮箱格式不正确'];
         }
-        if ($email !== '' && $email !== (string) ($this->userRow['email'] ?? '')) {
+        if ($email !== '' && $email !== $this->user->email) {
             if ($this->db->getRow('SELECT uid FROM pre_user WHERE email=:email AND uid!=:uid LIMIT 1', [':email' => $email, ':uid' => $this->uid])) {
                 return ['code' => -1, 'msg' => '邮箱已被其他用户使用'];
             }
@@ -71,16 +79,16 @@ final class AccountCenterService
         return ['code' => -1, 'msg' => '更新失败，请稍后重试'];
     }
 
-    private function changePassword(array $post): array
+    private function changePassword(UserCenterUpdateInput $input): array
     {
-        $oldPassword = (string) ($post['old_password'] ?? '');
-        $newPassword = (string) ($post['new_password'] ?? '');
-        $confirmPassword = (string) ($post['confirm_password'] ?? '');
+        $oldPassword = $input->oldPassword;
+        $newPassword = $input->newPassword;
+        $confirmPassword = $input->confirmPassword;
 
         if ($oldPassword === '' || $newPassword === '' || $confirmPassword === '') {
             return ['code' => -1, 'msg' => '请填写完整密码信息'];
         }
-        if (!password_verify($oldPassword, (string) ($this->userRow['password'] ?? ''))) {
+        if (!password_verify($oldPassword, $this->user->passwordHash)) {
             return ['code' => -1, 'msg' => '原密码错误'];
         }
         if (strlen($newPassword) < 6) {
@@ -96,7 +104,7 @@ final class AccountCenterService
         ]);
 
         if ($result !== false) {
-            setcookie('user_token', '', [
+            $this->session->setCookie('user_token', '', [
                 'expires' => time() - 1,
                 'path' => '/',
                 'secure' => Http::isHttps(),
@@ -108,28 +116,28 @@ final class AccountCenterService
         return ['code' => -1, 'msg' => '密码修改失败，请稍后重试'];
     }
 
-    private function bindSocial(array $post): array
+    private function bindSocial(UserCenterUpdateInput $input): array
     {
-        $type = (string) ($post['social_type'] ?? '');
+        $type = $input->socialType;
         if (!in_array($type, ['qq', 'wx'], true)) {
             return ['code' => -1, 'msg' => '无效的第三方类型'];
         }
-        $field = $type . '_openid';
-        if (!empty($this->userRow[$field])) {
+        $bound = $type === 'qq' ? $this->user->qqOpenid : $this->user->wxOpenid;
+        if ($bound !== '') {
             return ['code' => -1, 'msg' => '您已经绑定了该账号'];
         }
-        $_SESSION['bind_mode'] = 'bind';
+        $this->session->set('bind_mode', 'bind');
         return ['code' => 0, 'msg' => '准备绑定', 'action' => 'redirect', 'type' => $type];
     }
 
-    private function unbindSocial(array $post): array
+    private function unbindSocial(UserCenterUpdateInput $input): array
     {
-        $type = (string) ($post['social_type'] ?? '');
+        $type = $input->socialType;
         if (!in_array($type, ['qq', 'wx'], true)) {
             return ['code' => -1, 'msg' => '无效的第三方类型'];
         }
-        $field = $type === 'qq' ? 'qq_openid' : 'wx_openid';
-        if (empty($this->userRow[$field])) {
+        $bound = $type === 'qq' ? $this->user->qqOpenid : $this->user->wxOpenid;
+        if ($bound === '') {
             return ['code' => -1, 'msg' => '您尚未绑定该账号'];
         }
         $sql = $type === 'qq'
@@ -142,12 +150,12 @@ final class AccountCenterService
         return ['code' => -1, 'msg' => '解绑失败，请稍后重试'];
     }
 
-    private function sendBindCode(array $post): array
+    private function sendBindCode(UserCenterUpdateInput $input): array
     {
         if (!$this->emailEnabled) {
             return ['code' => -1, 'msg' => '邮件功能未启用'];
         }
-        $email = trim((string) ($post['email'] ?? ''));
+        $email = trim($input->email);
         if ($email === '') {
             return ['code' => -1, 'msg' => '请输入邮箱地址'];
         }
@@ -161,13 +169,13 @@ final class AccountCenterService
         return (array) $emailVerify->sendCode($email, 'bind', $this->uid);
     }
 
-    private function bindEmail(array $post): array
+    private function bindEmail(UserCenterUpdateInput $input): array
     {
         if (!$this->emailEnabled) {
             return ['code' => -1, 'msg' => '邮件功能未启用'];
         }
-        $email = trim((string) ($post['email'] ?? ''));
-        $code = trim((string) ($post['code'] ?? ''));
+        $email = trim($input->email);
+        $code = trim($input->code);
         if ($email === '' || $code === '') {
             return ['code' => -1, 'msg' => '请填写完整信息'];
         }
@@ -189,39 +197,39 @@ final class AccountCenterService
         return ['code' => -1, 'msg' => '邮箱绑定失败，请稍后重试'];
     }
 
-    private function sendUnbindCode(array $post): array
+    private function sendUnbindCode(UserCenterUpdateInput $input): array
     {
         if (!$this->emailEnabled) {
             return ['code' => -1, 'msg' => '邮件功能未启用'];
         }
-        $email = trim((string) ($post['email'] ?? ''));
+        $email = trim($input->email);
         if ($email === '') {
             return ['code' => -1, 'msg' => '请输入邮箱地址'];
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['code' => -1, 'msg' => '邮箱格式不正确'];
         }
-        if ($email !== (string) ($this->userRow['email'] ?? '')) {
+        if ($email !== $this->user->email) {
             return ['code' => -1, 'msg' => '请输入您当前绑定的邮箱地址'];
         }
         $emailVerify = EmailVerify::fromDatabase($this->db);
         return (array) $emailVerify->sendCode($email, 'unbind', $this->uid);
     }
 
-    private function unbindEmail(array $post): array
+    private function unbindEmail(UserCenterUpdateInput $input): array
     {
         if (!$this->emailEnabled) {
             return ['code' => -1, 'msg' => '邮件功能未启用'];
         }
-        $email = trim((string) ($post['email'] ?? ''));
-        $code = trim((string) ($post['code'] ?? ''));
+        $email = trim($input->email);
+        $code = trim($input->code);
         if ($email === '' || $code === '') {
             return ['code' => -1, 'msg' => '请填写完整信息'];
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['code' => -1, 'msg' => '邮箱格式不正确'];
         }
-        if ($email !== (string) ($this->userRow['email'] ?? '')) {
+        if ($email !== $this->user->email) {
             return ['code' => -1, 'msg' => '请输入您当前绑定的邮箱地址'];
         }
         $emailVerify = EmailVerify::fromDatabase($this->db);
@@ -236,28 +244,32 @@ final class AccountCenterService
         return ['code' => -1, 'msg' => '邮箱解绑失败，请稍后重试'];
     }
 
-    private function redeemCard(array $post): array
+    private function redeemCard(UserCenterUpdateInput $input): array
     {
-        $cardCode = trim((string) ($post['card_code'] ?? ''));
+        $cardCode = trim($input->cardCode);
         if ($cardCode === '') {
             return ['code' => -1, 'msg' => '请输入卡密代码'];
         }
-        $result = (new CardService($this->db))->redeemCard($cardCode, $this->uid);
-        if (($result['code'] ?? ApiCode::ERROR->value) === ApiCode::OK->value) {
+        $redeemResult = (new CardService($this->db))->redeemCardResult($cardCode, $this->uid);
+        $result = $redeemResult->toArray();
+        if ($redeemResult->isSucceeded()) {
             $result['new_csrf'] = Security::csrfToken();
-            $info = (new QuotaService($this->db, $this->conf))->resourceInfo($this->uid);
-            if ($info) {
-                $result['resource_info'] = $info;
+            $summary = (new QuotaService($this->db, $this->conf))->resourceSummary($this->uid);
+            if ($summary !== null) {
+                $result['resource_info'] = $summary->toArray();
             }
         }
         return $result;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function getResource(): array
     {
-        $info = (new QuotaService($this->db, $this->conf))->resourceInfo($this->uid);
-        if ($info) {
-            return ['code' => 0, 'data' => $info];
+        $summary = (new QuotaService($this->db, $this->conf))->resourceSummary($this->uid);
+        if ($summary !== null) {
+            return ['code' => 0, 'data' => $summary->toArray()];
         }
         return ['code' => -1, 'msg' => '无法获取资源信息'];
     }

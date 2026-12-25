@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Api;
 
-use RainbowDrive\Message\MessageFormatter;
-
 use RainbowDrive\Core\ApiCode;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Message\AnnouncementType;
+use RainbowDrive\Message\MessageFormatter;
 use RainbowDrive\Message\MessageRole;
 use RainbowDrive\Message\MessageService;
+use RainbowDrive\Message\MessageThread;
+use RainbowDrive\Message\MessageThreadLookup;
+use RainbowDrive\Message\UserConversationRecord;
 
 final class CloudApiMessages
 {
@@ -27,35 +29,38 @@ final class CloudApiMessages
     public function conversations(): array
     {
         $list = $this->messages->userConversations($this->uid);
-        return ['unread_total' => $this->messages->unreadMessages($this->uid), 'list' => $list];
+        return [
+            'unread_total' => $this->messages->unreadMessages($this->uid),
+            'list' => array_map(static fn (UserConversationRecord $record): array => $record->toArray(), $list),
+        ];
     }
 
-    public function thread(array $params): array
+    public function thread(ApiInput $params): array
     {
-        $id = ApiHelper::int($params, 'conversation_id', 0);
+        $id = $params->int('conversation_id', 0);
         $lookup = $this->lookup($id);
-        $this->messages->markThreadRead($this->uid, $lookup['thread']);
+        $thread = $lookup->thread ?? MessageThread::empty();
+        $this->messages->markThreadRead($this->uid, $thread);
         $fresh = $this->messages->getThreadForUser($id, $this->uid);
-        if (empty($fresh['ok'])) {
+        if (!$fresh->ok) {
             $fresh = $lookup;
         }
         return $this->formatThread($fresh);
     }
 
-    public function markRead(array $params): array
+    public function markRead(ApiInput $params): array
     {
-        $id = ApiHelper::int($params, 'conversation_id', 0);
+        $id = $params->int('conversation_id', 0);
         $lookup = $this->lookup($id);
-        $updated = $this->messages->markThreadRead($this->uid, $lookup['thread']);
-        return ['conversation_id' => intval($lookup['root']['id']), 'marked' => $updated];
+        $thread = $lookup->thread ?? MessageThread::empty();
+        $updated = $this->messages->markThreadRead($this->uid, $thread);
+        return ['conversation_id' => $lookup->root !== null ? $lookup->root->id : 0, 'marked' => $updated];
     }
 
-    public function send(array $params): array
+    public function send(ApiInput $params): array
     {
-        $subject = trim(ApiHelper::text($params, 'subject', ''));
-        $content = isset($params['content']) && !is_array($params['content']) && !is_object($params['content'])
-            ? trim((string) $params['content'])
-            : '';
+        $subject = $params->text('subject');
+        $content = trim($params->string('content'));
         if ($subject === '' || $content === '') {
             ApiHelper::fail('subject 和 content 不能为空', ApiCode::INVALID_PARAM->value);
         }
@@ -65,10 +70,12 @@ final class CloudApiMessages
         if (mb_strlen($content, 'UTF-8') > 2000) {
             ApiHelper::fail('content 不能超过 2000 个字符', ApiCode::INVALID_PARAM->value);
         }
-        $verifyPayload = (string) ($params['verify_payload'] ?? ($params['turnstile_token'] ?? ''));
+        $verifyPayload = $params->has('verify_payload') && $params->raw('verify_payload') !== null
+            ? $params->string('verify_payload')
+            : $params->string('turnstile_token');
         $rate = $this->messages->checkUserMessageRate($this->uid, $verifyPayload);
-        if (empty($rate['allowed'])) {
-            ApiHelper::fail((string) $rate['msg'], CloudApiPaymentHelper::CODE_RATE_LIMITED);
+        if (!$rate->allowed) {
+            ApiHelper::fail($rate->msg, CloudApiPaymentHelper::CODE_RATE_LIMITED);
         }
         $cleanSubject = mb_substr(MessageFormatter::cleanMessageTitle($subject), 0, 100, 'UTF-8');
         $newId = $this->messages->addMessageId(0, MessageRole::ADMIN, $cleanSubject, $content, MessageRole::USER, $this->uid);
@@ -78,27 +85,30 @@ final class CloudApiMessages
         return ['conversation_id' => $newId, 'message_id' => $newId];
     }
 
-    public function reply(array $params): array
+    public function reply(ApiInput $params): array
     {
-        $id = ApiHelper::int($params, 'conversation_id', 0);
-        $content = isset($params['content']) && !is_array($params['content']) && !is_object($params['content'])
-            ? trim((string) $params['content'])
-            : '';
+        $id = $params->int('conversation_id', 0);
+        $content = trim($params->string('content'));
         if ($content === '') {
             ApiHelper::fail('content 不能为空', ApiCode::INVALID_PARAM->value);
         }
         if (mb_strlen($content, 'UTF-8') > 2000) {
             ApiHelper::fail('content 不能超过 2000 个字符', ApiCode::INVALID_PARAM->value);
         }
-        $verifyPayload = (string) ($params['verify_payload'] ?? ($params['turnstile_token'] ?? ''));
+        $verifyPayload = $params->has('verify_payload') && $params->raw('verify_payload') !== null
+            ? $params->string('verify_payload')
+            : $params->string('turnstile_token');
         $rate = $this->messages->checkUserMessageRate($this->uid, $verifyPayload);
-        if (empty($rate['allowed'])) {
-            ApiHelper::fail((string) $rate['msg'], CloudApiPaymentHelper::CODE_RATE_LIMITED);
+        if (!$rate->allowed) {
+            ApiHelper::fail($rate->msg, CloudApiPaymentHelper::CODE_RATE_LIMITED);
         }
         $lookup = $this->lookup($id);
-        $root = $lookup['root'];
-        $rootId = intval($root['id']);
-        $threadTitle = mb_substr(MessageFormatter::cleanMessageTitle((string) ($root['title'] ?? '')), 0, 180, 'UTF-8');
+        $root = $lookup->root;
+        if ($root === null) {
+            ApiHelper::fail('会话不存在或已删除', ApiCode::NOT_FOUND->value);
+        }
+        $rootId = $root->id;
+        $threadTitle = mb_substr(MessageFormatter::cleanMessageTitle($root->title), 0, 180, 'UTF-8');
         if ($threadTitle === '') {
             $threadTitle = '消息';
         }
@@ -106,21 +116,21 @@ final class CloudApiMessages
         if ($newId <= 0) {
             ApiHelper::fail('回复失败，请稍后重试', ApiCode::INTERNAL_ERROR->value);
         }
-        $this->messages->markThreadRead($this->uid, $lookup['thread']);
+        $this->messages->markThreadRead($this->uid, $lookup->thread ?? MessageThread::empty());
         return ['conversation_id' => $rootId, 'message_id' => $newId];
     }
 
-    public function delete(array $params): array
+    public function delete(ApiInput $params): array
     {
-        $id = ApiHelper::int($params, 'conversation_id', 0);
+        $id = $params->int('conversation_id', 0);
         if ($id <= 0) {
             ApiHelper::fail('conversation_id 不能为空', ApiCode::INVALID_PARAM->value);
         }
         $res = $this->messages->deleteThreadForUser($id, $this->uid);
-        if (empty($res['ok'])) {
-            ApiHelper::fail((string) ($res['msg'] ?? '删除失败'), ApiCode::ERROR->value);
+        if (!$res->ok) {
+            ApiHelper::fail($res->msg !== '' ? $res->msg : '删除失败', ApiCode::ERROR->value);
         }
-        return ['conversation_id' => intval($res['root_id'] ?? $id), 'deleted' => true];
+        return ['conversation_id' => $res->rootId ?? $id, 'deleted' => true];
     }
 
     public function unread(): array
@@ -128,7 +138,7 @@ final class CloudApiMessages
         return ['unread' => $this->messages->unreadMessages($this->uid)];
     }
 
-    public function announcements(array $params): array
+    public function announcements(ApiInput $params): array
     {
         $rows = $this->db->getAll(
             'SELECT * FROM pre_user_announcement WHERE status=:status AND (start_time IS NULL OR start_time <= NOW()) AND (end_time IS NULL OR end_time >= NOW()) ORDER BY sort DESC, id DESC LIMIT 50',
@@ -136,6 +146,9 @@ final class CloudApiMessages
         );
         $list = [];
         foreach ((array) $rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
             $type = intval($row['type'] ?? AnnouncementType::NORMAL->value);
             $typeEnum = AnnouncementType::tryFrom($type);
             $list[] = [
@@ -154,40 +167,41 @@ final class CloudApiMessages
         return ['list' => $list];
     }
 
-    private function lookup(int $id): array
+    private function lookup(int $id): MessageThreadLookup
     {
         if ($id <= 0) {
             ApiHelper::fail('conversation_id 不能为空', ApiCode::INVALID_PARAM->value);
         }
         $lookup = $this->messages->getThreadForUser($id, $this->uid);
-        if (empty($lookup['ok'])) {
-            ApiHelper::fail((string) ($lookup['msg'] ?? '会话不存在或已删除'), ApiCode::NOT_FOUND->value);
+        if (!$lookup->ok) {
+            ApiHelper::fail($lookup->msg !== '' ? $lookup->msg : '会话不存在或已删除', ApiCode::NOT_FOUND->value);
         }
         return $lookup;
     }
 
-    private function formatThread(array $lookup): array
+    private function formatThread(MessageThreadLookup $lookup): array
     {
-        $rootId = intval($lookup['root']['id']);
+        $root = $lookup->root;
+        $thread = $lookup->thread ?? MessageThread::empty();
         $messages = [];
-        foreach ($lookup['thread'] as $row) {
-            $role = (string) ($row['sender_role'] ?? MessageRole::USER->value);
-            if ($role !== MessageRole::ADMIN->value && $role !== MessageRole::SYSTEM->value) {
-                $role = MessageRole::USER->value;
+        foreach ($thread->messages as $message) {
+            $role = $message->senderRole;
+            if ($role !== MessageRole::ADMIN && $role !== MessageRole::SYSTEM) {
+                $role = MessageRole::USER;
             }
             $messages[] = [
-                'id' => intval($row['id']),
-                'role' => $role,
-                'title' => (string) ($row['title'] ?? ''),
-                'content' => (string) ($row['content'] ?? ''),
-                'reply_to' => $row['reply_to'] !== null ? intval($row['reply_to']) : null,
-                'is_read' => intval($row['is_read'] ?? 0),
-                'created_at' => $row['created_at'] ?? null,
+                'id' => $message->id,
+                'role' => $role->value,
+                'title' => $message->title,
+                'content' => $message->content,
+                'reply_to' => $message->replyTo,
+                'is_read' => $message->isRead ? 1 : 0,
+                'created_at' => $message->createdAt !== '' ? $message->createdAt : null,
             ];
         }
         return [
-            'conversation_id' => $rootId,
-            'title' => MessageFormatter::cleanMessageTitle((string) ($lookup['root']['title'] ?? '')),
+            'conversation_id' => $root !== null ? $root->id : 0,
+            'title' => MessageFormatter::cleanMessageTitle($root !== null ? $root->title : ''),
             'messages' => $messages,
         ];
     }

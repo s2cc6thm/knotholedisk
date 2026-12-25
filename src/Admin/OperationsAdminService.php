@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
-use RainbowDrive\Database\ConnectionInterface;
 use Throwable;
+use RainbowDrive\Database\ConnectionInterface;
 
 final class OperationsAdminService
 {

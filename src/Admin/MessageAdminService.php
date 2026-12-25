@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
-use RainbowDrive\Message\MessageFormatter;
-
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\Message\AdminConversationRecord;
+use RainbowDrive\Message\MessageFormatter;
+use RainbowDrive\Message\MessageRecord;
 use RainbowDrive\Message\MessageRole;
 use RainbowDrive\Message\MessageService;
+use RainbowDrive\Message\MessageThread;
+use RainbowDrive\Message\MessageUser;
 
 final class MessageAdminService
 {
@@ -20,74 +23,64 @@ final class MessageAdminService
     ) {
         $this->messages = new MessageService($db, $conf);
     }
-
     public function conversations(): array
     {
-        $conversations = $this->messages->adminConversations();
-        foreach ($conversations as &$item) {
-            $item['avatar_url'] = $this->avatarUrl(isset($item['faceimg']) ? (string) $item['faceimg'] : '');
-            $item['avatar_char'] = $this->avatarChar((string) ($item['display_name'] ?? ''));
-        }
-        unset($item);
-        return $conversations;
+        return $this->messages->adminConversations();
     }
-
     public function unreadCount(array $conversations): int
     {
         $total = 0;
         foreach ($conversations as $conversation) {
-            if (!empty($conversation['unread'])) {
+            if ($conversation->unread) {
                 $total++;
             }
         }
         return $total;
     }
-
-    public function findConversation(array $conversations, int $lookupId): ?array
+    public function findConversation(array $conversations, int $lookupId): ?AdminConversationRecord
     {
         return MessageFormatter::findAdminConversation($conversations, $lookupId);
     }
-
     public function listPayload(array $conversations): array
     {
         $items = [];
         foreach ($conversations as $conversation) {
-            $latest = is_array($conversation['latest'] ?? null) ? $conversation['latest'] : [];
+            $latest = $conversation->latest;
             $items[] = [
-                'id' => intval($conversation['id']),
-                'display_name' => (string) ($conversation['display_name'] ?? ''),
-                'preview' => MessageFormatter::messagePreview((string) ($latest['content'] ?? '')),
-                'date' => MessageFormatter::formatMessageDate((string) ($latest['created_at'] ?? '')),
-                'full_time' => MessageFormatter::formatMessageTime((string) ($latest['created_at'] ?? '')),
-                'unread' => !empty($conversation['unread']),
-                'search' => mb_strtolower(implode(' ', is_array($conversation['search_parts'] ?? null) ? $conversation['search_parts'] : []), 'UTF-8'),
-                'avatar_url' => (string) ($conversation['avatar_url'] ?? ''),
-                'avatar_char' => (string) ($conversation['avatar_char'] ?? '用'),
+                'id' => $conversation->id,
+                'display_name' => $conversation->displayName,
+                'preview' => MessageFormatter::messagePreview($latest->content),
+                'date' => MessageFormatter::formatMessageDate($latest->createdAt),
+                'full_time' => MessageFormatter::formatMessageTime($latest->createdAt),
+                'unread' => $conversation->unread,
+                'search' => mb_strtolower(implode(' ', $conversation->searchParts), 'UTF-8'),
+                'avatar_url' => $conversation->avatarUrl,
+                'avatar_char' => $conversation->avatarChar,
             ];
         }
         return $items;
     }
-
     public function resolveInitialOpenId(array $conversations, int $requestedId): int
     {
         if ($requestedId <= 0) {
             return 0;
         }
         $matched = $this->findConversation($conversations, $requestedId);
-        return $matched ? intval($matched['id']) : 0;
+        return $matched !== null ? $matched->id : 0;
     }
 
     public function reply(int $targetId, string $text): array
     {
         $lookup = $this->messages->adminThread($targetId);
-        $target = $this->db->getRow("SELECT * FROM pre_user_message WHERE id=:id AND recipient_role='admin' LIMIT 1", [':id' => $targetId]);
-        if (!$lookup['ok']) {
-            return $this->failure((string) $lookup['msg'], 404, ['code' => $lookup['code']]);
+        $targetRow = $this->db->getRow("SELECT * FROM pre_user_message WHERE id=:id AND recipient_role='admin' LIMIT 1", [':id' => $targetId]);
+        $target = is_array($targetRow) ? MessageRecord::fromRow($targetRow) : null;
+        if (!$lookup->ok) {
+            return $this->failure($lookup->msg, 404, ['code' => $lookup->code]);
         }
-        if (!$target || intval($target['is_deleted']) !== 0) {
+        if ($target === null || $target->isDeleted) {
             return $this->failure('该对话已删除。', 404, ['code' => 'deleted']);
         }
-        if ($target['sender_role'] !== MessageRole::USER->value || intval($target['sender_uid']) <= 0) {
+        if ($target->senderRole !== MessageRole::USER || $target->senderUid <= 0) {
             return $this->failure('该消息没有可回复的用户。', 400);
         }
         if ($text === '') {
@@ -96,27 +89,29 @@ final class MessageAdminService
         if (mb_strlen($text, 'UTF-8') > 2000) {
             return $this->failure('回复内容不能超过 2000 个字符。', 400);
         }
-        $userId = intval($target['sender_uid']);
-        $rootId = intval($lookup['root']['id']);
-        $replyTitle = mb_substr(MessageFormatter::cleanMessageTitle((string) $target['title']), 0, 80, 'UTF-8');
-        if (!$this->messages->addMessage($userId, MessageRole::USER, $replyTitle, $text, MessageRole::ADMIN, 0, intval($target['id']))) {
+        $userId = $target->senderUid;
+        $root = $lookup->root;
+        $rootId = $root !== null ? $root->id : 0;
+        $replyTitle = mb_substr(MessageFormatter::cleanMessageTitle($target->title), 0, 80, 'UTF-8');
+        if (!$this->messages->addMessage($userId, MessageRole::USER, $replyTitle, $text, MessageRole::ADMIN, 0, $target->id)) {
             return $this->failure('回复发送失败，请稍后重试。', 500);
         }
         $threadLookup = $this->messages->getThreadForUser($rootId, $userId);
-        $thread = $threadLookup['ok'] ? (array) $threadLookup['thread'] : (array) $lookup['thread'];
+        $thread = $threadLookup->ok && $threadLookup->thread !== null
+            ? $threadLookup->thread
+            : ($lookup->thread ?? MessageThread::empty());
         $this->markAdminRead($thread);
         $conversations = $this->conversations();
         $updated = $this->findConversation($conversations, $rootId);
-        $meta = $updated ?: ['display_name' => '用户', 'avatar_url' => '', 'avatar_char' => '用'];
         $json = [
             'ok' => true,
             'msg' => '回复已发送。',
             'conversation_id' => $rootId,
-            'reply_target_id' => $updated ? intval($updated['latest_user']['id']) : $targetId,
+            'reply_target_id' => $updated !== null ? $updated->latestUser->id : $targetId,
             'preview' => MessageFormatter::messagePreview($text),
             'date' => date('Y-m-d'),
             'full_time' => date('Y-m-d H:i'),
-            'messages' => $this->serializeThread($thread, $meta),
+            'messages' => $this->serializeThread($thread, $updated),
             'unread_count' => $this->unreadCount($conversations),
         ];
         return [
@@ -130,7 +125,7 @@ final class MessageAdminService
     public function delete(int $messageId): array
     {
         $result = $this->messages->deleteAdminThread($messageId);
-        if ($result['ok']) {
+        if ($result->ok) {
             $conversations = $this->conversations();
             return [
                 'flash' => '会话已删除。',
@@ -144,40 +139,42 @@ final class MessageAdminService
                 'redirect' => 'messages.php?deleted=1',
             ];
         }
-        return $this->failure((string) $result['msg'], 404, ['code' => $result['code']]);
+        return $this->failure($result->msg, 404, ['code' => $result->code]);
     }
 
     public function threadPayload(int $lookupId): array
     {
         $lookup = $this->messages->adminThread($lookupId);
-        if (!$lookup['ok']) {
-            return ['status' => 404, 'json' => ['ok' => false, 'code' => $lookup['code'], 'msg' => $lookup['msg']]];
+        if (!$lookup->ok || $lookup->root === null) {
+            return ['status' => 404, 'json' => ['ok' => false, 'code' => $lookup->code, 'msg' => $lookup->msg]];
         }
-        $rootId = intval($lookup['root']['id']);
-        $userId = intval($lookup['uid']);
-        $thread = (array) $lookup['thread'];
+        $rootId = $lookup->root->id;
+        $userId = $lookup->uid ?? 0;
+        $thread = $lookup->thread ?? MessageThread::empty();
         $this->markAdminRead($thread);
         $conversations = $this->conversations();
         $conversation = $this->findConversation($conversations, $rootId);
-        if (!$conversation) {
-            $userData = $this->db->getRow('SELECT username,nickname,faceimg FROM pre_user u WHERE uid=:uid LIMIT 1', [':uid' => $userId]);
-            $userData = is_array($userData) ? $userData : [];
-            $displayName = MessageFormatter::adminDisplayName($userData);
-            $latestUser = $lookup['root'];
-            foreach ($thread as $message) {
-                if (($message['recipient_role'] ?? '') === MessageRole::ADMIN->value && intval($message['id']) > intval($latestUser['id'])) {
-                    $latestUser = $message;
-                }
-            }
-            $conversation = [
-                'id' => $rootId,
-                'latest_user' => $latestUser,
-                'display_name' => $displayName,
-                'username' => (string) ($userData['username'] ?? ''),
-                'avatar_url' => $this->avatarUrl((string) ($userData['faceimg'] ?? '')),
-                'avatar_char' => $this->avatarChar($displayName),
-                'uid' => $userId,
-            ];
+        if ($conversation === null) {
+            $userRow = $this->db->getRow('SELECT username,nickname,faceimg FROM pre_user u WHERE uid=:uid LIMIT 1', [':uid' => $userId]);
+            $userMeta = MessageUser::fromRow(is_array($userRow) ? $userRow : [], $userId);
+            $displayName = MessageFormatter::adminDisplayName($userMeta);
+            $latestUser = $thread->latestByRecipientRole(MessageRole::ADMIN) ?? $lookup->root;
+            $latest = $thread->latest() ?? $lookup->root;
+            $conversation = new AdminConversationRecord(
+                id: $rootId,
+                latestUser: $latestUser,
+                latest: $latest,
+                username: $userMeta->username,
+                nickname: $userMeta->nickname,
+                displayName: $displayName,
+                faceimg: $userMeta->faceimg,
+                uid: $userId,
+                unread: false,
+                count: 0,
+                searchParts: [],
+                avatarUrl: MessageFormatter::avatarUrl($userMeta->faceimg),
+                avatarChar: MessageFormatter::avatarChar($displayName)
+            );
         }
         return [
             'status' => 200,
@@ -185,12 +182,12 @@ final class MessageAdminService
                 'ok' => true,
                 'conversation' => [
                     'id' => $rootId,
-                    'reply_target_id' => intval($conversation['latest_user']['id']),
-                    'display_name' => (string) $conversation['display_name'],
-                    'username' => (string) ($conversation['username'] ?? ''),
-                    'uid' => intval($conversation['uid']),
-                    'avatar_url' => (string) ($conversation['avatar_url'] ?? ''),
-                    'avatar_char' => (string) ($conversation['avatar_char'] ?? '用'),
+                    'reply_target_id' => $conversation->latestUser->id,
+                    'display_name' => $conversation->displayName,
+                    'username' => $conversation->username,
+                    'uid' => $conversation->uid,
+                    'avatar_url' => $conversation->avatarUrl,
+                    'avatar_char' => $conversation->avatarChar,
                 ],
                 'messages' => $this->serializeThread($thread, $conversation),
                 'unread_count' => $this->unreadCount($conversations),
@@ -212,32 +209,32 @@ final class MessageAdminService
         ];
     }
 
-    private function serializeThread(array $thread, array $conversation): array
+    private function serializeThread(MessageThread $thread, ?AdminConversationRecord $conversation): array
     {
         $items = [];
-        $avatarUrl = (string) ($conversation['avatar_url'] ?? '');
-        $avatarChar = (string) ($conversation['avatar_char'] ?? '用');
+        $avatarUrl = $conversation !== null ? $conversation->avatarUrl : '';
+        $avatarChar = $conversation !== null ? $conversation->avatarChar : '用';
         $adminAvatar = $this->messages->adminAvatarInfo();
-        foreach ($thread as $message) {
-            $role = (string) ($message['sender_role'] ?? MessageRole::USER->value);
+        foreach ($thread->messages as $message) {
+            $role = $message->senderRole;
             $items[] = [
-                'id' => intval($message['id']),
-                'role' => $role,
-                'content' => (string) ($message['content'] ?? ''),
-                'date' => MessageFormatter::formatMessageDate((string) ($message['created_at'] ?? '')),
-                'time' => MessageFormatter::formatMessageTime((string) ($message['created_at'] ?? '')),
-                'avatar_url' => $role === MessageRole::USER->value ? $avatarUrl : ($role === MessageRole::ADMIN->value ? (string) ($adminAvatar['url'] ?? '') : ''),
-                'avatar_char' => $role === MessageRole::USER->value ? $avatarChar : ($role === MessageRole::ADMIN->value ? (string) ($adminAvatar['char'] ?? '管') : '系'),
+                'id' => $message->id,
+                'role' => $role->value,
+                'content' => $message->content,
+                'date' => MessageFormatter::formatMessageDate($message->createdAt),
+                'time' => MessageFormatter::formatMessageTime($message->createdAt),
+                'avatar_url' => $role === MessageRole::USER ? $avatarUrl : ($role === MessageRole::ADMIN ? $adminAvatar->url : ''),
+                'avatar_char' => $role === MessageRole::USER ? $avatarChar : ($role === MessageRole::ADMIN ? $adminAvatar->char : '系'),
             ];
         }
         return $items;
     }
 
-    private function markAdminRead(array $thread): void
+    private function markAdminRead(MessageThread $thread): void
     {
-        foreach ($thread as $message) {
-            if (($message['recipient_role'] ?? '') === MessageRole::ADMIN->value && intval($message['is_read'] ?? 0) === 0) {
-                $this->db->exec('UPDATE pre_user_message SET is_read=1 WHERE id=:id', [':id' => intval($message['id'])]);
+        foreach ($thread->messages as $message) {
+            if ($message->recipientRole === MessageRole::ADMIN && !$message->isRead) {
+                $this->db->exec('UPDATE pre_user_message SET is_read=1 WHERE id=:id', [':id' => $message->id]);
             }
         }
     }
@@ -249,33 +246,5 @@ final class MessageAdminService
             'json' => array_merge(['ok' => false, 'msg' => $message], $extra),
             'status' => $status,
         ];
-    }
-
-    private function avatarUrl(string $faceimg): string
-    {
-        $default = '../assets/img/avatar.png';
-        $url = trim($faceimg);
-        if ($url === '') {
-            return $default;
-        }
-        if (stripos($url, 'avatar.png') !== false && stripos($url, 'assets/img/') !== false) {
-            return $default;
-        }
-        if (preg_match('#^(https?://|//|/)#i', $url)) {
-            return $url;
-        }
-        if (preg_match('#^(assets|uploads?|content|file)/#i', $url)) {
-            return '../' . $url;
-        }
-        return $default;
-    }
-
-    private function avatarChar(string $name): string
-    {
-        $trimmed = trim($name);
-        if ($trimmed === '') {
-            return '用';
-        }
-        return mb_strtoupper(mb_substr($trimmed, 0, 1, 'UTF-8'), 'UTF-8');
     }
 }

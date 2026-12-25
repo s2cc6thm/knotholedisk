@@ -2,18 +2,25 @@
 
 declare(strict_types=1);
 
+/* 后台仪表盘运行环境摘要与文件/用户统计查询服务。 */
+
 namespace RainbowDrive\Admin;
 
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\Support\Http;
 
 final class DashboardAdminService
 {
     public function __construct(
         private ConnectionInterface $db,
-        private string $requestDate
+        private string $requestDate,
+        private string $serverSoftware = ''
     ) {
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function summary(): array
     {
         $hour = (int) date('G');
@@ -35,7 +42,7 @@ final class DashboardAdminService
             'greeting' => $greeting,
             'mysqlVersion' => is_scalar($mysqlVersion) ? (string) $mysqlVersion : '',
             'phpVersion' => phpversion(),
-            'serverSoftware' => (string) ($_SERVER['SERVER_SOFTWARE'] ?? ''),
+            'serverSoftware' => $this->serverSoftware,
             'serverTime' => $this->requestDate,
             'postMaxSize' => (string) ini_get('post_max_size'),
             'uploadMaxSize' => (string) ini_get('upload_max_filesize'),
@@ -44,10 +51,13 @@ final class DashboardAdminService
             'versionCode' => defined('VERSION_CODE') ? (int) VERSION_CODE : 0,
             'today' => date('Y-m-d'),
             'now' => date('H:i'),
-            'isHttps' => \RainbowDrive\Support\Http::isHttps(),
+            'isHttps' => Http::isHttps(),
         ];
     }
 
+    /**
+     * @return array{count1: int, count2: int, count3: int, count4: int}
+     */
     public function counts(): array
     {
         $today = date('Y-m-d') . ' 00:00:00';

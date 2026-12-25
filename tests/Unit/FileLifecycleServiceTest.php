@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Tests\Unit;
 
+use RainbowDrive\File\FileRecord;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\Core\App;
 use RainbowDrive\File\BlobStorageService;
@@ -28,7 +29,7 @@ final class FileLifecycleServiceTest extends TestCase
     {
         $db = new FakeConnection();
         $service = new FileLifecycleService($db, new FakeStorage());
-        $row = ['id' => 10, 'uid' => 2, 'size' => 500, 'hash' => str_repeat('a', 32)];
+        $row = FileRecord::fromRow(['id' => 10, 'uid' => 2, 'size' => 500, 'hash' => str_repeat('a', 32)]);
         $this->assertTrue($service->softDelete($row, 2, 'user'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
         $this->assertCount(3, $execCalls);
@@ -45,7 +46,7 @@ final class FileLifecycleServiceTest extends TestCase
     {
         $db = new FakeConnection();
         $service = new FileLifecycleService($db, new FakeStorage());
-        $row = ['id' => 12, 'uid' => 4, 'size' => 256, 'hash' => str_repeat('c', 32), 'lifecycle_status' => 'deleted'];
+        $row = FileRecord::fromRow(['id' => 12, 'uid' => 4, 'size' => 256, 'hash' => str_repeat('c', 32), 'lifecycle_status' => 'deleted']);
         $this->assertTrue($service->restore($row, 7, 4, 'user'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
         $this->assertCount(3, $execCalls);
@@ -64,7 +65,7 @@ final class FileLifecycleServiceTest extends TestCase
         $stor = new FakeStorage();
         $stor->existing = [$hash];
         $service = new FileLifecycleService($db, $stor);
-        $row = ['id' => 11, 'uid' => 3, 'size' => 700, 'hash' => $hash];
+        $row = FileRecord::fromRow(['id' => 11, 'uid' => 3, 'size' => 700, 'hash' => $hash]);
         $this->assertTrue($service->hardDelete($row, 'admin', 1, 'file.deleted_by_admin'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
         $this->assertStringContainsString('DELETE FROM pre_file', $execCalls[0][1]);
@@ -82,7 +83,7 @@ final class FileLifecycleServiceTest extends TestCase
         $stor = new FakeStorage();
         $stor->existing = ['x'];
         $service = new FileLifecycleService($db, $stor);
-        $row = ['id' => 12, 'uid' => 0, 'size' => 10, 'hash' => 'x'];
+        $row = FileRecord::fromRow(['id' => 12, 'uid' => 0, 'size' => 10, 'hash' => 'x']);
         $this->assertFalse($service->softDelete($row));
         $this->assertFalse($service->hardDelete($row));
         $this->assertCount(0, $stor->deleted);

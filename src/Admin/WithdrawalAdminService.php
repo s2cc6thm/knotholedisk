@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
-use Exception;
+use Throwable;
+use RainbowDrive\Admin\Input\AdminWithdrawalReviewInput;
+use RainbowDrive\Core\BusinessException;
 use RainbowDrive\Billing\ShopHelper;
+use RainbowDrive\Core\Logger;
 use RainbowDrive\Billing\WithdrawQrService;
 use RainbowDrive\Core\AuditLogger;
 use RainbowDrive\Database\ConnectionInterface;
@@ -27,7 +30,7 @@ final class WithdrawalAdminService
         private array $conf = [],
         string $clientIp = ''
     ) {
-        $this->wallet = new WalletService($db, $conf);
+        $this->wallet = new WalletService($db);
         $this->messages = new MessageService($db, $conf);
         $this->shop = new ShopHelper($db, $conf);
         $this->audit = new AuditLogger($db, $clientIp);
@@ -45,16 +48,20 @@ final class WithdrawalAdminService
             "SELECT w.*,u.username,u.nickname,u.email FROM pre_withdrawal w LEFT JOIN pre_user u ON u.uid=w.uid WHERE {$where} ORDER BY w.id DESC LIMIT 200",
             $params
         );
-        return is_array($rows) ? $rows : [];
+        $list = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $list[] = WithdrawalRecord::fromRow($row)->toArray();
+        }
+        return $list;
     }
 
-    public function qrFile(int $id): ?array
+    public function qrFile(int $id): ?WithdrawalQrFile
     {
         $row = $this->db->getRow('SELECT qr_path FROM pre_withdrawal WHERE id=:id LIMIT 1', [':id' => $id]);
         if (!is_array($row)) {
             return null;
         }
-        $path = WithdrawQrService::resolvePath((string) $row['qr_path']);
+        $path = WithdrawQrService::resolvePath(WithdrawalRecord::fromRow($row)->qrPath);
         if ($path === null) {
             return null;
         }
@@ -63,20 +70,20 @@ final class WithdrawalAdminService
             ? (string) $info['mime']
             : 'image/jpeg';
         $ext = $mime === 'image/png' ? 'png' : ($mime === 'image/webp' ? 'webp' : 'jpg');
-        return [
-            'path' => $path,
-            'mime' => $mime,
-            'ext' => $ext,
-            'size' => (int) filesize($path),
-            'id' => $id,
-        ];
+        return new WithdrawalQrFile(
+            path: $path,
+            mime: $mime,
+            ext: $ext,
+            size: (int) filesize($path),
+            id: $id
+        );
     }
 
-    public function handlePost(array $post, string $adminUser): string
+    public function handlePost(AdminWithdrawalReviewInput $input, string $adminUser): string
     {
-        $id = intval($post['id'] ?? 0);
-        $action = (string) ($post['action'] ?? '');
-        $reason = (string) ($post['reason'] ?? '');
+        $id = $input->id;
+        $action = $input->action;
+        $reason = $input->reason;
         if ($action === 'reject' && $reason === '') {
             return '请填写打回原因';
         }
@@ -85,13 +92,17 @@ final class WithdrawalAdminService
         }
         try {
             if (!$this->db->beginTransaction()) {
-                throw new Exception('无法开启审核事务');
+                throw new BusinessException('无法开启审核事务');
             }
             $row = $this->db->getRow('SELECT * FROM pre_withdrawal WHERE id=:id FOR UPDATE', [':id' => $id]);
-            if (!$row || $row['status'] !== 'pending_review') {
-                throw new Exception('申请不存在或已处理');
+            if (!is_array($row)) {
+                throw new BusinessException('申请不存在或已处理');
             }
-            $targetUid = intval($row['uid']);
+            $record = WithdrawalRecord::fromRow($row);
+            if ($record->status !== 'pending_review') {
+                throw new BusinessException('申请不存在或已处理');
+            }
+            $targetUid = $record->uid;
             $title = (string) ($this->conf['title'] ?? '');
             if ($action === 'approve') {
                 $this->wallet->execOrFail(
@@ -100,8 +111,8 @@ final class WithdrawalAdminService
                     '审核状态更新失败'
                 );
                 $this->db->commit();
-                $this->audit->logEvent('withdrawal', $id, 'withdrawal.approved', ['uid' => $targetUid, 'amount' => (float) $row['amount']], 'admin', 0);
-                $amountText = '¥' . number_format((float) $row['amount'], 2);
+                $this->audit->logEvent('withdrawal', $id, 'withdrawal.approved', ['uid' => $targetUid, 'amount' => $record->amount], 'admin', 0);
+                $amountText = '¥' . number_format($record->amount, 2);
                 $this->messages->addMessage(
                     $targetUid,
                     MessageRole::USER,
@@ -123,9 +134,9 @@ final class WithdrawalAdminService
                 $this->wallet->ensureAccount($targetUid);
                 $account = $this->db->getRow('SELECT balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $targetUid]);
                 if (!$account) {
-                    throw new Exception('用户钱包不可用');
+                    throw new BusinessException('用户钱包不可用');
                 }
-                $after = round((float) $account['balance'] + (float) $row['amount'], 2);
+                $after = round((float) $account['balance'] + $record->amount, 2);
                 $this->wallet->execOrFail(
                     'UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
                     [':balance' => $after, ':uid' => $targetUid],
@@ -135,7 +146,7 @@ final class WithdrawalAdminService
                     $targetUid,
                     WalletDirection::IN,
                     WalletTransactionType::WITHDRAWAL_REFUND,
-                    (float) $row['amount'],
+                    $record->amount,
                     $after,
                     null,
                     'withdrawal',
@@ -148,7 +159,7 @@ final class WithdrawalAdminService
                     '状态更新失败'
                 );
                 $this->db->commit();
-                $this->audit->logEvent('withdrawal', $id, 'withdrawal.rejected', ['uid' => $targetUid, 'amount' => (float) $row['amount'], 'reason' => $reason], 'admin', 0);
+                $this->audit->logEvent('withdrawal', $id, 'withdrawal.rejected', ['uid' => $targetUid, 'amount' => $record->amount, 'reason' => $reason], 'admin', 0);
                 $this->messages->addMessage(
                     $targetUid,
                     MessageRole::USER,
@@ -166,13 +177,22 @@ final class WithdrawalAdminService
                 }
                 return '已打回并退款，同时已通知用户';
             }
-            throw new Exception('无效操作');
-        } catch (Exception $e) {
-            try {
-                $this->db->rollBack();
-            } catch (Exception) {
-            }
+            throw new BusinessException('无效操作');
+        } catch (BusinessException $e) {
+            $this->safeRollback();
             return $e->getMessage();
+        } catch (Throwable $e) {
+            $this->safeRollback();
+            Logger::error('Withdrawal review failed: ' . $e->getMessage());
+            return '审核处理失败，请稍后重试';
+        }
+    }
+
+    private function safeRollback(): void
+    {
+        try {
+            $this->db->rollBack();
+        } catch (Throwable) {
         }
     }
 }

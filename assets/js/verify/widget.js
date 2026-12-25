@@ -36,7 +36,10 @@
         const icon = document.createElement('span');
         icon.className = 'cb-vf-icon';
         icon.setAttribute('aria-hidden', 'true');
-        icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l7.5 3v5.4c0 4.9-3.1 9.1-7.5 10.6-4.4-1.5-7.5-5.7-7.5-10.6V5.5l7.5-3z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>';
+        icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+            'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M12 2.5l7.5 3v5.4c0 4.9-3.1 9.1-7.5 10.6-4.4-1.5-7.5-5.7-7.5-10.6V5.5l7.5-3z"></path>' +
+            '<polyline points="9 12 11 14 15 10"></polyline></svg>';
 
         const headText = document.createElement('div');
         const title = document.createElement('h2');
@@ -251,5 +254,5 @@
     };
 
     verify.widget = api;
-    window.CBVerify = api;
+    window.KD.CBVerify = api;
 })(window, document);

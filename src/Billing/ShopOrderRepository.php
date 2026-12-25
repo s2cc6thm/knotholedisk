@@ -12,31 +12,40 @@ final class ShopOrderRepository
     {
     }
 
-    public function activeProduct(int $productId): array|false
+    public function activeProduct(int $productId): ?ShopProductRecord
     {
         $row = $this->db->getRow(
             'SELECT * FROM pre_shop_product WHERE id=:id AND status=1 LIMIT 1',
             [':id' => $productId]
         );
-        return is_array($row) ? $row : false;
+        return is_array($row) ? ShopProductRecord::fromRow($row) : null;
     }
 
-    public function findOrderByNo(string $orderNo): array|false
+    public function findOrderByNo(string $orderNo): ?ShopOrderRecord
     {
         $row = $this->db->getRow(
             'SELECT * FROM pre_shop_order WHERE order_no=:order_no LIMIT 1',
             [':order_no' => $orderNo]
         );
-        return is_array($row) ? $row : false;
+        return is_array($row) ? ShopOrderRecord::fromRow($row) : null;
     }
 
-    public function findUserOrder(string $orderNo, int $uid): array|false
+    public function findById(int $orderId): ?ShopOrderRecord
+    {
+        $row = $this->db->getRow(
+            'SELECT * FROM pre_shop_order WHERE id=:id LIMIT 1',
+            [':id' => $orderId]
+        );
+        return is_array($row) ? ShopOrderRecord::fromRow($row) : null;
+    }
+
+    public function findUserOrder(string $orderNo, int $uid): ?ShopOrderRecord
     {
         $row = $this->db->getRow(
             'SELECT * FROM pre_shop_order WHERE order_no=:order_no AND uid=:uid LIMIT 1',
             [':order_no' => $orderNo, ':uid' => $uid]
         );
-        return is_array($row) ? $row : false;
+        return is_array($row) ? ShopOrderRecord::fromRow($row) : null;
     }
 
     public function cancelStaleDelayOrders(int $uid, int $minutes = 30): void
@@ -47,7 +56,7 @@ final class ShopOrderRepository
             [
                 ':cancelled' => OrderStatus::CANCELLED->value,
                 ':uid' => $uid,
-                ':delay' => PaymentType::DELAY,
+                ':delay' => PaymentType::DELAY->value,
                 ':pending' => OrderStatus::PENDING_PAYMENT->value,
             ]
         );
@@ -56,10 +65,10 @@ final class ShopOrderRepository
     public function countPendingDelayOrders(int $uid): int
     {
         return max(0, (int) $this->db->getColumn(
-            "SELECT COUNT(*) FROM pre_shop_order WHERE uid=:uid AND payment_type=:delay AND status IN (:pending, :review)",
+            'SELECT COUNT(*) FROM pre_shop_order WHERE uid=:uid AND payment_type=:delay AND status IN (:pending, :review)',
             [
                 ':uid' => $uid,
-                ':delay' => PaymentType::DELAY,
+                ':delay' => PaymentType::DELAY->value,
                 ':pending' => OrderStatus::PENDING_PAYMENT->value,
                 ':review' => OrderStatus::PENDING_REVIEW->value,
             ]
@@ -72,7 +81,7 @@ final class ShopOrderRepository
             'SELECT COUNT(*) FROM pre_shop_order WHERE uid=:uid AND payment_type=:delay AND status=:status',
             [
                 ':uid' => $uid,
-                ':delay' => PaymentType::DELAY,
+                ':delay' => PaymentType::DELAY->value,
                 ':status' => OrderStatus::PENDING_REVIEW->value,
             ]
         ));
@@ -104,6 +113,18 @@ final class ShopOrderRepository
         return $this->db->exec(
             'UPDATE pre_shop_order SET status=:cancelled WHERE id=:id',
             [':cancelled' => OrderStatus::CANCELLED->value, ':id' => $orderId]
+        ) !== false;
+    }
+
+    public function cancelPendingOrder(int $orderId): bool
+    {
+        return $this->db->exec(
+            'UPDATE pre_shop_order SET status=:cancelled WHERE id=:id AND status=:pending',
+            [
+                ':cancelled' => OrderStatus::CANCELLED->value,
+                ':id' => $orderId,
+                ':pending' => OrderStatus::PENDING_PAYMENT->value,
+            ]
         ) !== false;
     }
 

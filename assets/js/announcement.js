@@ -1,5 +1,6 @@
 (function (window, document) {
     'use strict';
+    const KD = window.KD = window.KD || {};
 
     const CONFIG = {
         cookieName: 'announcement_closed',
@@ -42,17 +43,10 @@
         return !getCookie(CONFIG.cookieName);
     }
 
-    function escapeHtml(text) {
-        if (typeof text !== 'string') return '';
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
-
     function processContent(content) {
         if (typeof content !== 'string' || content.trim() === '') return '';
         if (/<[^>]+>/.test(content)) return content;
-        return escapeHtml(content).replace(/\r\n|\r|\n/g, '<br>');
+        return KD.escapeHtml(content).replace(/\r\n|\r|\n/g, '<br>');
     }
 
     function detectDevice() {
@@ -271,7 +265,7 @@
         }
     }
 
-    window.AnnouncementModal = {
+    KD.announcementModal = {
         init: init,
         show: showModal,
         close: closeModal,

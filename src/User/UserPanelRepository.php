@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace RainbowDrive\User;
 
+use RainbowDrive\Billing\ShopOrderRecord;
+use RainbowDrive\Billing\ShopProductRecord;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\File\FileLifecycle;
+use RainbowDrive\File\FileRecord;
 
 final class UserPanelRepository
 {
@@ -18,7 +21,11 @@ final class UserPanelRepository
         $rows = $this->db->getAll(
             'SELECT * FROM pre_user_announcement WHERE status=1 AND (start_time IS NULL OR start_time <= NOW()) AND (end_time IS NULL OR end_time >= NOW()) ORDER BY sort DESC, id DESC LIMIT 10'
         );
-        return is_array($rows) ? $rows : [];
+        $records = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $records[] = AnnouncementRecord::fromRow($row);
+        }
+        return $records;
     }
 
     public function shares(int $uid): array
@@ -27,7 +34,11 @@ final class UserPanelRepository
             "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status=:active AND (NULLIF(share_key,'') IS NOT NULL OR COALESCE(direct_share_enabled,0)=1 OR COALESCE(normal_share_enabled,0)=1) ORDER BY id DESC",
             [':uid' => $uid, ':active' => FileLifecycle::ACTIVE->value]
         );
-        return is_array($rows) ? $rows : [];
+        $records = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $records[] = FileRecord::fromRow($row);
+        }
+        return $records;
     }
 
     public function recycleFiles(int $uid): array
@@ -36,15 +47,20 @@ final class UserPanelRepository
             'SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status=:deleted ORDER BY deleted_at DESC LIMIT 100',
             [':uid' => $uid, ':deleted' => FileLifecycle::DELETED->value]
         );
-        return is_array($rows) ? $rows : [];
+        $records = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $records[] = FileRecord::fromRow($row);
+        }
+        return $records;
     }
 
-    public function recycleFile(int $id, int $uid): array|false
+    public function recycleFile(int $id, int $uid): ?FileRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             'SELECT * FROM pre_file WHERE id=:id AND uid=:uid AND lifecycle_status=:deleted LIMIT 1',
             [':id' => $id, ':uid' => $uid, ':deleted' => FileLifecycle::DELETED->value]
         );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
 
     public function restoreRecycleFile(int $id, int $uid): bool
@@ -71,28 +87,35 @@ final class UserPanelRepository
         ) !== false;
     }
 
-    public function userRow(int $uid): array|false
+    public function userRow(int $uid): ?UserRecord
     {
-        return $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $row = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        return is_array($row) ? UserRecord::fromRow($row) : null;
     }
 
     public function shopProducts(): array
     {
         $rows = $this->db->getAll('SELECT * FROM pre_shop_product WHERE status=1 ORDER BY sort DESC,id DESC');
-        return is_array($rows) ? $rows : [];
+        $records = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $records[] = ShopProductRecord::fromRow($row);
+        }
+        return $records;
     }
 
-    public function orderByNoForUser(string $orderNo, int $uid): array|false
+    public function orderByNoForUser(string $orderNo, int $uid): ?ShopOrderRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             'SELECT * FROM pre_shop_order WHERE order_no=:order_no AND uid=:uid LIMIT 1',
             [':order_no' => $orderNo, ':uid' => $uid]
         );
+        return is_array($row) ? ShopOrderRecord::fromRow($row) : null;
     }
 
-    public function walletAccountForUpdate(int $uid): array|false
+    public function walletAccountForUpdate(int $uid): ?WalletAccountRecord
     {
-        return $this->db->getRow('SELECT balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
+        $row = $this->db->getRow('SELECT balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
+        return is_array($row) ? WalletAccountRecord::fromRow($row) : null;
     }
 
     public function walletLedgerCount(int $uid): int

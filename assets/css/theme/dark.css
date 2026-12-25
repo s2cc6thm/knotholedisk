@@ -1,3 +1,4 @@
+/* 主题暗黑模式配色与组件覆写样式 */
 html.cb-dark .ol-pager .disabled {
   background-color: var(--cb-light-bg);
   border-color: var(--cb-border);

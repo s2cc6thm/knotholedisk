@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Tests\Unit;
 
+use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\User\QuotaResource;
@@ -163,9 +164,9 @@ final class QuotaServiceTest extends TestCase
             'user_traffic_quota' => 10,
             'traffic_quota_reset_interval' => 30,
         ]);
-        $res = $service->checkQuota($user, false, QuotaResource::TRAFFIC, 100);
+        $res = $service->evaluateQuota($user, false, QuotaResource::TRAFFIC, 100);
 
-        $this->assertSame(0, $res['code']);
+        $this->assertTrue($res->isAllowed());
         $this->assertSame('execAffected', $db->calls[0][0]);
         $this->assertSame(500, $user['traffic_used']);
     }

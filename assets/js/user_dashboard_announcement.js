@@ -61,7 +61,11 @@
     if (close) close.addEventListener('click', hide);
     if (confirm) confirm.addEventListener('click', hide);
     if (modal) modal.addEventListener('click', function (event) { if (event.target === modal) hide(); });
-    document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && modal && modal.classList.contains('is-open')) hide(); });
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && modal && modal.classList.contains('is-open')) {
+            hide();
+        }
+    });
     show(0);
     start();
 })(window, document);

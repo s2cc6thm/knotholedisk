@@ -7,7 +7,7 @@ use RainbowDrive\Support\View;
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
 ?>
-        <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+        <form method="post" class="settings-form" data-settings-form>
             <div class="card">
                 <div class="card-header">
                     <h3><i class="fa fa-file-o"></i> 文件类型设置</h3>

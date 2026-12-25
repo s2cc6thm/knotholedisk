@@ -179,7 +179,7 @@ return static function (array $data): void {
                                 <input type="hidden" name="action" value="toggle">
                                 <button type="submit" class="webdav-btn <?= $isEnabled ? 'webdav-btn-secondary' : 'webdav-btn-enable' ?>"><i class="fa <?= $isEnabled ? 'fa-pause-circle-o' : 'fa-play-circle-o' ?>" aria-hidden="true"></i><span><?= $isEnabled ? '停用连接' : '启用连接' ?></span></button>
                             </form>
-                            <form method="post" class="webdav-action-delete" onsubmit="return confirm('移除此 WebDAV 连接？目录中的文件不会删除。')">
+                            <form method="post" class="webdav-action-delete" data-confirm="移除此 WebDAV 连接？目录中的文件不会删除。">
                                 <input type="hidden" name="csrf" value="<?= View::e($csrf) ?>">
                                 <input type="hidden" name="id" value="<?= intval($entry['id']) ?>">
                                 <input type="hidden" name="action" value="delete">

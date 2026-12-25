@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+/* 文件与文件夹分享状态组装、开关更新、有效期计算与撤销服务。 */
+
 namespace RainbowDrive\File;
 
 use RainbowDrive\Api\ApiHelper;
@@ -20,62 +22,55 @@ final class FileShareService
     ) {
     }
 
-    public function fileShareInfo(array $file, string $base): array
+    public function buildFileShareInfo(FileRecord $record, string $base): FileShareInfo
     {
-        $shareKey = (string) ($file['share_key'] ?? '');
-        $direct = array_key_exists('direct_share_enabled', $file) ? intval($file['direct_share_enabled']) : 0;
-        $normal = array_key_exists('normal_share_enabled', $file) ? intval($file['normal_share_enabled']) : 0;
-        $expiresAt = !empty($file['share_expires_at']) ? (string) $file['share_expires_at'] : null;
-        $expired = FileSharePolicy::isExpired(['share_expires_at' => $expiresAt]);
-        return [
-            'share_key' => $shareKey !== '' ? $shareKey : null,
-            'share_type' => intval($file['share_type'] ?? 0),
-            'share_notice' => (string) ($file['share_notice'] ?? ''),
-            'direct_share_enabled' => $direct,
-            'normal_share_enabled' => $normal,
-            'share_expires_at' => $expiresAt,
-            'share_expired' => $expired,
-            'share_count' => intval($file['share_count'] ?? 0),
-            'share_link' => ($shareKey !== '' && $normal === 1 && !$expired)
-                ? $base . 'share.php?key=' . rawurlencode($shareKey)
-                : null,
-        ];
+        $expired = FileSharePolicy::isExpired($record);
+        $shareLink = ($record->shareKey !== null && $record->normalShareEnabled === 1 && !$expired)
+            ? $base . 'share.php?key=' . rawurlencode($record->shareKey)
+            : null;
+
+        return new FileShareInfo(
+            shareKey: $record->shareKey,
+            shareType: $record->shareType,
+            shareNotice: $record->shareNotice,
+            directShareEnabled: $record->directShareEnabled,
+            normalShareEnabled: $record->normalShareEnabled,
+            shareExpiresAt: $record->shareExpiresAt,
+            shareExpired: $expired,
+            shareCount: $record->shareCount,
+            shareLink: $shareLink
+        );
     }
 
-    public function updateFileShare(array $file, array $input): array
+    /**
+     * @return array<string, mixed>
+     */
+    public function fileShareInfo(FileRecord $file, string $base): array
     {
-        $shareTypeRaw = $input['share_type'] ?? ($file['share_type'] ?? 0);
-        $shareType = is_scalar($shareTypeRaw) && (int) $shareTypeRaw ? 1 : 0;
-        $noticeRaw = $input['share_notice'] ?? ($file['share_notice'] ?? '');
-        $notice = is_scalar($noticeRaw) ? trim((string) $noticeRaw) : (string) ($file['share_notice'] ?? '');
+        return $this->buildFileShareInfo($file, $base)->toArray();
+    }
+
+    public function updateFileShare(FileRecord $file, FileShareUpdate $input): FileRecord
+    {
+        $shareType = $input->shareType !== null ? ($input->shareType ? 1 : 0) : $file->shareType;
+        $notice = $input->shareNotice ?? $file->shareNotice;
         if (strlen($notice) > FileLimits::SHARE_NOTICE_MAX_LENGTH) {
             ApiHelper::fail('公告内容过长', ApiCode::INVALID_PARAM->value);
         }
-        $direct = array_key_exists('direct_share_enabled', $input)
-            ? ((int) $input['direct_share_enabled'] ? 1 : 0)
-            : intval($file['direct_share_enabled'] ?? 0);
-        $normal = array_key_exists('normal_share_enabled', $input)
-            ? ((int) $input['normal_share_enabled'] ? 1 : 0)
-            : intval($file['normal_share_enabled'] ?? 0);
-        $expiryRaw = array_key_exists('expiry', $input) ? $input['expiry'] : ($input['share_expiry'] ?? self::EXPIRY_KEEP);
-        $expiry = is_scalar($expiryRaw) ? trim((string) $expiryRaw) : self::EXPIRY_KEEP;
-        if ($expiry === '') {
-            $expiry = self::EXPIRY_KEEP;
-        }
-        $expiresAt = !empty($file['share_expires_at']) ? (string) $file['share_expires_at'] : null;
-        if ($expiry === self::EXPIRY_PERMANENT) {
+        $direct = $input->directShareEnabled !== null ? ($input->directShareEnabled ? 1 : 0) : $file->directShareEnabled;
+        $normal = $input->normalShareEnabled !== null ? ($input->normalShareEnabled ? 1 : 0) : $file->normalShareEnabled;
+        $expiresAt = $file->shareExpiresAt;
+        if ($input->expiry === self::EXPIRY_PERMANENT) {
             $expiresAt = null;
-        } elseif ($expiry === self::EXPIRY_7D) {
+        } elseif ($input->expiry === self::EXPIRY_7D) {
             $expiresAt = date('Y-m-d H:i:s', time() + FileLimits::SHARE_EXPIRY_7D_SECONDS);
-        } elseif ($expiry === self::EXPIRY_30D) {
+        } elseif ($input->expiry === self::EXPIRY_30D) {
             $expiresAt = date('Y-m-d H:i:s', time() + FileLimits::SHARE_EXPIRY_30D_SECONDS);
-        } elseif ($expiry !== self::EXPIRY_KEEP) {
+        } elseif ($input->expiry !== self::EXPIRY_KEEP) {
             ApiHelper::fail('expiry 仅支持 permanent、7d、30d', ApiCode::INVALID_PARAM->value);
         }
-        $shareKey = !empty($file['share_key'])
-            ? (string) $file['share_key']
-            : ($normal === 1 ? bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES)) : null);
-        $ok = $this->writes->updateShare(intval($file['id']), intval($file['uid'] ?? 0), [
+        $shareKey = $file->shareKey ?? ($normal === 1 ? bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES)) : null);
+        $ok = $this->writes->updateShare($file->id, $file->uid, [
             'share_key' => $shareKey,
             'share_type' => $shareType,
             'share_notice' => $notice === '' ? null : $notice,
@@ -86,42 +81,38 @@ final class FileShareService
         if ($ok === false) {
             ApiHelper::fail('保存失败', ApiCode::INTERNAL_ERROR->value);
         }
-        $file['share_key'] = $shareKey;
-        $file['share_type'] = $shareType;
-        $file['share_notice'] = $notice;
-        $file['direct_share_enabled'] = $direct;
-        $file['normal_share_enabled'] = $normal;
-        $file['share_expires_at'] = $expiresAt;
-        return $file;
+        return FileRecord::fromRow(array_merge($file->toRow(), [
+            'share_key' => $shareKey,
+            'share_type' => $shareType,
+            'share_notice' => $notice,
+            'direct_share_enabled' => $direct,
+            'normal_share_enabled' => $normal,
+            'share_expires_at' => $expiresAt,
+        ]));
     }
 
-    public function revokeFileShare(array $file): bool
+    public function revokeFileShare(FileRecord $file): bool
     {
-        return $this->writes->revokeShare(intval($file['id']), intval($file['uid'] ?? 0));
+        return $this->writes->revokeShare($file->id, $file->uid);
     }
 
-    public function ensureFolderShareKey(array $folder): array
+    public function ensureFolderShareKey(FolderRecord $folder): FolderRecord
     {
-        if (!empty($folder['share_key'])) {
+        if ($folder->shareKey !== null) {
             return $folder;
         }
         $key = bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES));
-        $this->folders->updateShareKey(intval($folder['folder_id']), intval($folder['uid']), $key);
-        $folder['share_key'] = $key;
-        return $folder;
+        $this->folders->updateShareKey($folder->folderId, $folder->uid, $key);
+        return FolderRecord::fromRow(array_merge($folder->toRow(), ['share_key' => $key]));
     }
 
-    public function updateFolderShare(array $folder, array $input): array
+    public function updateFolderShare(FolderRecord $folder, FileShareUpdate $input): FolderRecord
     {
-        $folderId = intval($folder['folder_id']);
-        $uid = intval($folder['uid']);
-        $needPwd = array_key_exists('share_need_pwd', $input)
-            ? ((int) $input['share_need_pwd'] ? 1 : 0)
-            : intval($folder['share_need_pwd'] ?? 0);
-        $sharePwdRaw = array_key_exists('share_pwd', $input) ? $input['share_pwd'] : ($folder['share_pwd'] ?? '');
-        $sharePwd = is_scalar($sharePwdRaw) ? trim((string) $sharePwdRaw) : '';
-        $noticeRaw = array_key_exists('share_notice', $input) ? $input['share_notice'] : ($folder['share_notice'] ?? '');
-        $notice = is_scalar($noticeRaw) ? trim((string) $noticeRaw) : (string) ($folder['share_notice'] ?? '');
+        $folderId = $folder->folderId;
+        $uid = $folder->uid;
+        $needPwd = $input->shareNeedPwd !== null ? ($input->shareNeedPwd ? 1 : 0) : $folder->shareNeedPwd;
+        $sharePwd = $input->sharePwd ?? $folder->sharePwd;
+        $notice = $input->shareNotice ?? $folder->shareNotice;
         if ($needPwd === 1 && $sharePwd === '') {
             ApiHelper::fail('开启访问密码时必须填写 share_pwd', ApiCode::INVALID_PARAM->value);
         }
@@ -131,9 +122,8 @@ final class FileShareService
         if (strlen($notice) > FileLimits::SHARE_NOTICE_MAX_LENGTH) {
             ApiHelper::fail('公告内容过长', ApiCode::INVALID_PARAM->value);
         }
-        $key = !empty($folder['share_key'])
-            ? (string) $folder['share_key']
-            : bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES));
+        $key = $folder->shareKey ?? bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES));
+        $storedPwd = $needPwd === 1 ? $sharePwd : '';
         $ok = $this->folders->updateShare($folderId, $uid, [
             'share_key' => $key,
             'share_need_pwd' => $needPwd,
@@ -143,10 +133,11 @@ final class FileShareService
         if ($ok === false) {
             ApiHelper::fail('保存失败', ApiCode::INTERNAL_ERROR->value);
         }
-        $folder['share_key'] = $key;
-        $folder['share_need_pwd'] = $needPwd;
-        $folder['share_pwd'] = $needPwd === 1 ? $sharePwd : '';
-        $folder['share_notice'] = $notice;
-        return $folder;
+        return FolderRecord::fromRow(array_merge($folder->toRow(), [
+            'share_key' => $key,
+            'share_need_pwd' => $needPwd,
+            'share_pwd' => $storedPwd,
+            'share_notice' => $notice,
+        ]));
     }
 }

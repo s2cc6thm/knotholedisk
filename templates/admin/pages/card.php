@@ -24,7 +24,7 @@ return static function (array $data): void {
             <h1>卡密管理</h1>
         </div>
         <div class="page-actions">
-            <button type="button" class="btn btn-success" onclick="showGenerateModal()"><i class="fa fa-plus"></i> 生成卡密</button>
+            <button type="button" class="btn btn-success" data-card-open-generate><i class="fa fa-plus"></i> 生成卡密</button>
         </div>
     </div>
     <div class="stats-grid">
@@ -105,7 +105,7 @@ return static function (array $data): void {
     </div>
     <div class="toolbar-section">
         <div class="batch-actions">
-            <button type="button" class="btn-batch delete" onclick="batchAction('del')"><i class="fa fa-trash"></i> 批量删除</button>
+            <button type="button" class="btn-batch delete" data-card-batch="del"><i class="fa fa-trash"></i> 批量删除</button>
         </div>
         <div class="selected-count">已选择 <span id="selectedCount">0</span> 项</div>
     </div>
@@ -161,7 +161,7 @@ return static function (array $data): void {
                         </td>
                         <td class="col-actions">
                             <div class="action-group">
-                                <button type="button" class="btn-action delete" onclick="delCard(<?= intval($row['id'] ?? 0) ?>)" title="删除"><i class="fa fa-trash"></i></button>
+                                <button type="button" class="btn-action delete" data-card-delete="<?= intval($row['id'] ?? 0) ?>" title="删除"><i class="fa fa-trash"></i></button>
                             </div>
                         </td>
                     </tr>
@@ -205,11 +205,17 @@ return static function (array $data): void {
         </div>
     </div>
 </div>
-<div class="custom-modal-overlay" id="generateModal">
-    <div class="custom-modal">
+<div class="custom-modal-overlay" id="generateModal" role="dialog" aria-modal="true" aria-labelledby="generateModalTitle">
+    <div class="custom-modal" role="document">
         <div class="custom-modal-header">
-            <h4><i class="fa fa-plus-circle"></i> 生成卡密</h4>
-            <button type="button" class="custom-modal-close" onclick="closeGenerateModal()">&times;</button>
+            <div class="custom-modal-heading">
+                <span class="custom-modal-icon"><i class="fa fa-plus-circle" aria-hidden="true"></i></span>
+                <div class="custom-modal-heading-copy">
+                    <h4 id="generateModalTitle">生成卡密</h4>
+                    <p>按类型、数量与有效期批量生成卡密</p>
+                </div>
+            </div>
+            <button type="button" class="custom-modal-close" data-card-close-generate aria-label="关闭">&times;</button>
         </div>
         <div class="custom-modal-body">
             <form id="generateForm">
@@ -221,7 +227,7 @@ return static function (array $data): void {
                 </div>
                 <div class="form-row">
                     <label class="form-label">卡密类型</label>
-                    <select class="form-select" name="type" id="cardType" onchange="updateValueLabel()">
+                    <select class="form-select" name="type" id="cardType">
                         <option value="storage">存储扩容</option>
                         <option value="traffic">流量包</option>
                         <option value="both">组合套餐</option>
@@ -243,8 +249,8 @@ return static function (array $data): void {
             </form>
         </div>
         <div class="custom-modal-footer">
-            <button type="button" class="btn btn-secondary" onclick="closeGenerateModal()">取消</button>
-            <button type="button" class="btn btn-success" onclick="generateCards()"><i class="fa fa-check"></i> 确认生成</button>
+            <button type="button" class="btn btn-secondary" data-card-close-generate>取消</button>
+            <button type="button" class="btn btn-success" data-card-generate><i class="fa fa-check"></i> 确认生成</button>
         </div>
     </div>
 </div>

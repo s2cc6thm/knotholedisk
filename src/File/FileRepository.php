@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+/* 文件只读查询仓储，统一返回 FileRecord DTO。 */
+
 namespace RainbowDrive\File;
 
 use RainbowDrive\Database\ConnectionInterface;
@@ -20,35 +22,43 @@ final class FileRepository
     {
     }
 
-    public function findActiveById(int $id, int $uid): array|false
+    public function findActiveById(int $id, int $uid): ?FileRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             "SELECT * FROM pre_file WHERE id=:id AND uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' LIMIT 1",
             [':id' => $id, ':uid' => $uid]
         );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
-    public function findDeletedById(int $id, int $uid): array|false
+
+    public function findDeletedById(int $id, int $uid): ?FileRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             "SELECT * FROM pre_file WHERE id=:id AND uid=:uid AND lifecycle_status='" . FileLifecycle::DELETED->value . "' LIMIT 1",
             [':id' => $id, ':uid' => $uid]
         );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
-    public function findGuestActiveById(int $id): array|false
+
+    public function findGuestActiveById(int $id): ?FileRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             "SELECT * FROM pre_file WHERE id=:id AND uid=0 AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' LIMIT 1",
             [':id' => $id]
         );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
-    public function findActiveByIdAny(int $id): array|false
+
+    public function findActiveByIdAny(int $id): ?FileRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             "SELECT * FROM pre_file WHERE id=:id AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' LIMIT 1",
             [':id' => $id]
         );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
-    public function findActiveByHash(string $hash, ?int $uid = null): array|false
+
+    public function findActiveByHash(string $hash, ?int $uid = null): ?FileRecord
     {
         $sql = "SELECT * FROM pre_file WHERE hash=:hash AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "'";
         $params = [':hash' => strtolower($hash)];
@@ -56,20 +66,29 @@ final class FileRepository
             $sql .= ' AND uid=:uid';
             $params[':uid'] = $uid;
         }
-        return $this->db->getRow($sql . ' ORDER BY id DESC LIMIT 1', $params);
+        $row = $this->db->getRow($sql . ' ORDER BY id DESC LIMIT 1', $params);
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
-    public function findByHash(string $hash): array|false
+
+    public function findByHash(string $hash): ?FileRecord
     {
-        return $this->db->getRow('SELECT * FROM pre_file WHERE hash=:hash ORDER BY id ASC LIMIT 1', [':hash' => strtolower($hash)]);
+        $row = $this->db->getRow(
+            'SELECT * FROM pre_file WHERE hash=:hash ORDER BY id ASC LIMIT 1',
+            [':hash' => strtolower($hash)]
+        );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
-    public function findActiveByShareKey(string $shareKey): array|false
+
+    public function findActiveByShareKey(string $shareKey): ?FileRecord
     {
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             "SELECT * FROM pre_file WHERE share_key=:key AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' LIMIT 1",
             [':key' => $shareKey]
         );
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
-    public function findActiveByName(int $uid, int $folderId, string $name, int $excludeId = 0): array|false
+
+    public function findActiveByName(int $uid, int $folderId, string $name, int $excludeId = 0): ?FileRecord
     {
         $sql = "SELECT * FROM pre_file WHERE uid=:uid AND folder_id=:fid AND name=:name AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "'";
         $params = [':uid' => $uid, ':fid' => $folderId, ':name' => $name];
@@ -77,32 +96,65 @@ final class FileRepository
             $sql .= ' AND id!=:id';
             $params[':id'] = $excludeId;
         }
-        return $this->db->getRow($sql . ' LIMIT 1', $params);
+        $row = $this->db->getRow($sql . ' LIMIT 1', $params);
+        return is_array($row) ? FileRecord::fromRow($row) : null;
     }
+
     public function findHashById(int $id): ?string
     {
         $hash = $this->db->getColumn('SELECT hash FROM pre_file WHERE id=:id LIMIT 1', [':id' => $id]);
         return is_string($hash) && $hash !== '' ? $hash : null;
     }
+
+    /**
+     * @return list<FileRecord>
+     */
     public function listActiveInFolder(int $uid, int $folderId, bool $newestFirst = true): array
     {
-        $order = $newestFirst ? 'id DESC' : 'id ASC';
-        return $this->db->getAll(
+        $order = $newestFirst ? 'sort ASC, id DESC' : 'sort ASC, id ASC';
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND folder_id=:fid ORDER BY {$order}",
             [':uid' => $uid, ':fid' => $folderId]
-        ) ?: [];
+        ));
     }
+
+    public function activeIdsInFolder(int $uid, int $folderId): array
+    {
+        $rows = $this->db->getAll(
+            "SELECT id FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND folder_id=:fid ORDER BY id ASC",
+            [':uid' => $uid, ':fid' => $folderId]
+        );
+        $ids = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * @return list<FileRecord>
+     */
     public function listActiveInFolderByName(int $uid, int $folderId, bool $unblockedOnly = true): array
     {
         $sql = "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND folder_id=:fid";
         if ($unblockedOnly) {
             $sql .= ' AND block=:block';
         }
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             $sql . ' ORDER BY name ASC',
-            $unblockedOnly ? [':uid' => $uid, ':fid' => $folderId, ':block' => FileLimits::BLOCK_NONE] : [':uid' => $uid, ':fid' => $folderId]
-        ) ?: [];
+            $unblockedOnly
+                ? [':uid' => $uid, ':fid' => $folderId, ':block' => FileLimits::BLOCK_NONE]
+                : [':uid' => $uid, ':fid' => $folderId]
+        ));
     }
+
+    /**
+     * @param list<int> $folderIds
+     * @return list<FileRecord>
+     */
     public function listActiveByFolderIds(int $uid, array $folderIds, bool $newestFirst = false): array
     {
         if ($folderIds === []) {
@@ -110,43 +162,59 @@ final class FileRepository
         }
         [$marks, $params] = $this->inClause($folderIds, [':uid' => $uid]);
         $order = $newestFirst ? 'id DESC' : 'id ASC';
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND folder_id IN ({$marks}) ORDER BY {$order}",
             $params
-        ) ?: [];
+        ));
     }
+
+    /**
+     * @param list<int> $folderIds
+     * @return list<FileRecord>
+     */
     public function listByFolderIds(int $uid, array $folderIds): array
     {
         if ($folderIds === []) {
             return [];
         }
         [$marks, $params] = $this->inClause($folderIds, [':uid' => $uid]);
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE uid=:uid AND folder_id IN ({$marks}) ORDER BY id ASC",
             $params
-        ) ?: [];
+        ));
     }
 
+    /**
+     * @param list<int> $ids
+     * @return list<FileRecord>
+     */
     public function listActiveByIds(int $uid, array $ids): array
     {
         if ($ids === []) {
             return [];
         }
         [$marks, $params] = $this->inClause($ids, [':uid' => $uid]);
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND id IN ({$marks}) ORDER BY id ASC",
             $params
-        ) ?: [];
+        ));
     }
 
+    /**
+     * @return list<FileRecord>
+     */
     public function listActiveByNameLike(int $uid, string $keyword): array
     {
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND name LIKE :kw ORDER BY id DESC",
             [':uid' => $uid, ':kw' => '%' . $keyword . '%']
-        ) ?: [];
+        ));
     }
 
+    /**
+     * @param list<int> $ids
+     * @return list<FileRecord>
+     */
     public function listGuestActive(string $guestToken, array $ids, string $keyword, int $parentId): array
     {
         $where = "uid=0 AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "'";
@@ -167,32 +235,42 @@ final class FileRepository
             $where .= ' AND folder_id=:pid';
             $bind[':pid'] = max(0, $parentId);
         }
-        return $this->db->getAll("SELECT * FROM pre_file WHERE {$where} ORDER BY id DESC", $bind) ?: [];
+        return $this->hydrateAll($this->db->getAll("SELECT * FROM pre_file WHERE {$where} ORDER BY id DESC", $bind));
     }
 
+    /**
+     * @param list<string> $types
+     * @return list<FileRecord>
+     */
     public function searchActive(int $uid, int $folderId, string $keyword, array $types, string $sortField, string $sortOrder, int $offset, int $limit): array
     {
         [$where, $bind] = $this->buildSearch($uid, $folderId, $keyword, $types);
         $column = self::SORT_MAP[$sortField] ?? 'id';
         $direction = strtoupper($sortOrder) === 'ASC' ? 'ASC' : 'DESC';
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE {$where} ORDER BY {$column} {$direction}, id DESC LIMIT {$offset},{$limit}",
             $bind
-        ) ?: [];
+        ));
     }
 
+    /**
+     * @param list<string> $types
+     */
     public function countSearchActive(int $uid, int $folderId, string $keyword, array $types): int
     {
         [$where, $bind] = $this->buildSearch($uid, $folderId, $keyword, $types);
         return intval($this->db->getColumn("SELECT COUNT(*) FROM pre_file WHERE {$where}", $bind));
     }
 
+    /**
+     * @return list<FileRecord>
+     */
     public function listRecycle(int $uid, int $offset, int $limit): array
     {
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::DELETED->value . "' ORDER BY deleted_at DESC, id DESC LIMIT {$offset},{$limit}",
             [':uid' => $uid]
-        ) ?: [];
+        ));
     }
 
     public function countRecycle(int $uid): int
@@ -203,12 +281,15 @@ final class FileRepository
         ));
     }
 
+    /**
+     * @return list<FileRecord>
+     */
     public function listShared(int $uid, int $limit): array
     {
-        return $this->db->getAll(
+        return $this->hydrateAll($this->db->getAll(
             "SELECT * FROM pre_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND (NULLIF(share_key,'') IS NOT NULL OR COALESCE(direct_share_enabled,0)=1 OR COALESCE(normal_share_enabled,0)=1) ORDER BY id DESC LIMIT {$limit}",
             [':uid' => $uid]
-        ) ?: [];
+        ));
     }
 
     public function countByHash(string $hash): int
@@ -227,6 +308,9 @@ final class FileRepository
         ));
     }
 
+    /**
+     * @param list<int> $folderIds
+     */
     public function sumActiveSizeInFolders(int $uid, array $folderIds): int
     {
         if ($folderIds === []) {
@@ -256,7 +340,7 @@ final class FileRepository
         $extStr = $ext !== '' ? '.' . $ext : '';
         $candidate = $name;
         for ($i = 1; $i <= FileLimits::UNIQUE_NAME_MAX_ATTEMPTS; $i++) {
-            if (!$this->findActiveByName($uid, $folderId, $candidate, $excludeId)) {
+            if ($this->findActiveByName($uid, $folderId, $candidate, $excludeId) === null) {
                 return $candidate;
             }
             $candidate = $baseName . '(' . $i . ')' . $extStr;
@@ -264,6 +348,40 @@ final class FileRepository
         return $candidate;
     }
 
+    /**
+     * @return list<FileRecord>
+     */
+    public function listDuePurge(int $limit = 200): array
+    {
+        $limitValue = max(1, $limit);
+        return $this->hydrateAll($this->db->getAll(
+            "SELECT * FROM pre_file WHERE lifecycle_status=:deleted AND purge_after IS NOT NULL AND purge_after<=NOW() ORDER BY purge_after ASC LIMIT {$limitValue}",
+            [':deleted' => FileLifecycle::DELETED->value]
+        ));
+    }
+
+    /**
+     * @param array<int|string, mixed> $rows
+     * @return list<FileRecord>
+     */
+    private function hydrateAll(array|false $rows): array
+    {
+        if (!is_array($rows)) {
+            return [];
+        }
+        $records = [];
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $records[] = FileRecord::fromRow($row);
+            }
+        }
+        return $records;
+    }
+
+    /**
+     * @param list<string> $types
+     * @return array{0: string, 1: array<string, mixed>}
+     */
     private function buildSearch(int $uid, int $folderId, string $keyword, array $types): array
     {
         $where = "uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "'";
@@ -286,6 +404,11 @@ final class FileRepository
         return [$where, $bind];
     }
 
+    /**
+     * @param array<int, int|string> $ids
+     * @param array<string, mixed> $base
+     * @return array{0: string, 1: array<string, mixed>}
+     */
     private function inClause(array $ids, array $base): array
     {
         $marks = [];
@@ -294,15 +417,5 @@ final class FileRepository
             $base[':id' . $i] = intval($id);
         }
         return [implode(',', $marks), $base];
-    }
-
-    public function listDuePurge(int $limit = 200): array
-    {
-        $limitValue = max(1, $limit);
-        $rows = $this->db->getAll(
-            "SELECT * FROM pre_file WHERE lifecycle_status=:deleted AND purge_after IS NOT NULL AND purge_after<=NOW() ORDER BY purge_after ASC LIMIT {$limitValue}",
-            [':deleted' => FileLifecycle::DELETED->value]
-        );
-        return is_array($rows) ? $rows : [];
     }
 }

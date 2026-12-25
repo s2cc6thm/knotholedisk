@@ -2,63 +2,68 @@
 
 declare(strict_types=1);
 
+/* 文件归属权与访问密码策略，支持登录用户与游客文件认领判断。 */
+
 namespace RainbowDrive\File;
+
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\SessionStoreInterface;
 
 final class FileAccessPolicy
 {
-    public static function guestToken(): string
+    public static function guestToken(?SessionStoreInterface $session = null): string
     {
-        $token = $_COOKIE['guest_user_token'] ?? '';
-        return is_string($token) && preg_match('/^[a-f0-9]{' . FileLimits::GUEST_TOKEN_LENGTH . '}$/', $token) ? $token : '';
+        $token = ($session ?? App::session())->getCookie('guest_user_token') ?? '';
+        return preg_match('/^[a-f0-9]{' . FileLimits::GUEST_TOKEN_LENGTH . '}$/', $token) === 1 ? $token : '';
     }
 
-    public static function guestOwns(array $row): bool
+    public static function guestOwns(FileRecord $row, ?SessionStoreInterface $session = null): bool
     {
-        $id = intval($row['id'] ?? 0);
-        if ($id <= 0) {
+        if ($row->id <= 0) {
             return false;
         }
-        $token = self::guestToken();
-        if ($token !== '' && !empty($row['guest_token']) && hash_equals((string) $row['guest_token'], $token)) {
+        $store = $session ?? App::session();
+        $token = self::guestToken($store);
+        if ($token !== '' && $row->guestToken !== null && hash_equals($row->guestToken, $token)) {
             return true;
         }
-        if (in_array($id, GuestSession::getGuestFileIds(), true)) {
+        if (in_array($row->id, GuestSession::getGuestFileIds($store), true)) {
             return true;
         }
-        $sessionIds = isset($_SESSION['fileids']) && is_array($_SESSION['fileids']) ? $_SESSION['fileids'] : [];
-        return in_array($id, $sessionIds, true);
+        $sessionIds = $store->get('fileids', []);
+        return is_array($sessionIds) && in_array($row->id, $sessionIds, true);
     }
 
-    public static function guestOwnsRecent(array $row, int $days = FileLimits::GUEST_RECENT_DAYS): bool
+    public static function guestOwnsRecent(FileRecord $row, int $days = FileLimits::GUEST_RECENT_DAYS, ?SessionStoreInterface $session = null): bool
     {
-        if (!self::guestOwns($row)) {
+        if (!self::guestOwns($row, $session)) {
             return false;
         }
-        if (empty($row['addtime'])) {
+        if ($row->addtime === null || $row->addtime === '') {
             return false;
         }
-        return strtotime((string) $row['addtime']) > strtotime('-' . $days . ' days');
+        return strtotime($row->addtime) > strtotime('-' . $days . ' days');
     }
 
-    public static function owns(array $row, bool $isLoggedIn, int $uid): bool
+    public static function owns(FileRecord $row, bool $isLoggedIn, int $uid, ?SessionStoreInterface $session = null): bool
     {
         if ($isLoggedIn) {
-            return $uid > 0 && intval($row['uid'] ?? 0) === $uid;
+            return $uid > 0 && $row->uid === $uid;
         }
-        return self::guestOwns($row);
+        return self::guestOwns($row, $session);
     }
 
-    public static function ownsRecent(array $row, bool $isLoggedIn, int $uid, int $days = FileLimits::GUEST_RECENT_DAYS): bool
+    public static function ownsRecent(FileRecord $row, bool $isLoggedIn, int $uid, int $days = FileLimits::GUEST_RECENT_DAYS, ?SessionStoreInterface $session = null): bool
     {
         if ($isLoggedIn) {
-            return $uid > 0 && intval($row['uid'] ?? 0) === $uid;
+            return $uid > 0 && $row->uid === $uid;
         }
-        return self::guestOwnsRecent($row, $days);
+        return self::guestOwnsRecent($row, $days, $session);
     }
 
-    public static function canClaimGuestFile(array $row): bool
+    public static function canClaimGuestFile(FileRecord $row, ?SessionStoreInterface $session = null): bool
     {
-        return intval($row['uid'] ?? 0) === 0 && self::guestOwns($row);
+        return $row->uid === 0 && self::guestOwns($row, $session);
     }
 
     public static function verifyPassword(string $input, string $stored): bool

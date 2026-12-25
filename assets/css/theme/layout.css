@@ -1,3 +1,4 @@
+/* 主题页面骨架、导航栏与页脚布局样式 */
 #cb-page-container {
   display: flex;
   flex-direction: column;

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminAnnouncementInput;
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\User\AnnouncementRecord;
 
 final class AnnouncementAdminService
 {
@@ -15,25 +17,29 @@ final class AnnouncementAdminService
     public function list(): array
     {
         $rows = $this->db->getAll('SELECT * FROM pre_user_announcement ORDER BY sort DESC, id DESC');
-        return is_array($rows) ? $rows : [];
+        $records = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $records[] = AnnouncementRecord::fromRow($row);
+        }
+        return $records;
     }
 
-    public function find(int $id): ?array
+    public function find(int $id): ?AnnouncementRecord
     {
         $row = $this->db->getRow('SELECT * FROM pre_user_announcement WHERE id=:id', [':id' => $id]);
-        return is_array($row) ? $row : null;
+        return is_array($row) ? AnnouncementRecord::fromRow($row) : null;
     }
 
-    public function save(string $do, array $input): array
+    public function save(string $do, AdminAnnouncementInput $input): array
     {
-        $id = intval($input['id'] ?? 0);
-        $title = trim((string) ($input['title'] ?? ''));
-        $content = (string) ($input['content'] ?? '');
-        $type = intval($input['type'] ?? 0);
-        $status = intval($input['status'] ?? 0);
-        $sort = intval($input['sort'] ?? 0);
-        $startTime = !empty($input['start_time']) ? (string) $input['start_time'] : null;
-        $endTime = !empty($input['end_time']) ? (string) $input['end_time'] : null;
+        $id = $input->id;
+        $title = trim($input->title);
+        $content = $input->content;
+        $type = $input->type;
+        $status = $input->status;
+        $sort = $input->sort;
+        $startTime = $input->startTime;
+        $endTime = $input->endTime;
         if ($title === '') {
             return ['ok' => false, 'msg' => '公告标题不能为空！'];
         }

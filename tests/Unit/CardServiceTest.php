@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Tests\Unit;
 
+use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\Billing\CardCode;
 use RainbowDrive\Billing\CardService;
@@ -127,17 +128,18 @@ final class CardServiceTest extends TestCase
 
     public function testValidateCardDistinguishesAllStatuses(): void
     {
-        $missing = (new CardService($this->fakeDb(null)))->validateCard('NONE', 1);
-        $this->assertSame(CardCode::NOT_FOUND, $missing['code']);
+        $missing = (new CardService($this->fakeDb(null)))->validateCardResult('NONE', 1);
+        $this->assertSame(CardCode::NOT_FOUND, $missing->code);
 
-        $used = (new CardService($this->fakeDb(['card_code' => 'USED', 'status' => '1', 'expire_days' => '0'])))->validateCard('USED', 1);
-        $this->assertSame(CardCode::USED, $used['code']);
+        $used = (new CardService($this->fakeDb(['card_code' => 'USED', 'status' => '1', 'expire_days' => '0'])))->validateCardResult('USED', 1);
+        $this->assertSame(CardCode::USED, $used->code);
 
-        $disabled = (new CardService($this->fakeDb(['card_code' => 'DIS', 'status' => '2', 'expire_days' => '0'])))->validateCard('DIS', 1);
-        $this->assertSame(CardCode::DISABLED, $disabled['code']);
+        $disabled = (new CardService($this->fakeDb(['card_code' => 'DIS', 'status' => '2', 'expire_days' => '0'])))->validateCardResult('DIS', 1);
+        $this->assertSame(CardCode::DISABLED, $disabled->code);
 
-        $valid = (new CardService($this->fakeDb(['card_code' => 'OK', 'status' => '0', 'expire_days' => '0'])))->validateCard('OK', 1);
-        $this->assertSame(CardCode::OK, $valid['code']);
+        $valid = (new CardService($this->fakeDb(['card_code' => 'OK', 'status' => '0', 'expire_days' => '0'])))->validateCardResult('OK', 1);
+        $this->assertSame(CardCode::OK, $valid->code);
+        $this->assertNotNull($valid->card);
     }
 
     public function testRedeemCardLocksRowClearsExpireForPermanentCardAndCommits(): void
@@ -159,9 +161,9 @@ final class CardServiceTest extends TestCase
         ];
         $db = $this->fakeDb($card, $user, 1);
 
-        $res = (new CardService($db))->redeemCard('CARD123', 5);
+        $res = (new CardService($db))->redeemCardResult('CARD123', 5);
 
-        $this->assertSame(ApiCode::OK->value, $res['code']);
+        $this->assertSame(ApiCode::OK->value, $res->code);
         $this->assertTrue($db->committed);
         $this->assertFalse($db->rolledBack);
         $this->assertStringContainsString('FOR UPDATE', $db->calls[1][1]);
@@ -189,9 +191,9 @@ final class CardServiceTest extends TestCase
         ];
         $db = $this->fakeDb($card, $user, 0);
 
-        $res = (new CardService($db))->redeemCard('RACE1', 5);
+        $res = (new CardService($db))->redeemCardResult('RACE1', 5);
 
-        $this->assertSame(ApiCode::ERROR->value, $res['code']);
+        $this->assertSame(ApiCode::ERROR->value, $res->code);
         $this->assertTrue($db->rolledBack);
         $this->assertFalse($db->committed);
     }

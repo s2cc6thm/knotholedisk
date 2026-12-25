@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
-use RainbowDrive\Core\Request;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Support\Http;
+use RainbowDrive\Admin\Input\AdminUserBulkInput;
+use RainbowDrive\Admin\Input\AdminUserListActionInput;
+use RainbowDrive\Admin\Input\AdminUserListQuery;
+use RainbowDrive\Admin\Input\AdminUserSaveInput;
 use RainbowDrive\User\QuotaService;
+use RainbowDrive\User\UserRecord;
 use RainbowDrive\User\TrafficService;
 
 final class UserAdminService
@@ -18,10 +22,10 @@ final class UserAdminService
     ) {
     }
 
-    public function listData(array $query): array
+    public function listData(AdminUserListQuery $query): array
     {
-        $kw = isset($query['kw']) ? trim((string) $query['kw']) : '';
-        $enable = isset($query['enable']) ? intval($query['enable']) : -1;
+        $kw = $query->kw;
+        $enable = $query->enable;
         $where = '1=1';
         $bind = [];
         if ($kw !== '') {
@@ -38,13 +42,17 @@ final class UserAdminService
             $where .= ' AND enable = :enable';
             $bind[':enable'] = $enable;
         }
-        $page = isset($query['page']) ? intval($query['page']) : 1;
+        $page = $query->page;
         $pageSize = 20;
         $total = (int) $this->db->getColumn("SELECT count(*) FROM pre_user WHERE {$where}", $bind);
         $pages = (int) ceil($total / $pageSize);
         $page = max(1, min($page, max(1, $pages)));
         $offset = ($page - 1) * $pageSize;
-        $rows = $this->db->getAll("SELECT * FROM pre_user WHERE {$where} ORDER BY uid DESC LIMIT {$offset},{$pageSize}", $bind);
+        $rawRows = $this->db->getAll("SELECT * FROM pre_user WHERE {$where} ORDER BY uid DESC LIMIT {$offset},{$pageSize}", $bind);
+        $rows = [];
+        foreach (is_array($rawRows) ? $rawRows : [] as $row) {
+            $rows[] = UserRecord::fromRow($row)->toArray();
+        }
         $today = date('Y-m-d');
         return [
             'kw' => $kw,
@@ -52,7 +60,7 @@ final class UserAdminService
             'page' => $page,
             'pages' => $pages,
             'total' => $total,
-            'rows' => is_array($rows) ? $rows : [],
+            'rows' => $rows,
             'stats' => [
                 'total' => (int) $this->db->getColumn('SELECT count(*) FROM pre_user'),
                 'normal' => (int) $this->db->getColumn('SELECT count(*) FROM pre_user WHERE enable=1'),
@@ -62,10 +70,11 @@ final class UserAdminService
         ];
     }
 
-    public function bulkAction(string $do, array $ids): array
+    public function bulkAction(AdminUserBulkInput $input): array
     {
+        $do = $input->do;
         $clean = [];
-        foreach ($ids as $id) {
+        foreach ($input->ids as $id) {
             $value = intval($id);
             if ($value > 0) {
                 $clean[$value] = $value;
@@ -98,18 +107,18 @@ final class UserAdminService
         return ['code' => $result !== false ? 0 : -1, 'msg' => $message];
     }
 
-    public function actionUserList(array $post): array
+    public function actionUserList(AdminUserListActionInput $input): array
     {
         $where = ' 1=1';
         $params = [];
-        $dstatus = Request::int($post, 'dstatus', -1);
+        $dstatus = $input->dstatus;
         if ($dstatus > -1) {
             $where .= ' AND `enable`=:enable';
             $params[':enable'] = $dstatus;
         }
-        $kw = Request::str($post, 'kw');
+        $kw = $input->kw;
         if ($kw !== '') {
-            $type = Request::int($post, 'type');
+            $type = $input->type;
             if ($type === 1) {
                 $where .= ' AND `uid`=:kw_uid';
                 $params[':kw_uid'] = $kw;
@@ -127,27 +136,28 @@ final class UserAdminService
                 $params[':kw_username'] = $kw;
             }
         }
-        $offset = max(0, Request::int($post, 'offset'));
-        $limit = max(1, min(500, Request::int($post, 'limit', 20)));
+        $offset = max(0, $input->offset);
+        $limit = max(1, min(500, $input->limit));
         $total = (int) $this->db->getColumn("SELECT count(*) from pre_user WHERE{$where}", $params);
-        $list = $this->db->getAll("SELECT * FROM pre_user WHERE{$where} order by uid desc limit {$offset},{$limit}", $params);
-        $list = is_array($list) ? $list : [];
+        $rawList = $this->db->getAll("SELECT * FROM pre_user WHERE{$where} order by uid desc limit {$offset},{$limit}", $params);
         $quota = new QuotaService($this->db, $this->conf);
         $traffic = new TrafficService($this->db, $this->conf);
-        foreach ($list as &$row) {
-            unset($row['password']);
+        $list = [];
+        foreach (is_array($rawList) ? $rawList : [] as $rawRow) {
+            $record = UserRecord::fromRow($rawRow);
+            $row = $record->toArray();
             $row['storage_total'] = $quota->getUserStorageLimitBytes($row);
-            $trafficInfo = $traffic->getTrafficQuota(intval($row['uid']));
+            $trafficInfo = $traffic->getTrafficQuota($record->uid);
             $row['traffic_total'] = isset($trafficInfo['quota_limit']) ? intval($trafficInfo['quota_limit']) : 0;
+            $list[] = $row;
         }
-        unset($row);
         return ['total' => $total, 'rows' => $list];
     }
 
-    public function find(int $uid): ?array
+    public function find(int $uid): ?UserRecord
     {
         $row = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
-        return is_array($row) ? $row : null;
+        return is_array($row) ? UserRecord::fromRow($row) : null;
     }
 
     public function setEnable(int $uid, int $enable): bool
@@ -185,24 +195,24 @@ final class UserAdminService
             return null;
         }
         return [
-            'user' => $user,
-            'storageMb' => $this->formatBytesToMb(intval($user['u_storage_quota'] ?? 0)),
-            'trafficMb' => $this->formatBytesToMb(intval($user['u_traffic_quota'] ?? 0)),
+            'user' => $user->toArray(),
+            'storageMb' => $this->formatBytesToMb($user->uStorageQuota),
+            'trafficMb' => $this->formatBytesToMb($user->uTrafficQuota),
         ];
     }
 
-    public function saveEdit(string $action, int $uid, array $input): array
+    public function saveEdit(string $action, int $uid, AdminUserSaveInput $input): array
     {
-        $username = trim((string) ($input['username'] ?? ''));
-        $nickname = trim((string) ($input['nickname'] ?? ''));
-        $password = (string) ($input['password'] ?? '');
-        $email = trim((string) ($input['email'] ?? ''));
-        $level = intval($input['level'] ?? 0);
-        $storageMb = max(0, floatval($input['u_storage_quota'] ?? 0));
-        $trafficMb = max(0, floatval($input['u_traffic_quota'] ?? 0));
+        $username = trim($input->username);
+        $nickname = trim($input->nickname);
+        $password = $input->password;
+        $email = trim($input->email);
+        $level = $input->level;
+        $storageMb = max(0.0, $input->storageMb);
+        $trafficMb = max(0.0, $input->trafficMb);
         $storageQuota = intval(round($storageMb * 1048576));
         $trafficQuota = intval(round($trafficMb * 1048576));
-        $enable = isset($input['enable']) ? 1 : 0;
+        $enable = $input->enable ? 1 : 0;
         if ($username === '') {
             return ['ok' => false, 'msg' => '用户名不能为空', 'redirect' => ''];
         }

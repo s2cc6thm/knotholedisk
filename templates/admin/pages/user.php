@@ -94,9 +94,9 @@ return static function (array $data): void {
     </div>
     <div class="toolbar-section">
         <div class="batch-actions">
-            <button type="button" class="btn-batch delete" onclick="batchAction('del')"><i class="fa fa-trash"></i> 批量删除</button>
-            <button type="button" class="btn-batch ban" onclick="batchAction('ban')"><i class="fa fa-ban"></i> 批量封禁</button>
-            <button type="button" class="btn-batch unban" onclick="batchAction('unban')"><i class="fa fa-check"></i> 批量解封</button>
+            <button type="button" class="btn-batch delete" data-user-batch="del"><i class="fa fa-trash"></i> 批量删除</button>
+            <button type="button" class="btn-batch ban" data-user-batch="ban"><i class="fa fa-ban"></i> 批量封禁</button>
+            <button type="button" class="btn-batch unban" data-user-batch="unban"><i class="fa fa-check"></i> 批量解封</button>
         </div>
         <div class="selected-count">已选择 <span id="selectedCount">0</span> 项</div>
     </div>
@@ -148,11 +148,11 @@ return static function (array $data): void {
                                 <a href="user_edit.php?action=edit&uid=<?= intval($row['uid'] ?? 0) ?>" class="btn-action edit" title="编辑"><i class="fa fa-pencil"></i></a>
                                 <a href="file.php?uid=<?= intval($row['uid'] ?? 0) ?>" class="btn-action view" title="查看文件"><i class="fa fa-folder-open"></i></a>
                                 <?php if (intval($row['enable'] ?? 0) === 1): ?>
-                                <button type="button" class="btn-action disable" onclick="banUser('<?= intval($row['uid'] ?? 0) ?>')" title="封禁"><i class="fa fa-ban"></i></button>
+                                <button type="button" class="btn-action disable" data-user-action="ban" data-uid="<?= intval($row['uid'] ?? 0) ?>" title="封禁"><i class="fa fa-ban"></i></button>
                                 <?php else: ?>
-                                <button type="button" class="btn-action enable" onclick="unbanUser('<?= intval($row['uid'] ?? 0) ?>')" title="解封"><i class="fa fa-check"></i></button>
+                                <button type="button" class="btn-action enable" data-user-action="unban" data-uid="<?= intval($row['uid'] ?? 0) ?>" title="解封"><i class="fa fa-check"></i></button>
                                 <?php endif; ?>
-                                <button type="button" class="btn-action delete" onclick="delUser('<?= intval($row['uid'] ?? 0) ?>')" title="删除"><i class="fa fa-trash"></i></button>
+                                <button type="button" class="btn-action delete" data-user-action="del" data-uid="<?= intval($row['uid'] ?? 0) ?>" title="删除"><i class="fa fa-trash"></i></button>
                             </div>
                         </td>
                     </tr>

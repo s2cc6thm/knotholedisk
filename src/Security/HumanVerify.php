@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+/* 人机验证统一服务端校验器，支持 Cloudflare Turnstile、极验与顶象。 */
+
 namespace RainbowDrive\Security;
 
 use RainbowDrive\Support\Http;
@@ -11,8 +13,10 @@ class HumanVerify
     private const GEETEST_VALIDATE_URL = 'https://gcaptcha4.geetest.com/validate';
     private const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
-    public function __construct(private VerifyConfig $config)
-    {
+    public function __construct(
+        private VerifyConfig $config,
+        private ?string $clientIp = null
+    ) {
     }
 
     public function provider(): string
@@ -31,6 +35,9 @@ class HumanVerify
         return $this->config->isEnabled();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function clientConfig(): array
     {
         return $this->config->clientConfig();
@@ -70,6 +77,9 @@ class HumanVerify
         return false;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     private static function normalizePayload(mixed $payload): ?array
     {
         if (is_array($payload)) {
@@ -99,11 +109,9 @@ class HumanVerify
             'secret' => $this->config->turnstileSecretkey,
             'response' => $token,
         ];
-        if (!empty($_SERVER['REMOTE_ADDR'])) {
-            $clientIp = Http::realIp();
-            if ($clientIp !== '') {
-                $payload['remoteip'] = $clientIp;
-            }
+        $clientIp = $this->clientIp ?? Http::realIp();
+        if ($clientIp !== '' && $clientIp !== '0.0.0.0') {
+            $payload['remoteip'] = $clientIp;
         }
         $body = VerifyTransport::request(self::TURNSTILE_VERIFY_URL, $payload);
         if ($body === null) {
@@ -124,6 +132,9 @@ class HumanVerify
         return true;
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     private function verifyGeetest(array $data): bool
     {
         $lotNumber = isset($data['lot_number']) ? trim((string) $data['lot_number']) : '';

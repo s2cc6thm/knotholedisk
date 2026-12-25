@@ -11,7 +11,6 @@ final class CardRedemptionRepository
     public function __construct(private ConnectionInterface $db)
     {
     }
-
     public function recentByUser(int $uid, int $limit = 10): array
     {
         $limitValue = max(1, $limit);
@@ -19,6 +18,10 @@ final class CardRedemptionRepository
             "SELECT card_code, addtime FROM pre_card_redeem WHERE uid=:uid ORDER BY id DESC LIMIT {$limitValue}",
             [':uid' => $uid]
         );
-        return is_array($rows) ? $rows : [];
+        $records = [];
+        foreach ($rows as $row) {
+            $records[] = CardRedemptionRecord::fromRow($row);
+        }
+        return $records;
     }
 }

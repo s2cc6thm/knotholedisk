@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminLoginInput;
+use RainbowDrive\Core\SessionStoreInterface;
 use RainbowDrive\Core\SessionToken;
 use RainbowDrive\Core\Settings;
 use RainbowDrive\Database\ConnectionInterface;
@@ -20,30 +22,30 @@ final class AdminLoginService
     }
 
     public function attempt(
-        string $user,
-        string $pass,
-        string $code,
-        array &$session,
+        AdminLoginInput $input,
+        SessionStoreInterface $session,
         string $clientIp,
         int $verifycode,
-        bool $humanVerifyEnabled,
-        array $post
+        bool $humanVerifyEnabled
     ): array {
+        $user = $input->user;
+        $pass = $input->pass;
+        $code = $input->code;
         if (!LoginRateLimiter::isAllowed('admin', $clientIp, 6, 900)) {
             return ['status' => 'error', 'msg' => '登录尝试过多，请 15 分钟后重试！'];
         }
-        if ($humanVerifyEnabled && !Security::humanVerifyVerify(Security::humanVerifyReadPayload($post), 'admin_login')) {
+        if ($humanVerifyEnabled && !Security::humanVerifyVerify($input->humanVerifyPayload, 'admin_login')) {
             LoginRateLimiter::recordFailure('admin', $clientIp, 6, 900);
             return ['status' => 'error', 'msg' => '人机验证未通过，请重试！'];
         }
-        if (!isset($session['pass_error'])) {
-            $session['pass_error'] = 0;
+        if (!$session->has('pass_error')) {
+            $session->set('pass_error', 0);
         }
-        if ($verifycode === 1 && ($code === '' || strtolower($code) !== (string) ($session['vc_code'] ?? ''))) {
-            unset($session['vc_code']);
+        if ($verifycode === 1 && ($code === '' || strtolower($code) !== (string) $session->get('vc_code', ''))) {
+            $session->remove('vc_code');
             return ['status' => 'error', 'msg' => '验证码错误！'];
         }
-        if (intval($session['pass_error']) > 5) {
+        if (intval($session->get('pass_error', 0)) > 5) {
             return ['status' => 'error', 'msg' => '用户名或密码不正确！'];
         }
         $storedUser = (string) ($this->conf['admin_user'] ?? '');
@@ -64,11 +66,11 @@ final class AdminLoginService
         }
         if (!$valid) {
             LoginRateLimiter::recordFailure('admin', $clientIp, 6, 900);
-            $session['pass_error'] = intval($session['pass_error']) + 1;
+            $session->set('pass_error', intval($session->get('pass_error', 0)) + 1);
             return ['status' => 'error', 'msg' => '用户名或密码不正确！'];
         }
         LoginRateLimiter::reset('admin', $clientIp, 6, 900);
-        $session['pass_error'] = 0;
+        $session->set('pass_error', 0);
         if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
             session_regenerate_id(true);
         }

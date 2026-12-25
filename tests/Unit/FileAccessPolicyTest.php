@@ -7,6 +7,7 @@ namespace RainbowDrive\Tests\Unit;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\File\FileAccessPolicy;
+use RainbowDrive\File\FileRecord;
 use RainbowDrive\File\FilePasswordService;
 use RainbowDrive\Support\Security;
 use RainbowDrive\Tests\Support\FakeConnection;
@@ -55,7 +56,7 @@ final class FileAccessPolicyTest extends TestCase
         $db = new FakeConnection();
         $db->affectedRows = 2;
         $service = new FilePasswordService($db);
-        $this->assertTrue($service->updateSingle(['id' => 4, 'uid' => 2, 'pwd' => ''], 'newpass1'));
+        $this->assertTrue($service->updateSingle(FileRecord::fromRow(['id' => 4, 'uid' => 2, 'pwd' => '']), 'newpass1'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
         $single = $execCalls[0];
         $this->assertStringContainsString("lifecycle_status='active'", $single[1]);
@@ -67,7 +68,7 @@ final class FileAccessPolicyTest extends TestCase
         $this->assertStringContainsString('id IN (:id0,:id1)', $batch[1]);
         $this->assertTrue(password_verify('newpass2', $batch[2][':pwd']));
         $this->expectException(InvalidArgumentException::class);
-        $service->updateSingle(['id' => 4, 'uid' => 2, 'pwd' => password_hash('oldpass', PASSWORD_DEFAULT)], 'newpass3', 'bad-old');
+        $service->updateSingle(FileRecord::fromRow(['id' => 4, 'uid' => 2, 'pwd' => password_hash('oldpass', PASSWORD_DEFAULT)]), 'newpass3', 'bad-old');
     }
 
     public function testGuestOwnsMatchesCookieToken(): void
@@ -75,19 +76,19 @@ final class FileAccessPolicyTest extends TestCase
         $token = str_repeat('a', 32);
         $_COOKIE['guest_user_token'] = $token;
         $row = ['id' => 9, 'guest_token' => $token, 'addtime' => date('Y-m-d H:i:s')];
-        $this->assertTrue(FileAccessPolicy::guestOwns($row));
-        $this->assertTrue(FileAccessPolicy::guestOwnsRecent($row));
+        $this->assertTrue(FileAccessPolicy::guestOwns(FileRecord::fromRow($row)));
+        $this->assertTrue(FileAccessPolicy::guestOwnsRecent(FileRecord::fromRow($row)));
         $row['guest_token'] = str_repeat('b', 32);
-        $this->assertFalse(FileAccessPolicy::guestOwns($row));
+        $this->assertFalse(FileAccessPolicy::guestOwns(FileRecord::fromRow($row)));
     }
 
     public function testGuestOwnsMatchesSignedGuestIdsAndSessionIds(): void
     {
         $_COOKIE['guest_token'] = Security::authcode((string) json_encode([5, 6]), 'ENCODE', SYS_KEY, 3600);
-        $this->assertTrue(FileAccessPolicy::guestOwns(['id' => 5, 'guest_token' => null]));
+        $this->assertTrue(FileAccessPolicy::guestOwns(FileRecord::fromRow(['id' => 5, 'guest_token' => null])));
         $_SESSION['fileids'] = [7];
-        $this->assertTrue(FileAccessPolicy::guestOwns(['id' => 7]));
-        $this->assertFalse(FileAccessPolicy::guestOwns(['id' => 8]));
+        $this->assertTrue(FileAccessPolicy::guestOwns(FileRecord::fromRow(['id' => 7])));
+        $this->assertFalse(FileAccessPolicy::guestOwns(FileRecord::fromRow(['id' => 8])));
     }
 
     public function testGuestOwnsRecentRejectsOldGuestFiles(): void
@@ -95,16 +96,16 @@ final class FileAccessPolicyTest extends TestCase
         $_SESSION['fileids'] = [11];
         $old = ['id' => 11, 'addtime' => date('Y-m-d H:i:s', strtotime('-8 days'))];
         $fresh = ['id' => 11, 'addtime' => date('Y-m-d H:i:s', strtotime('-1 day'))];
-        $this->assertFalse(FileAccessPolicy::guestOwnsRecent($old));
-        $this->assertTrue(FileAccessPolicy::guestOwnsRecent($fresh));
+        $this->assertFalse(FileAccessPolicy::guestOwnsRecent(FileRecord::fromRow($old)));
+        $this->assertTrue(FileAccessPolicy::guestOwnsRecent(FileRecord::fromRow($fresh)));
     }
 
     public function testOwnershipForLoggedInUserUsesOwnerUid(): void
     {
         $row = ['id' => 1, 'uid' => 42];
-        $this->assertTrue(FileAccessPolicy::owns($row, true, 42));
-        $this->assertFalse(FileAccessPolicy::owns($row, true, 43));
-        $this->assertFalse(FileAccessPolicy::owns($row, false, 42));
-        $this->assertFalse(FileAccessPolicy::canClaimGuestFile(['id' => 3, 'uid' => 0, 'guest_token' => null]));
+        $this->assertTrue(FileAccessPolicy::owns(FileRecord::fromRow($row), true, 42));
+        $this->assertFalse(FileAccessPolicy::owns(FileRecord::fromRow($row), true, 43));
+        $this->assertFalse(FileAccessPolicy::owns(FileRecord::fromRow($row), false, 42));
+        $this->assertFalse(FileAccessPolicy::canClaimGuestFile(FileRecord::fromRow(['id' => 3, 'uid' => 0, 'guest_token' => null])));
     }
 }

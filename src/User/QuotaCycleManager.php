@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RainbowDrive\User;
 
-use RainbowDrive\Core\DbHelper;
 use RainbowDrive\Database\ConnectionInterface;
 
 final class QuotaCycleManager
@@ -52,9 +51,7 @@ final class QuotaCycleManager
 
         if (!$lastReset) {
             $nowStr = date('Y-m-d H:i:s');
-            $affected = DbHelper::execAffected(
-                $this->db,
-                'UPDATE pre_user SET last_traffic_reset_time = :now WHERE uid = :uid AND last_traffic_reset_time IS NULL',
+            $affected = $this->db->execAffected('UPDATE pre_user SET last_traffic_reset_time = :now WHERE uid = :uid AND last_traffic_reset_time IS NULL',
                 [':now' => $nowStr, ':uid' => $uid]
             );
             if ($affected !== false && $affected > 0) {
@@ -82,9 +79,7 @@ final class QuotaCycleManager
             $sqlParams[':excess'] = $excessUsage;
         }
 
-        $affected = DbHelper::execAffected(
-            $this->db,
-            'UPDATE pre_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
+        $affected = $this->db->execAffected('UPDATE pre_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
             $sqlParams
         );
         if ($affected !== false && $affected > 0) {
@@ -135,9 +130,7 @@ final class QuotaCycleManager
             $sqlUpdates[] = 'u_traffic_quota = GREATEST(0, CAST(u_traffic_quota AS SIGNED) - :excess)';
             $sqlParams[':excess'] = $excessUsage;
         }
-        $affected = DbHelper::execAffected(
-            $this->db,
-            'UPDATE pre_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
+        $affected = $this->db->execAffected('UPDATE pre_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
             $sqlParams
         );
         return $affected !== false && $affected > 0;

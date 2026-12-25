@@ -5,51 +5,132 @@ declare(strict_types=1);
 namespace RainbowDrive\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Support\Http;
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\ArraySessionStore;
+use RainbowDrive\Http\Request;
 use RainbowDrive\Support\Security;
 
 final class SecurityCsrfTest extends TestCase
 {
+    private ArraySessionStore $session;
+
+    private array $originalServer = [];
+
     protected function setUp(): void
     {
-        $_SESSION = [];
+        $this->originalServer = $_SERVER;
+        $_GET = [];
         $_POST = [];
-        unset(
-            $_SERVER['HTTP_X_CSRF_TOKEN'],
-            $_SERVER['HTTP_HOST'],
-            $_SERVER['HTTP_ORIGIN'],
-            $_SERVER['HTTP_REFERER']
-        );
+        $_SESSION = [];
+        unset($_SERVER['HTTP_X_CSRF_TOKEN']);
+        App::reset();
+        $this->session = new ArraySessionStore();
+        App::setSession($this->session);
     }
 
     protected function tearDown(): void
     {
-        $_SESSION = [];
+        App::reset();
+        $_GET = [];
         $_POST = [];
-        unset(
-            $_SERVER['HTTP_X_CSRF_TOKEN'],
-            $_SERVER['HTTP_HOST'],
-            $_SERVER['HTTP_ORIGIN'],
-            $_SERVER['HTTP_REFERER']
+        $_SESSION = [];
+        $_SERVER = $this->originalServer;
+    }
+
+    private function makeRequest(array $post = [], array $server = []): Request
+    {
+        return new Request(
+            'POST',
+            '/index.php',
+            '/',
+            '',
+            [],
+            $post,
+            [],
+            [],
+            array_merge(['HTTP_HOST' => 'example.com'], $server),
+            $this->session,
+            '127.0.0.1',
+            'https://example.com/'
         );
     }
 
-    public function testCsrfVerifyAcceptsPostFieldAndHeaderAndRejectsInvalid(): void
+    public function testCsrfTokenPersistsInSessionStore(): void
     {
         $token = Security::csrfToken();
+
         $this->assertSame(64, strlen($token));
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
+        $this->assertSame($token, $this->session->get('csrf_token'));
+        $this->assertSame($token, Security::csrfToken());
+    }
 
-        $_POST['csrf_token'] = $token;
+    public function testCsrfTokenReplacesInvalidStoredValue(): void
+    {
+        $this->session->set('csrf_token', 123);
+
+        $token = Security::csrfToken();
+
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
+        $this->assertSame($token, $this->session->get('csrf_token'));
+    }
+
+    public function testCsrfVerifyAcceptsPostFieldFromRequest(): void
+    {
+        $token = Security::csrfToken();
+        App::setRequest($this->makeRequest(['csrf_token' => $token]));
+
         $this->assertTrue(Security::csrfVerify());
+    }
 
-        $_POST = [];
-        $_SERVER['HTTP_X_CSRF_TOKEN'] = $token;
+    public function testCsrfVerifyAcceptsHeaderFromRequest(): void
+    {
+        $token = Security::csrfToken();
+        App::setRequest($this->makeRequest([], ['HTTP_X_CSRF_TOKEN' => $token]));
+
         $this->assertTrue(Security::csrfVerify());
+    }
 
-        $_SERVER['HTTP_X_CSRF_TOKEN'] = 'wrong-token';
+    public function testCsrfVerifyRejectsInvalidMissingAndMismatchedTokens(): void
+    {
+        $token = Security::csrfToken();
+
+        App::setRequest($this->makeRequest([], ['HTTP_X_CSRF_TOKEN' => 'wrong-token']));
         $this->assertFalse(Security::csrfVerify());
 
-        unset($_SERVER['HTTP_X_CSRF_TOKEN']);
+        App::setRequest($this->makeRequest());
+        $this->assertFalse(Security::csrfVerify());
+
+        App::setRequest($this->makeRequest(['csrf_token' => 'wrong'], ['HTTP_X_CSRF_TOKEN' => $token]));
+        $this->assertFalse(Security::csrfVerify());
+
+        App::setRequest($this->makeRequest(['csrf_token' => '']));
+        $this->assertFalse(Security::csrfVerify());
+    }
+
+    public function testCsrfVerifyRejectsWhenSessionHasNoToken(): void
+    {
+        App::setRequest($this->makeRequest(['csrf_token' => 'anything']));
+
+        $this->assertFalse(Security::csrfVerify());
+        $this->assertFalse(Security::csrfVerify('anything'));
+    }
+
+    public function testCsrfVerifySupportsExplicitTokenWithoutRequest(): void
+    {
+        App::setRequest(null);
+        $token = Security::csrfToken();
+
+        $this->assertTrue(Security::csrfVerify($token));
+        $this->assertFalse(Security::csrfVerify('wrong-token'));
+        $this->assertFalse(Security::csrfVerify(''));
+    }
+
+    public function testCsrfVerifyWithoutRequestRejectsMissingToken(): void
+    {
+        App::setRequest(null);
+        Security::csrfToken();
+
         $this->assertFalse(Security::csrfVerify());
     }
 
@@ -92,28 +173,5 @@ final class SecurityCsrfTest extends TestCase
         $this->assertTrue(Security::verifyPasswordBcrypt('correct-horse', $hash));
         $this->assertFalse(Security::verifyPasswordBcrypt('wrong', $hash));
         $this->assertFalse(Security::isPasswordHash('plain-text'));
-    }
-
-    public function testCheckRefererHostMatchesNormalizedHost(): void
-    {
-        $_SERVER['HTTP_HOST'] = 'Example.COM:8080';
-        unset($_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
-        $this->assertTrue(Http::checkRefererHost());
-
-        $_SERVER['HTTP_ORIGIN'] = 'https://example.com';
-        $this->assertTrue(Http::checkRefererHost());
-
-        $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
-        $this->assertFalse(Http::checkRefererHost());
-
-        unset($_SERVER['HTTP_ORIGIN']);
-        $_SERVER['HTTP_REFERER'] = 'https://example.com:8443/upload.php';
-        $this->assertTrue(Http::checkRefererHost());
-
-        $_SERVER['HTTP_REFERER'] = 'https://evil.example/upload.php';
-        $this->assertFalse(Http::checkRefererHost());
-
-        $_SERVER['HTTP_REFERER'] = 'not-a-url';
-        $this->assertFalse(Http::checkRefererHost());
     }
 }

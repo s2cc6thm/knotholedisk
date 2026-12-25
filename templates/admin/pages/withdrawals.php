@@ -63,7 +63,7 @@ return static function (array $data): void {
                         <td><?= View::e($w['created_at'] ?? '') ?></td>
                         <td>
                             <?php if ($wStatus === 'pending_review'): ?>
-                                <form method="post" class="inline-form" onsubmit="return confirm('确认已向用户付款并标记为已通过？')">
+                                <form method="post" class="inline-form" data-confirm="确认已向用户付款并标记为已通过？">
                                     <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                                     <input type="hidden" name="id" value="<?= intval($w['id'] ?? 0) ?>">
                                     <button class="btn btn-xs btn-success" name="action" value="approve">通过</button>

@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+/* 游客临时网盘管理服务：提供文件列表、重命名、密码、说明、分享设置与批量清理。 */
+
 namespace RainbowDrive\File;
 
 use InvalidArgumentException;
 use RainbowDrive\Api\ApiHelper;
-use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\ShopFormatter;
 use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\SessionStoreInterface;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Storage\StorageInterface;
 
@@ -19,22 +22,37 @@ final class GuestDriveService
     private FilePasswordService $passwords;
     private FileShareService $share;
     private FileLifecycleService $lifecycle;
+    private SessionStoreInterface $session;
 
-    public function __construct(ConnectionInterface $db, StorageInterface $stor, array $conf = [], string $clientIp = '')
-    {
+    /**
+     * @param array<string, mixed> $conf
+     */
+    public function __construct(
+        ConnectionInterface $db,
+        StorageInterface $stor,
+        array $conf = [],
+        string $clientIp = '',
+        ?SessionStoreInterface $session = null
+    ) {
         $this->files = new FileRepository($db);
         $this->writes = new FileWriteRepository($db);
         $this->passwords = new FilePasswordService($db);
         $this->share = new FileShareService(new FolderRepository($db), $this->writes);
         $this->lifecycle = new FileLifecycleService($db, $stor, $conf, $clientIp);
+        $this->session = $session ?? App::session();
     }
 
+    /**
+     * @return list<array<string, mixed>>
+     */
     public function listFiles(int $parentId, string $keyword = ''): array
     {
-        $guestToken = GuestSession::getGuestToken();
-        $sessionIds = isset($_SESSION['fileids']) && is_array($_SESSION['fileids']) ? $_SESSION['fileids'] : [];
-        $ids = array_values(array_unique(array_merge(GuestSession::getGuestFileIds(), $sessionIds)));
-        return $this->files->listGuestActive($guestToken, $ids, $keyword, $parentId);
+        $guestToken = GuestSession::getGuestToken($this->session);
+        $rawSessionIds = $this->session->get('fileids', []);
+        $sessionIds = is_array($rawSessionIds) ? $rawSessionIds : [];
+        $ids = array_values(array_unique(array_merge(GuestSession::getGuestFileIds($this->session), $sessionIds)));
+        $records = $this->files->listGuestActive($guestToken, $ids, $keyword, $parentId);
+        return array_map(static fn (FileRecord $record): array => $record->toRow(), $records);
     }
 
     public function renameFile(int $fileId, string $newName): void
@@ -44,16 +62,16 @@ final class GuestDriveService
         if (!FileNameHelper::isValidName($trimmed)) {
             ApiHelper::fail('名称不合法', ApiCode::INVALID_PARAM->value);
         }
-        if (FileDelivery::getFileExt($trimmed) === '' && !empty($file['type'])) {
-            $trimmed .= '.' . $file['type'];
+        if (FileDelivery::getFileExt($trimmed) === '' && $file->type !== '') {
+            $trimmed .= '.' . $file->type;
         }
-        $this->writes->updateName(intval($file['id']), 0, $trimmed);
+        $this->writes->updateName($file->id, 0, $trimmed);
     }
 
     public function getPassword(int $fileId): string
     {
         $file = $this->loadOwnedFile($fileId);
-        return FilePasswordService::readablePassword(isset($file['pwd']) ? (string) $file['pwd'] : null);
+        return FilePasswordService::readablePassword($file->pwd);
     }
 
     public function setPassword(int $fileId, string $newPassword, string $oldPassword = ''): void
@@ -70,7 +88,7 @@ final class GuestDriveService
     public function getDescription(int $fileId): string
     {
         $file = $this->loadOwnedFile($fileId);
-        return (string) ($file['description'] ?? '');
+        return $file->description;
     }
 
     public function setDescription(int $fileId, string $description): void
@@ -80,27 +98,37 @@ final class GuestDriveService
         if (strlen($trimmed) > FileLimits::DESCRIPTION_MAX_LENGTH) {
             ApiHelper::fail('说明内容过长', ApiCode::INVALID_PARAM->value);
         }
-        $this->writes->updateDescription(intval($file['id']), 0, $trimmed === '' ? null : $trimmed);
+        $this->writes->updateDescription($file->id, 0, $trimmed === '' ? null : $trimmed);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function getShareInfo(int $fileId): array
     {
         return $this->formatShare($this->loadOwnedFile($fileId));
     }
 
-    public function setShareInfo(int $fileId, array $input): array
+    /**
+     * @return array<string, mixed>
+     */
+    public function setShareInfo(int $fileId, FileShareUpdate $input): array
     {
         $file = $this->loadOwnedFile($fileId);
         return $this->formatShare($this->share->updateFileShare($file, $input));
     }
 
+    /**
+     * @param list<mixed> $fileIds
+     * @return array{success: int, fail: int}
+     */
     public function batchDelete(array $fileIds): array
     {
         $success = 0;
         $fail = 0;
         foreach ($fileIds as $fid) {
             $row = $this->files->findGuestActiveById(intval($fid));
-            if (!is_array($row) || !FileAccessPolicy::guestOwns($row)) {
+            if ($row === null || !FileAccessPolicy::guestOwns($row, $this->session)) {
                 $fail++;
                 continue;
             }
@@ -113,31 +141,34 @@ final class GuestDriveService
         return ['success' => $success, 'fail' => $fail];
     }
 
-    private function loadOwnedFile(int $id): array
+    private function loadOwnedFile(int $id): FileRecord
     {
         $row = $this->files->findGuestActiveById($id);
-        if (!is_array($row) || !FileAccessPolicy::guestOwns($row)) {
+        if ($row === null || !FileAccessPolicy::guestOwns($row, $this->session)) {
             ApiHelper::fail('文件不存在或无权限', ApiCode::NOT_FOUND->value);
         }
         return $row;
     }
 
-    private function formatShare(array $row): array
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatShare(FileRecord $row): array
     {
         $siteBase = ShopFormatter::baseUrl();
-        $info = $this->share->fileShareInfo($row, $siteBase);
+        $info = $this->share->buildFileShareInfo($row, $siteBase);
         return [
-            'file_id' => intval($row['id']),
-            'name' => (string) $row['name'],
-            'share_key' => $info['share_key'],
-            'share_type' => $info['share_type'],
-            'share_notice' => $info['share_notice'],
-            'direct_share_enabled' => $info['direct_share_enabled'],
-            'normal_share_enabled' => $info['normal_share_enabled'],
-            'share_expires_at' => $info['share_expires_at'],
-            'share_expired' => $info['share_expired'],
-            'share_link' => $info['share_link'],
-            'direct_link' => $siteBase . 'file.php?hash=' . rawurlencode((string) $row['hash']),
+            'file_id' => $row->id,
+            'name' => $row->name,
+            'share_key' => $info->shareKey,
+            'share_type' => $info->shareType,
+            'share_notice' => $info->shareNotice,
+            'direct_share_enabled' => $info->directShareEnabled,
+            'normal_share_enabled' => $info->normalShareEnabled,
+            'share_expires_at' => $info->shareExpiresAt,
+            'share_expired' => $info->shareExpired,
+            'share_link' => $info->shareLink,
+            'direct_link' => $siteBase . 'file.php?hash=' . rawurlencode($row->hash),
         ];
     }
 }

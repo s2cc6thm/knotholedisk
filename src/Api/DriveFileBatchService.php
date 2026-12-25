@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace RainbowDrive\Api;
 
 use InvalidArgumentException;
+use Throwable;
 use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\Logger;
 use RainbowDrive\File\FileDelivery;
 use RainbowDrive\File\FileLifecycleService;
 use RainbowDrive\File\FileLimits;
@@ -13,25 +15,32 @@ use RainbowDrive\File\FilePasswordService;
 use RainbowDrive\File\FileRepository;
 use RainbowDrive\File\FileWriteRepository;
 use RainbowDrive\File\FolderRepository;
-use Throwable;
 
 final class DriveFileBatchService
 {
+    private FileRepository $files;
+    private FileWriteRepository $writes;
+    private FolderRepository $folderRepo;
+    private FileLifecycleService $lifecycle;
+    private FilePasswordService $passwords;
+    private DriveFolderService $folderService;
+
     public function __construct(
         private DriveContext $ctx,
-        private DriveFolderService $folderService,
-        private FileRepository $files,
-        private FileWriteRepository $writes,
-        private FolderRepository $folderRepo,
-        private FileLifecycleService $lifecycle,
-        private FilePasswordService $passwords
+        ?DriveFolderService $folderService = null
     ) {
+        $this->files = $ctx->files;
+        $this->writes = $ctx->writes;
+        $this->folderRepo = $ctx->folders;
+        $this->lifecycle = $ctx->lifecycle;
+        $this->passwords = $ctx->passwords;
+        $this->folderService = $folderService ?? new DriveFolderService($ctx);
     }
 
-    public function batchDelete(array $params): array
+    public function batchDelete(ApiInput $params): array
     {
-        $fileIds = ApiHelper::ids($params, 'file_ids');
-        $folderIds = ApiHelper::ids($params, 'folder_ids');
+        $fileIds = $params->ids('file_ids');
+        $folderIds = $params->ids('folder_ids');
         if (!$fileIds && !$folderIds) {
             ApiHelper::fail('请提供 file_ids 或 folder_ids', ApiCode::INVALID_PARAM->value);
         }
@@ -44,7 +53,7 @@ final class DriveFileBatchService
         try {
             foreach ($fileIds as $fid) {
                 $file = $this->files->findActiveById($fid, $uid);
-                if (!is_array($file) || intval($file['block'] ?? 0) === 1) {
+                if ($file === null || $file->isBanned()) {
                     $failed++;
                     continue;
                 }
@@ -55,7 +64,7 @@ final class DriveFileBatchService
                 }
             }
             foreach ($folderIds as $fid) {
-                if (!is_array($this->folderRepo->findById($fid, $uid))) {
+                if ($this->folderRepo->findById($fid, $uid) === null) {
                     $failed++;
                     continue;
                 }
@@ -71,18 +80,19 @@ final class DriveFileBatchService
             if ($e instanceof CloudApiException) {
                 throw $e;
             }
+            Logger::error('Batch delete failed: ' . $e->getMessage());
             ApiHelper::fail('批量删除失败', ApiCode::INTERNAL_ERROR->value);
         }
         return ['deleted_files' => $fileCount, 'deleted_folders' => $folderCount, 'failed' => $failed];
     }
 
-    public function batchRename(array $params): array
+    public function batchRename(ApiInput $params): array
     {
-        $fileIds = ApiHelper::ids($params, 'file_ids');
+        $fileIds = $params->ids('file_ids');
         if (!$fileIds) {
             ApiHelper::fail('请提供 file_ids', ApiCode::INVALID_PARAM->value);
         }
-        $pattern = ApiHelper::text($params, 'pattern', '');
+        $pattern = $params->text('pattern', '');
         if ($pattern === '') {
             ApiHelper::fail('pattern 不能为空', ApiCode::INVALID_PARAM->value);
         }
@@ -95,32 +105,32 @@ final class DriveFileBatchService
         $index = 0;
         foreach ($rows as $file) {
             $index++;
-            $newName = str_replace(['{i}', '{name}'], [(string) $index, pathinfo((string) $file['name'], PATHINFO_FILENAME)], $pattern);
-            $ext = FileDelivery::getFileExt((string) $file['name']);
+            $newName = str_replace(['{i}', '{name}'], [(string) $index, pathinfo($file->name, PATHINFO_FILENAME)], $pattern);
+            $ext = FileDelivery::getFileExt($file->name);
             if ($ext !== '' && FileDelivery::getFileExt($newName) === '') {
                 $newName .= '.' . $ext;
             }
             try {
-                $newName = $this->ctx->validateName($newName, '新文件名');
+                $newName = DriveNameValidator::validate($newName, '新文件名');
             } catch (CloudApiException) {
                 continue;
             }
-            $newName = $this->files->uniqueFileName($uid, intval($file['folder_id']), $newName, intval($file['id']));
-            if ($this->writes->updateName(intval($file['id']), $uid, $newName)) {
+            $newName = $this->files->uniqueFileName($uid, $file->folderId, $newName, $file->id);
+            if ($this->writes->updateName($file->id, $uid, $newName)) {
                 $count++;
             }
         }
         return ['renamed' => $count];
     }
 
-    public function batchSetPassword(array $params): array
+    public function batchSetPassword(ApiInput $params): array
     {
-        $fileIds = ApiHelper::ids($params, 'file_ids');
+        $fileIds = $params->ids('file_ids');
         if (!$fileIds) {
             ApiHelper::fail('请提供 file_ids', ApiCode::INVALID_PARAM->value);
         }
         try {
-            $updated = $this->passwords->updateBatch($this->ctx->uid(), $fileIds, ApiHelper::text($params, 'password', ''));
+            $updated = $this->passwords->updateBatch($this->ctx->uid(), $fileIds, $params->text('password', ''));
         } catch (InvalidArgumentException $e) {
             ApiHelper::fail($e->getMessage(), ApiCode::INVALID_PARAM->value);
         }
@@ -133,47 +143,47 @@ final class DriveFileBatchService
             ApiHelper::fail('请提供文件 ID', ApiCode::INVALID_PARAM->value);
         }
         $targetFolderId = max(0, $targetFolderId);
-        $this->ctx->assertFolder($targetFolderId);
+        $this->ctx->access->assertFolder($targetFolderId);
         $rows = $this->files->listActiveByIds($this->ctx->uid(), $fileIds);
         if (!$rows) {
             ApiHelper::fail('文件不存在或无权限', ApiCode::NOT_FOUND->value);
         }
         $totalSize = 0;
         foreach ($rows as $row) {
-            $totalSize += intval($row['size'] ?? 0);
+            $totalSize += $row->size;
         }
-        $this->ctx->assertStorageRoom($totalSize);
+        $this->ctx->storage->assertRoom($totalSize);
         $newIds = [];
         foreach ($rows as $row) {
-            $name = $this->ctx->uniqueFileName($targetFolderId, (string) $row['name']);
-            $newIds[] = $this->ctx->insertActiveFile(
+            $name = $this->ctx->access->uniqueFileName($targetFolderId, $row->name);
+            $newIds[] = $this->ctx->fileWriter->insertActiveFile(
                 $targetFolderId,
                 $name,
-                (string) $row['type'],
-                intval($row['size']),
-                (string) $row['hash'],
-                intval($row['hide'] ?? 0),
-                $row['pwd'] ?? null,
+                $row->type,
+                $row->size,
+                $row->hash,
+                $row->hide,
+                $row->pwd,
                 true
             );
         }
         return $newIds;
     }
 
-    public function moveFiles(array $params): array
+    public function moveFiles(ApiInput $params): array
     {
-        $fileIds = ApiHelper::ids($params, 'file_ids');
+        $fileIds = $params->ids('file_ids');
         if (!$fileIds) {
             ApiHelper::fail('请提供 file_ids', ApiCode::INVALID_PARAM->value);
         }
-        $targetFolderId = max(0, ApiHelper::int($params, 'target_folder_id', 0));
-        $this->ctx->assertFolder($targetFolderId);
+        $targetFolderId = max(0, $params->int('target_folder_id', 0));
+        $this->ctx->access->assertFolder($targetFolderId);
         $uid = $this->ctx->uid();
         $rows = $this->files->listActiveByIds($uid, $fileIds);
         $count = 0;
         foreach ($rows as $row) {
-            $name = $this->ctx->uniqueFileName($targetFolderId, (string) $row['name']);
-            if ($this->writes->updateFolderAndName(intval($row['id']), $uid, $targetFolderId, $name)) {
+            $name = $this->ctx->access->uniqueFileName($targetFolderId, $row->name);
+            if ($this->writes->updateFolderAndName($row->id, $uid, $targetFolderId, $name)) {
                 $count++;
             }
         }

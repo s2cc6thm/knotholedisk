@@ -12,7 +12,7 @@ return static function (array $data): void {
                 <h3><i class="fa fa-globe"></i> 网站基本信息</h3>
             </div>
             <div class="card-body">
-                <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+                <form method="post" class="settings-form" data-settings-form>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">网站标题</label>

@@ -19,7 +19,7 @@ return static function (array $data): void {
                 <div class="ip-settings-intro-copy"><h2>访客 IP 来源</h2><p>选择系统记录访客地址时使用的来源。检测结果仅反映当前访问请求。</p></div>
                 <button type="button" class="ip-refresh-button" id="ip-refresh-button"><i class="fa fa-refresh"></i> 重新检测</button>
             </div>
-            <form onsubmit="return saveSetting(this)" method="post" class="ip-settings-form">
+            <form method="post" class="ip-settings-form" data-settings-form>
                 <div class="ip-detection-status" id="ip-detection-status" role="status" aria-live="polite"><i class="fa fa-circle-o-notch fa-spin"></i> 正在检测请求地址…</div>
                 <div class="ip-source-list" role="radiogroup" aria-label="选择访客 IP 来源">
                     <?php foreach ($ipSources as $ipSourceValue => $ipSource): ?>

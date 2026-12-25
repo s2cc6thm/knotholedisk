@@ -1,16 +1,24 @@
 (function (window, document, $) {
     'use strict';
 
-    const disk = window.KD.disk;
+    const KD = window.KD || {};
+    const disk = KD.disk;
     const state = disk.state;
 
     function buildShareModalHtml(data, shareUrl) {
         const needPwd = !!data.share_need_pwd;
+        const attrShareUrl = disk.escapeAttr(shareUrl);
+        const attrSharePwd = disk.escapeAttr(data.share_pwd || '');
+        const safeNotice = disk.escapeHtml(data.share_notice || '');
+        const noticePreview = data.share_notice || '<span class="text-muted">暂无公告内容</span>';
+
         return '<div class="share-settings-modal"><div class="share-settings-scroll">' +
             '<div class="share-section"><h4><i class="fa fa-link"></i> 分享链接</h4>' +
             '<div class="share-url-box">' +
-            '<input type="text" id="share_url_input" class="form-control share-url-input" value="' + disk.escapeHtml(shareUrl) + '" readonly>' +
-            '<button class="btn btn-primary" onclick="copyShareUrl()"><i class="fa fa-copy"></i> 复制</button>' +
+            '<input type="text" id="share_url_input" class="form-control share-url-input" ' +
+            'value="' + attrShareUrl + '" readonly>' +
+            '<button type="button" class="btn btn-primary" data-share-action="copy-url">' +
+            '<i class="fa fa-copy"></i> 复制</button>' +
             '</div></div>' +
             '<div class="share-section"><h4><i class="fa fa-lock"></i> 访问密码</h4>' +
             '<div class="form-group">' +
@@ -23,44 +31,59 @@
             '<div class="pwd-input-area" id="pwd_input_group" style="' + (needPwd ? '' : 'display:none;') + '">' +
             '<div class="pwd-input-header"><i class="fa fa-key"></i><span>访问密码设置</span></div>' +
             '<div class="pwd-input-wrapper">' +
-            '<input type="password" id="share_pwd" class="form-control" placeholder="请输入访问密码" value="' + disk.escapeHtml(data.share_pwd || '') + '">' +
-            '<button type="button" class="pwd-toggle-visible" onclick="togglePwdVisible()" title="显示/隐藏密码"><i class="fa fa-eye" id="pwd_eye_icon"></i></button>' +
+            '<input type="password" id="share_pwd" class="form-control" ' +
+            'placeholder="请输入访问密码" value="' + attrSharePwd + '">' +
+            '<button type="button" class="pwd-toggle-visible" data-share-action="toggle-pwd" ' +
+            'title="显示/隐藏密码"><i class="fa fa-eye" id="pwd_eye_icon"></i></button>' +
             '</div>' +
-            '<div class="pwd-hint"><i class="fa fa-info-circle"></i><span>访问者需要输入此密码才能查看文件夹内容</span></div>' +
+            '<div class="pwd-hint"><i class="fa fa-info-circle"></i>' +
+            '<span>访问者需要输入此密码才能查看文件夹内容</span></div>' +
             '</div></div>' +
             '<div class="share-section"><h4><i class="fa fa-bullhorn"></i> 公告栏</h4>' +
             '<div class="form-group">' +
-            '<textarea id="share_notice" class="form-control share-notice-textarea" rows="6" placeholder="在此输入公告内容，支持HTML标签">' + disk.escapeHtml(data.share_notice || '') + '</textarea>' +
-            '<p class="help-block">支持HTML标签，如 &lt;b&gt;加粗&lt;/b&gt;、&lt;i&gt;斜体&lt;/i&gt;、&lt;a href="..."&gt;链接&lt;/a&gt; 等</p>' +
+            '<textarea id="share_notice" class="form-control share-notice-textarea" rows="6" ' +
+            'placeholder="在此输入公告内容，支持HTML标签">' + safeNotice + '</textarea>' +
+            '<p class="help-block">支持HTML标签，如 &lt;b&gt;加粗&lt;/b&gt;、&lt;i&gt;斜体&lt;/i&gt;、' +
+            '&lt;a href="..."&gt;链接&lt;/a&gt; 等</p>' +
             '</div></div>' +
             '<div class="share-section share-preview-section"><h4><i class="fa fa-eye"></i> 公告预览</h4>' +
-            '<div id="notice_preview" class="notice-preview-box">' + (data.share_notice || '<span class="text-muted">暂无公告内容</span>') + '</div>' +
+            '<div id="notice_preview" class="notice-preview-box">' + noticePreview + '</div>' +
             '</div></div></div>';
     }
 
-    function bindShareModalEvents() {
-        $('#capsule_toggle').on('click', function () {
+    function bindShareModalEvents(layero) {
+        layero.on('click', '[data-share-action]', function () {
+            const action = $(this).attr('data-share-action');
+            if (action === 'copy-url') {
+                copyShareUrl();
+            } else if (action === 'toggle-pwd') {
+                togglePwdVisible();
+            }
+        });
+
+        layero.find('#capsule_toggle').on('click', function () {
             const $toggle = $(this);
-            const $hidden = $('#share_need_pwd');
+            const $hidden = layero.find('#share_need_pwd');
             const isActive = $toggle.hasClass('active');
             if (isActive) {
                 $toggle.removeClass('active');
                 $toggle.find('.capsule-label').text('未开启访问密码');
                 $hidden.val('0');
-                $('#pwd_input_group').slideUp(200);
+                layero.find('#pwd_input_group').slideUp(200);
             } else {
                 $toggle.addClass('active');
                 $toggle.find('.capsule-label').text('已开启访问密码');
                 $hidden.val('1');
-                $('#pwd_input_group').slideDown(200);
+                layero.find('#pwd_input_group').slideDown(200);
             }
         });
-        $('#share_notice').on('input', function () {
+
+        layero.find('#share_notice').on('input', function () {
             const content = $(this).val();
             if (content.trim() === '') {
-                $('#notice_preview').html('<span class="text-muted">暂无公告内容</span>');
+                layero.find('#notice_preview').html('<span class="text-muted">暂无公告内容</span>');
             } else {
-                $('#notice_preview').html(content);
+                layero.find('#notice_preview').html(content);
             }
         });
     }
@@ -68,10 +91,10 @@
     function openShareSettings(folderId) {
         layer.closeAll('page');
         const loadIndex = layer.load(1);
-        $.post('../ajax.php?act=get_share_info', { folder_id: folderId }, function (res) {
+        KD.postJson('../ajax.php?act=get_share_info', { folder_id: folderId }).done(function (res) {
             layer.close(loadIndex);
             if (res.code !== 0) {
-                layer.msg(res.msg, { icon: 2 });
+                KD.notifyError(res.msg);
                 return;
             }
             const data = res.data;
@@ -80,7 +103,7 @@
 
             layer.open({
                 type: 1,
-                title: '分享设置 - ' + data.name,
+                title: '分享设置 - ' + disk.escapeHtml(data.name),
                 area: isMobile ? ['90%', '80%'] : ['600px', 'auto'],
                 maxHeight: '80vh',
                 content: buildShareModalHtml(data, shareUrl),
@@ -91,29 +114,29 @@
                     const pwd = $('#share_pwd').val().trim();
                     const notice = $('#share_notice').val();
                     if (needPwd && pwd === '') {
-                        layer.msg('已开启访问密码，请填写密码', { icon: 2 });
+                        KD.notifyError('已开启访问密码，请填写密码');
                         return;
                     }
                     const saveIndex = layer.load(1);
-                    $.post('../ajax.php?act=set_share', {
+                    KD.postJson('../ajax.php?act=set_share', {
                         folder_id: folderId,
                         share_need_pwd: needPwd,
                         share_pwd: pwd,
                         share_notice: notice
-                    }, function (saveRes) {
+                    }).done(function (saveRes) {
                         layer.close(saveIndex);
                         if (saveRes.code === 0) {
-                            layer.msg('保存成功', { icon: 1, time: 1400 }, function () {
+                            KD.notifySuccess('保存成功', { time: 1400 }, function () {
                                 layer.close(index);
                             });
                         } else {
-                            layer.msg(saveRes.msg, { icon: 2 });
+                            KD.notifyError(saveRes.msg);
                         }
-                    }, 'json');
+                    });
                 },
                 success: bindShareModalEvents
             });
-        }, 'json');
+        });
     }
 
     function copyShareUrl() {
@@ -122,9 +145,9 @@
         input.select();
         input.setSelectionRange(0, 99999);
         if (document.execCommand('copy')) {
-            layer.msg('链接已复制到剪贴板', { icon: 1, time: 1500 });
+            KD.notifySuccess('链接已复制到剪贴板', { time: 1500 });
         } else {
-            layer.msg('复制失败，请手动复制', { icon: 2, time: 1500 });
+            KD.notifyError('复制失败，请手动复制', { time: 1500 });
         }
     }
 
@@ -142,10 +165,10 @@
 
     function previewTransfer(url) {
         const loadIndex = layer.load(1);
-        $.post('../ajax.php?act=transfer_preview', { url: url }, function (res) {
+        KD.postJson('../ajax.php?act=transfer_preview', { url: url }).done(function (res) {
             layer.close(loadIndex);
             if (res.code !== 0) {
-                layer.msg(res.msg, { icon: 2 });
+                KD.notifyError(res.msg);
                 $('#transfer_preview').removeClass('show').html('');
                 return;
             }
@@ -156,12 +179,13 @@
                 if (res.folder_count) meta += ' · ' + res.folder_count + ' 个子文件夹';
                 if (res.file_count) meta += ' · ' + res.file_count + ' 个文件';
             }
-            const html = '<div class="transfer-preview-header"><i class="fa fa-info-circle"></i> 待转存内容</div>' +
+            const html = '<div class="transfer-preview-header">' +
+                '<i class="fa fa-info-circle"></i> 待转存内容</div>' +
                 '<div class="transfer-item-info">' +
                 '<div class="transfer-item-icon ' + iconClass + '"><i class="fa ' + icon + '"></i></div>' +
                 '<div class="transfer-item-details">' +
                 '<div class="transfer-item-name">' + disk.escapeHtml(res.name) + '</div>' +
-                '<div class="transfer-item-meta">' + meta + '</div>' +
+                '<div class="transfer-item-meta">' + disk.escapeHtml(meta) + '</div>' +
                 '</div></div>';
             $('#transfer_preview').html(html).addClass('show');
             if (res.need_password) {
@@ -169,9 +193,9 @@
             } else {
                 $('#transfer_password_section').removeClass('show');
             }
-        }, 'json').fail(function () {
+        }).fail(function () {
             layer.close(loadIndex);
-            layer.msg('预览失败，请检查链接是否正确', { icon: 2 });
+            KD.notifyError('预览失败，请检查链接是否正确');
         });
     }
 
@@ -181,31 +205,55 @@
         $('#transfer_progress_fill').css('width', '10%');
         $('#transfer_progress_text').text('正在转存...');
 
-        $.post('../ajax.php?act=transfer', {
+        KD.postJson('../ajax.php?act=transfer', {
             url: url,
             password: password,
             target_folder: state.currentFolderId,
             csrf_token: $('#csrf_token').val()
-        }, function (res) {
+        }).done(function (res) {
             layer.close(loadIndex);
             $('#transfer_progress').removeClass('show');
             if (res.code === 0) {
                 const successCount = res.success_count || 1;
                 const failCount = res.fail_count || 0;
                 let msg = successCount > 0 ? '成功转存 ' + successCount + ' 个项目' : '';
-                if (failCount > 0) msg += (msg ? '，失败 ' + failCount + ' 个' : '失败 ' + failCount + ' 个');
-                layer.msg(msg, { icon: 1, time: 1400 }, function () {
+                if (failCount > 0) {
+                    msg += msg ? '，失败 ' + failCount + ' 个' : '失败 ' + failCount + ' 个';
+                }
+                KD.notifySuccess(msg, { time: 1400 }, function () {
                     layer.close(layerIndex);
                     disk.loadFolder(state.currentFolderId);
                 });
             } else {
-                layer.msg(res.msg, { icon: 2 });
+                KD.notifyError(res.msg);
             }
-        }, 'json').fail(function () {
+        }).fail(function () {
             layer.close(loadIndex);
             $('#transfer_progress').removeClass('show');
-            layer.msg('转存失败，请检查链接或密码是否正确', { icon: 2 });
+            KD.notifyError('转存失败，请检查链接或密码是否正确');
         });
+    }
+
+    function buildTransferModalHtml() {
+        const urlHint = '例如: https://example.com/file.php?hash=xxx 或 ' +
+            'https://example.com/folder.php?key=xxx';
+        return '<div class="transfer-modal-content">' +
+            '<div class="transfer-input-group">' +
+            '<label><i class="fa fa-link"></i> 请粘贴文件/文件夹直链或普通链接</label>' +
+            '<input type="text" id="transfer_url" class="form-control transfer-url-input" ' +
+            'placeholder="' + urlHint + '">' +
+            '</div>' +
+            '<div id="transfer_preview" class="transfer-preview"></div>' +
+            '<div id="transfer_password_section" class="transfer-password-section">' +
+            '<div class="transfer-password-header"><i class="fa fa-lock"></i> 该文件/文件夹已设置访问密码</div>' +
+            '<input type="password" id="transfer_password" class="form-control" placeholder="请输入访问密码">' +
+            '</div>' +
+            '<div id="transfer_progress" class="transfer-progress">' +
+            '<div class="transfer-progress-bar">' +
+            '<div id="transfer_progress_fill" class="transfer-progress-fill"></div>' +
+            '</div>' +
+            '<div id="transfer_progress_text" class="transfer-progress-text">准备中...</div>' +
+            '</div></div>';
     }
 
     function openTransferModal() {
@@ -214,27 +262,14 @@
             type: 1,
             title: '转存文件/文件夹',
             area: isMobile ? ['90%', 'auto'] : ['500px', 'auto'],
-            content: '<div class="transfer-modal-content">' +
-                '<div class="transfer-input-group">' +
-                '<label><i class="fa fa-link"></i> 请粘贴文件/文件夹直链或普通链接</label>' +
-                '<input type="text" id="transfer_url" class="form-control transfer-url-input" placeholder="例如: https://example.com/file.php?hash=xxx 或 https://example.com/folder.php?key=xxx">' +
-                '</div>' +
-                '<div id="transfer_preview" class="transfer-preview"></div>' +
-                '<div id="transfer_password_section" class="transfer-password-section">' +
-                '<div class="transfer-password-header"><i class="fa fa-lock"></i> 该文件/文件夹已设置访问密码</div>' +
-                '<input type="password" id="transfer_password" class="form-control" placeholder="请输入访问密码">' +
-                '</div>' +
-                '<div id="transfer_progress" class="transfer-progress">' +
-                '<div class="transfer-progress-bar"><div id="transfer_progress_fill" class="transfer-progress-fill"></div></div>' +
-                '<div id="transfer_progress_text" class="transfer-progress-text">准备中...</div>' +
-                '</div></div>',
+            content: buildTransferModalHtml(),
             btn: ['转存到网盘', '取消'],
             btnAlign: 'c',
             yes: function (index) {
                 const url = $('#transfer_url').val().trim();
                 const password = $('#transfer_password').val().trim();
                 if (!url) {
-                    layer.msg('请输入链接', { icon: 2 });
+                    KD.notifyError('请输入链接');
                     return;
                 }
                 performTransfer(url, password, index);
@@ -255,11 +290,8 @@
 
     disk.openShareSettings = openShareSettings;
     disk.openTransferModal = openTransferModal;
-
-    window.openShareSettings = openShareSettings;
-    window.copyShareUrl = copyShareUrl;
-    window.togglePwdVisible = togglePwdVisible;
-    window.openTransferModal = openTransferModal;
-    window.previewTransfer = previewTransfer;
-    window.performTransfer = performTransfer;
+    disk.copyShareUrl = copyShareUrl;
+    disk.togglePwdVisible = togglePwdVisible;
+    disk.previewTransfer = previewTransfer;
+    disk.performTransfer = performTransfer;
 })(window, document, window.jQuery);

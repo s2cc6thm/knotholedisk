@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace RainbowDrive\User;
 
-use RainbowDrive\Core\Request;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Mail\EmailSender;
 use RainbowDrive\Support\Http;
 use RainbowDrive\Support\Security;
+use RainbowDrive\User\Input\UserCenterUpdateInput;
 
 final class UserCenterPageService
 {
@@ -47,29 +47,29 @@ final class UserCenterPageService
         $this->quota = new QuotaService($db, $conf);
     }
 
-    public function handlePost(int $uid, array $userRow, array $post): array
+    public function handlePost(int $uid, UserRecord $user, UserCenterUpdateInput $input): array
     {
         if (!Http::checkRefererHost()) {
             return ['code' => -1, 'msg' => '请求来源非法'];
         }
-        $action = Request::str($post, 'action');
+        $action = $input->action;
         if ($action === '') {
             return ['code' => -1, 'msg' => '缺少操作参数'];
         }
-        if (!Security::csrfVerify(Request::str($post, 'csrf_token'))) {
+        if (!Security::csrfVerify($input->csrfToken)) {
             return ['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'];
         }
         $service = new AccountCenterService(
             $this->db,
             $this->conf,
             $uid,
-            $userRow,
+            $user,
             $this->emailEnabled()
         );
-        return $service->handleAction($action, $post);
+        return $service->handleAction($action, $input);
     }
 
-    public function viewData(int $uid, array $userRow, string $view): array
+    public function viewData(int $uid, UserRecord $user, string $view): array
     {
         if (!in_array($view, self::ALLOWED_VIEWS, true)) {
             $view = self::VIEW_DASHBOARD;
@@ -80,8 +80,11 @@ final class UserCenterPageService
         $siteTitle = (string) ($this->conf['title'] ?? '');
         $title = ($view === self::VIEW_DASHBOARD ? '个人中心' : $viewTitle) . ' - ' . $siteTitle;
         $resourceInfo = $this->quota->resourceInfo($uid);
-        $announcements = $this->repo->announcements();
-        $faceimg = trim((string) ($userRow['faceimg'] ?? ''));
+        $announcements = [];
+        foreach ($this->repo->announcements() as $announcement) {
+            $announcements[] = $announcement->toArray();
+        }
+        $faceimg = trim($user->faceimg);
         $hasAvatar = false;
         if ($faceimg !== '') {
             $siteUrl = $this->siteUrl;
@@ -93,8 +96,8 @@ final class UserCenterPageService
                     && (strpos($faceimg, 'assets/img/') !== false || strpos($faceimg, 'assets\\img\\') !== false));
             $hasAvatar = !$isDefault;
         }
-        $nickname = (string) ($userRow['nickname'] ?? '');
-        $displayName = $nickname !== '' ? $nickname : (string) ($userRow['username'] ?? '');
+        $nickname = $user->nickname;
+        $displayName = $nickname !== '' ? $nickname : $user->username;
         return [
             'view' => $view,
             'isDashboard' => $view === self::VIEW_DASHBOARD,
@@ -105,12 +108,12 @@ final class UserCenterPageService
             'resourceInfo' => is_array($resourceInfo) ? $resourceInfo : null,
             'announcements' => $announcements,
             'emailEnabled' => $this->emailEnabled(),
-            'user' => $userRow,
+            'user' => $user->toArray(),
             'displayName' => $displayName,
-            'isVip' => intval($userRow['level'] ?? 0) === 1,
-            'qqBound' => !empty($userRow['qq_openid']),
-            'wxBound' => !empty($userRow['wx_openid']),
-            'emailBound' => !empty($userRow['email']),
+            'isVip' => $user->level === 1,
+            'qqBound' => $user->qqOpenid !== '',
+            'wxBound' => $user->wxOpenid !== '',
+            'emailBound' => $user->email !== '',
             'hasAvatar' => $hasAvatar,
             'avatarUrl' => $hasAvatar ? $faceimg : self::DEFAULT_AVATAR_PNG,
             'defaultAvatarSvg' => self::DEFAULT_AVATAR_SVG,

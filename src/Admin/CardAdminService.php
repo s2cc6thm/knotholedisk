@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminCardBulkInput;
+use RainbowDrive\Admin\Input\AdminCardCustomInput;
+use RainbowDrive\Admin\Input\AdminCardGenerateInput;
+use RainbowDrive\Admin\Input\AdminCardQuery;
+use RainbowDrive\Billing\CardRecord;
 use RainbowDrive\Billing\CardService;
+use RainbowDrive\Billing\CardType;
 use RainbowDrive\Database\ConnectionInterface;
 
 final class CardAdminService
@@ -16,14 +22,14 @@ final class CardAdminService
         $this->cards = new CardService($db);
     }
 
-    public function pageData(array $query): array
+    public function pageData(AdminCardQuery $query): array
     {
-        $kw = isset($query['kw']) ? trim((string) $query['kw']) : '';
-        $status = isset($query['status']) ? intval($query['status']) : -1;
+        $kw = $query->kw;
+        $status = $query->status;
         if (!in_array($status, [-1, 0, 1, 2], true)) {
             $status = -1;
         }
-        $type = isset($query['type']) ? (string) $query['type'] : '';
+        $type = $query->type;
         $allowedTypes = ['storage', 'traffic', 'both', 'vip'];
         if (!in_array($type, $allowedTypes, true)) {
             $type = '';
@@ -44,13 +50,17 @@ final class CardAdminService
             $params[':card_type'] = $type;
         }
         $sql = $where !== [] ? implode(' AND ', $where) : '1=1';
-        $page = isset($query['page']) ? intval($query['page']) : 1;
+        $page = $query->page;
         $pageSize = 20;
         $total = intval($this->db->getColumn("SELECT count(*) FROM pre_card WHERE {$sql}", $params));
         $pages = (int) ceil($total / $pageSize);
         $page = max(1, min($page, max(1, $pages)));
         $offset = ($page - 1) * $pageSize;
-        $rows = $this->db->getAll("SELECT * FROM pre_card WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pageSize}", $params);
+        $rawRows = $this->db->getAll("SELECT * FROM pre_card WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pageSize}", $params);
+        $rows = [];
+        foreach (is_array($rawRows) ? $rawRows : [] as $row) {
+            $rows[] = CardRecord::fromRow($row)->toArray();
+        }
         $today = date('Y-m-d');
         return [
             'kw' => $kw,
@@ -59,7 +69,7 @@ final class CardAdminService
             'page' => $page,
             'pages' => $pages,
             'total' => $total,
-            'rows' => is_array($rows) ? $rows : [],
+            'rows' => $rows,
             'stats' => [
                 'total' => intval($this->db->getColumn('SELECT count(*) FROM pre_card')),
                 'unused' => intval($this->db->getColumn('SELECT count(*) FROM pre_card WHERE status=0')),
@@ -69,8 +79,13 @@ final class CardAdminService
         ];
     }
 
-    public function generate(int $count, string $type, int $value, int $days, int $adminUid = 1): array
+    public function generate(AdminCardGenerateInput $input): array
     {
+        $count = $input->count;
+        $type = $input->type;
+        $value = $input->value;
+        $days = $input->days;
+        $adminUid = $input->adminUid;
         if ($count < 1 || $count > 100) {
             return ['code' => -1, 'msg' => '生成数量必须在 1-100 之间', 'http' => 400];
         }
@@ -93,22 +108,35 @@ final class CardAdminService
         return ['code' => 0, 'msg' => '成功生成 ' . $count . ' 张卡密', 'http' => 200];
     }
 
-    public function createCustom(string $type, int $storageMb, int $trafficMb, int $expireDays, ?string $remark, int $adminUid, int $count): int
+    public function createCustom(AdminCardCustomInput $input): array
     {
+        if ($input->count < 1 || $input->count > 100) {
+            return ['ok' => false, 'msg' => '生成数量必须在1-100之间'];
+        }
+        if ($input->cardType === CardType::STORAGE && $input->storageQuota <= 0) {
+            return ['ok' => false, 'msg' => '存储空间卡密必须设置存储配额'];
+        }
+        if ($input->cardType === CardType::TRAFFIC && $input->trafficQuota <= 0) {
+            return ['ok' => false, 'msg' => '流量配额卡密必须设置流量配额'];
+        }
+        if ($input->cardType === CardType::BOTH && ($input->storageQuota <= 0 || $input->trafficQuota <= 0)) {
+            return ['ok' => false, 'msg' => '存储+流量卡密必须同时设置存储和流量配额'];
+        }
+        $remark = $input->remark !== '' ? htmlspecialchars($input->remark, ENT_QUOTES, 'UTF-8') : null;
         $successCount = 0;
-        for ($i = 0; $i < $count; $i++) {
-            if ($this->cards->createCard($type, $storageMb, $trafficMb, $expireDays, $remark, $adminUid) !== false) {
+        for ($i = 0; $i < $input->count; $i++) {
+            if ($this->cards->createCard($input->cardType, $input->storageQuota, $input->trafficQuota, $input->expireDays, $remark, $input->adminUid) !== false) {
                 $successCount++;
             }
         }
-        return $successCount;
+        return ['ok' => true, 'count' => $successCount];
     }
 
-    public function deleteCards(array $ids): bool
+    public function deleteCards(AdminCardBulkInput $input): bool
     {
         $clean = [];
         $params = [];
-        foreach ($ids as $id) {
+        foreach ($input->ids as $id) {
             $value = intval($id);
             if ($value > 0 && !isset($clean[$value])) {
                 $clean[$value] = $value;

@@ -1,25 +1,34 @@
 (function (window, document, $) {
     'use strict';
+
+    const KD = window.KD = window.KD || {};
     const adminFileCsrf = window.ADMIN_FILE_CSRF;
+
     function updateSelectedCount() {
         const count = document.querySelectorAll('input[name="ids[]"]:checked').length;
-        document.getElementById('selectedCount').textContent = count;
+        const el = document.getElementById('selectedCount');
+        if (el) {
+            el.textContent = String(count);
+        }
     }
+
     function getSelectedIds() {
         const ids = [];
-        document.querySelectorAll('input[name="ids[]"]:checked').forEach(function (cb) {
-            ids.push(cb.value);
+        document.querySelectorAll('input[name="ids[]"]:checked').forEach(function (checkbox) {
+            ids.push(checkbox.value);
         });
         return ids;
     }
+
     function handleFileResponse(data, fallbackMessage) {
-        if (data.code === 0) {
-            alert(data.msg);
+        if (Number(data.code) === 0) {
+            window.alert(data.msg);
             window.location.reload();
-        } else {
-            alert(data.msg || fallbackMessage);
+            return;
         }
+        window.alert(data.msg || fallbackMessage);
     }
+
     function postFileAction(data, fallbackMessage) {
         $.ajax({
             url: './file.php',
@@ -30,49 +39,76 @@
                 handleFileResponse(res, fallbackMessage);
             },
             error: function (xhr, status, error) {
-                alert('请求失败：' + error);
+                window.alert('请求失败：' + error);
             }
         });
     }
+
     function batchAction(action) {
         const ids = getSelectedIds();
         if (ids.length === 0) {
-            alert('请选择要操作的文件');
+            window.alert('请选择要操作的文件');
             return;
         }
-        let msg = '';
-        if (action === 'del') msg = '确定要删除选中的 ' + ids.length + ' 个文件吗？';
-        else if (action === 'ban') msg = '确定要屏蔽选中的 ' + ids.length + ' 个文件吗？';
-        else if (action === 'unban') msg = '确定要解除屏蔽选中的 ' + ids.length + ' 个文件吗？';
-        if (!confirm(msg)) return;
+        let message = '';
+        if (action === 'del') {
+            message = '确定要删除选中的 ' + ids.length + ' 个文件吗？';
+        } else if (action === 'ban') {
+            message = '确定要屏蔽选中的 ' + ids.length + ' 个文件吗？';
+        } else if (action === 'unban') {
+            message = '确定要解除屏蔽选中的 ' + ids.length + ' 个文件吗？';
+        }
+        if (!message || !window.confirm(message)) {
+            return;
+        }
         postFileAction({ ids: ids, do: action, csrf_token: adminFileCsrf }, '操作失败');
     }
+
     function delFile(hash) {
-        if (!confirm('确定要删除该文件吗？')) return;
+        if (!window.confirm('确定要删除该文件吗？')) {
+            return;
+        }
         postFileAction({ hash: hash, do: 'del', csrf_token: adminFileCsrf }, '删除失败');
     }
+
     function banFile(hash) {
-        if (!confirm('确定要屏蔽该文件吗？')) return;
+        if (!window.confirm('确定要屏蔽该文件吗？')) {
+            return;
+        }
         postFileAction({ hash: hash, do: 'ban', csrf_token: adminFileCsrf }, '屏蔽失败');
     }
+
     function unbanFile(hash) {
-        if (!confirm('确定要解除屏蔽该文件吗？')) return;
+        if (!window.confirm('确定要解除屏蔽该文件吗？')) {
+            return;
+        }
         postFileAction({ hash: hash, do: 'unban', csrf_token: adminFileCsrf }, '解除屏蔽失败');
     }
-    document.getElementById('selectAll').addEventListener('change', function () {
-        const checkboxes = document.querySelectorAll('input[name="ids[]"]');
-        checkboxes.forEach(function (cb) {
-            cb.checked = this.checked;
-        }, this);
-        updateSelectedCount();
-    });
-    document.querySelectorAll('input[name="ids[]"]').forEach(function (cb) {
-        cb.addEventListener('change', updateSelectedCount);
-    });
-    window.updateSelectedCount = updateSelectedCount;
-    window.getSelectedIds = getSelectedIds;
-    window.batchAction = batchAction;
-    window.delFile = delFile;
-    window.banFile = banFile;
-    window.unbanFile = unbanFile;
+
+    function bindSelection() {
+        const selectAll = document.getElementById('selectAll');
+        if (selectAll) {
+            selectAll.addEventListener('change', function () {
+                document.querySelectorAll('input[name="ids[]"]').forEach(function (checkbox) {
+                    checkbox.checked = selectAll.checked;
+                });
+                updateSelectedCount();
+            });
+        }
+        document.querySelectorAll('input[name="ids[]"]').forEach(function (checkbox) {
+            checkbox.addEventListener('change', updateSelectedCount);
+        });
+    }
+
+    bindSelection();
+
+    KD.admin = KD.admin || {};
+    KD.admin.file = {
+        updateSelectedCount: updateSelectedCount,
+        getSelectedIds: getSelectedIds,
+        batchAction: batchAction,
+        delFile: delFile,
+        banFile: banFile,
+        unbanFile: unbanFile
+    };
 })(window, document, window.jQuery);

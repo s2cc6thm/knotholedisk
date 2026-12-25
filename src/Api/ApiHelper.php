@@ -6,37 +6,52 @@ namespace RainbowDrive\Api;
 
 use RainbowDrive\Core\ApiCode;
 use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\Http\Request;
+use RainbowDrive\Http\Response;
 
 final class ApiHelper
 {
-    public static function respond(int $code, string $msg, mixed $data = null): never
+    public static function applyCors(array $conf, Request $request): ?Response
     {
-        if (!headers_sent()) {
-            header('Content-Type: application/json; charset=UTF-8');
-            header('Cache-Control: no-store');
+        $origin = trim($request->header('Origin'));
+        $referer = trim($request->header('Referer'));
+        $allowed = self::allowedHosts($conf);
+        if ($origin !== '') {
+            $host = self::extractHost($origin);
+            if ($allowed !== [] && !in_array($host, $allowed, true)) {
+                return self::errorResponse(ApiCode::ERROR->value, '来源域名不在白名单中');
+            }
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+            header('Access-Control-Allow-Headers: Authorization, Content-Type');
+            header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+            header('Access-Control-Max-Age: 86400');
+            if ($request->method === 'OPTIONS') {
+                return Response::empty(204);
+            }
+        } elseif ($referer !== '' && $allowed !== []) {
+            $host = self::extractHost($referer);
+            if (!in_array($host, $allowed, true)) {
+                return self::errorResponse(ApiCode::ERROR->value, '来源域名不在白名单中');
+            }
         }
-        echo json_encode(
-            ['code' => $code, 'msg' => $msg, 'data' => $data],
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
-        );
-        exit;
+        return null;
     }
 
-    public static function success(mixed $data = null): never
+    public static function errorResponse(int $code, string $msg): Response
     {
-        self::respond(ApiCode::OK->value, 'ok', $data);
+        return Response::json(['code' => $code, 'msg' => $msg, 'data' => null]);
     }
 
-    public static function error(int $code, string $msg): never
+    public static function successResponse(mixed $data): Response
     {
-        self::respond($code, $msg, null);
+        return Response::json(['code' => ApiCode::OK->value, 'msg' => 'ok', 'data' => $data]);
     }
 
-    public static function readParams(): array
+    public static function readParams(Request $request): array
     {
-        $params = array_merge($_GET, $_POST);
-        $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
-        if (strpos($contentType, 'application/json') !== false) {
+        $params = array_merge($request->query, $request->post);
+        if (str_contains(strtolower($request->header('Content-Type')), 'application/json')) {
             $raw = file_get_contents('php://input');
             if (is_string($raw) && $raw !== '') {
                 $decoded = json_decode($raw, true);
@@ -48,100 +63,9 @@ final class ApiHelper
         return $params;
     }
 
-    public static function applyCors(array $conf): void
-    {
-        $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
-        $referer = trim((string) ($_SERVER['HTTP_REFERER'] ?? ''));
-        $allowed = self::allowedHosts($conf);
-        if ($origin !== '') {
-            $host = self::extractHost($origin);
-            if ($allowed !== [] && !in_array($host, $allowed, true)) {
-                self::error(ApiCode::ERROR->value, '来源域名不在白名单中');
-            }
-            header('Access-Control-Allow-Origin: ' . $origin);
-            header('Vary: Origin');
-            header('Access-Control-Allow-Headers: Authorization, Content-Type');
-            header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-            header('Access-Control-Max-Age: 86400');
-            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
-                http_response_code(204);
-                exit;
-            }
-        } elseif ($referer !== '' && $allowed !== []) {
-            $host = self::extractHost($referer);
-            if (!in_array($host, $allowed, true)) {
-                self::error(ApiCode::ERROR->value, '来源域名不在白名单中');
-            }
-        }
-    }
-
     public static function fail(string $message, int $code = ApiCode::ERROR->value): never
     {
         throw new CloudApiException($message, $code);
-    }
-
-    public static function text(array $params, string $key, string $default = ''): string
-    {
-        if (!array_key_exists($key, $params) || is_array($params[$key]) || is_object($params[$key])) {
-            return $default;
-        }
-        return trim((string) $params[$key]);
-    }
-
-    public static function int(array $params, string $key, int $default = 0): int
-    {
-        if (!array_key_exists($key, $params) || is_array($params[$key]) || is_object($params[$key])) {
-            return $default;
-        }
-        return intval($params[$key]);
-    }
-
-    public static function ids(array $params, string $key): array
-    {
-        if (!isset($params[$key])) {
-            return [];
-        }
-        $raw = $params[$key];
-        if (is_string($raw)) {
-            $raw = explode(',', $raw);
-        }
-        if (!is_array($raw)) {
-            return [];
-        }
-        $ids = [];
-        foreach ($raw as $value) {
-            if (is_array($value) || is_object($value)) {
-                continue;
-            }
-            $id = intval($value);
-            if ($id > 0) {
-                $ids[$id] = $id;
-            }
-        }
-        return array_values($ids);
-    }
-
-    public static function pagination(array $params, int $defaultLimit = 20, int $maxLimit = 100): array
-    {
-        $page = max(1, self::int($params, 'page', 1));
-        $limit = self::int($params, 'limit', $defaultLimit);
-        if ($limit < 1) {
-            $limit = $defaultLimit;
-        }
-        if ($limit > $maxLimit) {
-            $limit = $maxLimit;
-        }
-        return [$page, $limit, ($page - 1) * $limit];
-    }
-
-    public static function requireParam(array $params, string $key, string $label, bool $isInt = false): void
-    {
-        if (!array_key_exists($key, $params) || is_array($params[$key]) || is_object($params[$key]) || trim((string) $params[$key]) === '') {
-            self::fail($label . '不能为空', ApiCode::INVALID_PARAM->value);
-        }
-        if ($isInt && intval($params[$key]) <= 0) {
-            self::fail($label . '无效', ApiCode::INVALID_PARAM->value);
-        }
     }
 
     private static function allowedHosts(array $conf): array

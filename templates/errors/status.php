@@ -21,6 +21,8 @@ return static function (array $data): void {
     $tips = is_array($data['tips'] ?? null) ? $data['tips'] : [];
     $actions = is_array($data['actions'] ?? null) ? $data['actions'] : [];
     $compact = !empty($data['compact']);
+    $redirect = (string) ($data['redirect'] ?? '');
+    $redirectDelay = max(0, (int) ($data['redirectDelay'] ?? 3));
     $bodyClass = (string) ($data['bodyClass'] ?? '');
     $pageTitle = (string) ($data['pageTitle'] ?? $title);
     $assetPrefix = $basePath . 'assets/';
@@ -34,9 +36,17 @@ return static function (array $data): void {
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="format-detection" content="telephone=no">
   <title><?= View::e($pageTitle) ?></title>
+  <?php if ($redirect !== ''): ?>
+  <meta http-equiv="refresh" content="<?= $redirectDelay ?>;url=<?= View::e($redirect) ?>">
+  <?php endif; ?>
   <script src="<?= View::e(Asset::url('js/theme-init.js', $assetPrefix)) ?>"></script>
   <link href="<?= View::e(Asset::cdn('font_awesome_css')) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/codebase-theme.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/tokens.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/layout.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/components.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/controls.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/dark.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/theme/responsive.css', $assetPrefix)) ?>" rel="stylesheet">
   <link href="<?= View::e(Asset::url('css/status-page.css', $assetPrefix)) ?>" rel="stylesheet">
 </head>
 <body class="<?= View::e($bodyClass) ?>">
@@ -88,6 +98,10 @@ return static function (array $data): void {
 
             <?php if ($message !== ''): ?>
             <p class="cb-status-message"><?= View::e($message) ?></p>
+            <?php endif; ?>
+
+            <?php if ($redirect !== ''): ?>
+            <p class="cb-status-message">页面将在 <?= $redirectDelay ?> 秒后自动跳转，若未自动跳转请点击下方按钮。</p>
             <?php endif; ?>
 
             <?php if ($richHtml !== ''): ?>

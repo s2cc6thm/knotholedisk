@@ -9,7 +9,7 @@ use RainbowDrive\Security\LoginRateLimiter;
 
 final class WebDavAuthService
 {
-    private const REALM = 'Basic realm="WebDAV", charset="UTF-8"';
+    public const REALM = 'Basic realm="WebDAV", charset="UTF-8"';
     private const SCOPE = 'webdav';
 
     public function __construct(
@@ -37,8 +37,7 @@ final class WebDavAuthService
             FileLimits::WEBDAV_RATE_LIMIT_ATTEMPTS,
             FileLimits::WEBDAV_RATE_LIMIT_WINDOW_SECONDS
         )) {
-            header('WWW-Authenticate: ' . self::REALM);
-            return ['status' => 429, 'message' => 'Too many authentication attempts'];
+            return ['status' => 429, 'message' => 'Too many authentication attempts', 'realm' => self::REALM];
         }
         $account = $username === '' ? false : $this->accounts->findEnabledByUsername($username);
         if (is_array($account) && password_verify($password, (string) $account['password_hash'])) {
@@ -58,7 +57,6 @@ final class WebDavAuthService
                 FileLimits::WEBDAV_RATE_LIMIT_WINDOW_SECONDS
             );
         }
-        header('WWW-Authenticate: ' . self::REALM);
-        return ['status' => 401];
+        return ['status' => 401, 'realm' => self::REALM];
     }
 }

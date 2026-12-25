@@ -195,11 +195,4 @@
             }
         }
     });
-
-    window.bindSocial = bindSocial;
-    window.unbindSocial = unbindSocial;
-    window.sendBindCode = sendBindCode;
-    window.sendUnbindCode = sendUnbindCode;
-    window.startBindCountdown = startBindCountdown;
-    window.startUnbindCountdown = startUnbindCountdown;
 })(window, document, window.jQuery);

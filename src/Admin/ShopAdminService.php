@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminShopInput;
+use RainbowDrive\Billing\ShopProductRecord;
 use RainbowDrive\Database\ConnectionInterface;
 
 final class ShopAdminService
@@ -15,28 +17,32 @@ final class ShopAdminService
     public function products(): array
     {
         $rows = $this->db->getAll('SELECT * FROM pre_shop_product ORDER BY sort DESC,id DESC');
-        return is_array($rows) ? $rows : [];
+        $records = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $records[] = ShopProductRecord::fromRow($row);
+        }
+        return $records;
     }
 
-    public function findProduct(int $id): ?array
+    public function findProduct(int $id): ?ShopProductRecord
     {
         if ($id <= 0) {
             return null;
         }
         $row = $this->db->getRow('SELECT * FROM pre_shop_product WHERE id=:id LIMIT 1', [':id' => $id]);
-        return is_array($row) ? $row : null;
+        return is_array($row) ? ShopProductRecord::fromRow($row) : null;
     }
 
-    public function handlePost(array $post): array
+    public function handlePost(AdminShopInput $input): array
     {
-        $action = (string) ($post['action'] ?? '');
+        $action = $input->action;
         if ($action === 'save_product') {
-            $id = intval($post['id'] ?? 0);
-            $type = (string) ($post['product_type'] ?? 'storage');
-            $storage = max(0, floatval($post['storage_mb'] ?? 0));
-            $traffic = max(0, floatval($post['traffic_mb'] ?? 0));
-            $price = floatval($post['price'] ?? 0);
-            $title = trim((string) ($post['title'] ?? ''));
+            $id = $input->id;
+            $type = $input->productType;
+            $storage = max(0.0, $input->storageMb);
+            $traffic = max(0.0, $input->trafficMb);
+            $price = $input->price;
+            $title = trim($input->title);
             if (!in_array($type, ['storage', 'traffic', 'both'], true)
                 || $title === ''
                 || $price < 0
@@ -47,13 +53,13 @@ final class ShopAdminService
             }
             $data = [
                 ':title' => $title,
-                ':description' => trim((string) ($post['description'] ?? '')),
+                ':description' => trim($input->description),
                 ':type' => $type,
                 ':storage' => intval($storage * 1048576),
                 ':traffic' => intval($traffic * 1048576),
                 ':price' => number_format($price, 2, '.', ''),
-                ':sort' => intval($post['sort'] ?? 0),
-                ':status' => isset($post['status']) ? 1 : 0,
+                ':sort' => $input->sort,
+                ':status' => $input->status ? 1 : 0,
             ];
             if ($id > 0) {
                 $params = $data + [':id' => $id];
@@ -72,7 +78,7 @@ final class ShopAdminService
                 : ['ok' => false, 'msg' => '保存失败，请稍后重试。'];
         }
         if ($action === 'delete_product') {
-            $result = $this->db->exec('DELETE FROM pre_shop_product WHERE id=:id', [':id' => intval($post['id'] ?? 0)]);
+            $result = $this->db->exec('DELETE FROM pre_shop_product WHERE id=:id', [':id' => $input->id]);
             return $result !== false
                 ? ['ok' => true, 'msg' => '套餐已删除。']
                 : ['ok' => false, 'msg' => '删除失败，请稍后重试。'];

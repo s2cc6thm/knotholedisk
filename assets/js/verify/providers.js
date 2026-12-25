@@ -1,7 +1,7 @@
 (function (window, document) {
     'use strict';
 
-    window.KD = window.KD || {};
+    const KD = window.KD = window.KD || {};
 
     const scriptPromises = {};
 
@@ -33,12 +33,6 @@
             }
         }
     };
-
-    function clearNode(node) {
-        while (node.firstChild) {
-            node.removeChild(node.firstChild);
-        }
-    }
 
     function isEnabled(config) {
         return !!(config && config.enabled && config.provider && PROVIDERS[config.provider]);
@@ -157,7 +151,7 @@
                         instance.destroy();
                     }
                 } catch (e) {}
-                clearNode(holder);
+                KD.clearNode(holder);
             };
             if (typeof instance.onReady === 'function') {
                 instance.onReady(function () {
@@ -229,7 +223,7 @@
                     instance.hide();
                 }
             } catch (e) {}
-            clearNode(holder);
+            KD.clearNode(holder);
         };
         if (instance && typeof instance.on === 'function') {
             instance.on('ready', function () {
@@ -251,7 +245,7 @@
     }
 
     window.KD.verify = {
-        clearNode: clearNode,
+        clearNode: KD.clearNode,
         isEnabled: isEnabled,
         loadScript: loadScript,
         render: render

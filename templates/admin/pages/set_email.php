@@ -123,7 +123,7 @@ return static function (array $data): void {
                         <option value="30">30天前</option>
                         <option value="90">90天前</option>
                     </select>
-                    <button type="button" onclick="cleanupCodes()"><i class="fa fa-trash"></i> 清理过期记录</button>
+                    <button type="button" data-cleanup-codes><i class="fa fa-trash"></i> 清理过期记录</button>
                 </div>
             </div>
             <div class="guide-card">

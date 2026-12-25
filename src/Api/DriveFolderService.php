@@ -4,41 +4,51 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Api;
 
+use Throwable;
 use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\Logger;
 use RainbowDrive\File\FileLifecycleService;
 use RainbowDrive\File\FileLimits;
+use RainbowDrive\File\FileRecord;
 use RainbowDrive\File\FileRepository;
 use RainbowDrive\File\FileShareService;
+use RainbowDrive\File\FileShareUpdate;
+use RainbowDrive\File\FolderPathNode;
+use RainbowDrive\File\FolderRecord;
 use RainbowDrive\File\FileWriteRepository;
 use RainbowDrive\File\FolderRepository;
 use RainbowDrive\User\QuotaResource;
-use Throwable;
 
 final class DriveFolderService
 {
-    public function __construct(
-        private DriveContext $ctx,
-        private FileRepository $files,
-        private FileWriteRepository $writes,
-        private FolderRepository $folders,
-        private FileLifecycleService $lifecycle,
-        private FileShareService $share
-    ) {
+    private FileRepository $files;
+    private FileWriteRepository $writes;
+    private FolderRepository $folders;
+    private FileLifecycleService $lifecycle;
+    private FileShareService $share;
+
+    public function __construct(private DriveContext $ctx)
+    {
+        $this->files = $ctx->files;
+        $this->writes = $ctx->writes;
+        $this->folders = $ctx->folders;
+        $this->lifecycle = $ctx->lifecycle;
+        $this->share = $ctx->share;
     }
 
     public function deleteFolderRecursive(int $folderId, int &$fileCount, int &$folderCount): void
     {
-        $this->ctx->folderRow($folderId);
+        $this->ctx->access->folderRow($folderId);
         $result = $this->lifecycle->softDeleteFolder($folderId, $this->ctx->uid(), $this->ctx->uid(), 'user');
         $fileCount += (int) $result['files'];
         $folderCount += (int) $result['folders'];
     }
 
-    public function folderList(array $params): array
+    public function folderList(ApiInput $params): array
     {
         $uid = $this->ctx->uid();
-        $parentId = max(0, ApiHelper::int($params, 'parent_id', 0));
-        $kw = ApiHelper::text($params, 'kw', '');
+        $parentId = max(0, $params->int('parent_id', 0));
+        $kw = $params->text('kw', '');
         if (mb_strlen($kw, 'UTF-8') > FileLimits::SEARCH_KEYWORD_MAX_LENGTH) {
             ApiHelper::fail('搜索关键词过长', ApiCode::INVALID_PARAM->value);
         }
@@ -47,25 +57,26 @@ final class DriveFolderService
             $rows = $this->folders->search($uid, $kw);
         } else {
             if ($parentId > 0) {
-                $this->ctx->assertFolder($parentId);
-                $path = $this->ctx->folderPath($parentId);
+                $this->ctx->access->assertFolder($parentId);
+                $path = $this->ctx->access->folderPath($parentId);
             }
             $rows = $this->folders->listByParent($uid, $parentId);
         }
         $folders = [];
         foreach ($rows as $row) {
-            $folders[] = $this->ctx->formatFolder($row);
+            $folders[] = $this->ctx->formatter->formatFolder($row);
         }
-        return ['parent_id' => $parentId, 'keyword' => $kw, 'path' => $path, 'folders' => $folders];
+        $pathItems = array_map(static fn (FolderPathNode $node): array => $node->toArray(), $path);
+        return ['parent_id' => $parentId, 'keyword' => $kw, 'path' => $pathItems, 'folders' => $folders];
     }
 
-    public function folderCreate(array $params): array
+    public function folderCreate(ApiInput $params): array
     {
         $uid = $this->ctx->uid();
-        $name = $this->ctx->validateName(ApiHelper::text($params, 'name', ''), '文件夹名称');
-        $parentId = max(0, ApiHelper::int($params, 'parent_id', 0));
-        $this->ctx->assertFolder($parentId);
-        if (is_array($this->folders->findByName($uid, $parentId, $name))) {
+        $name = DriveNameValidator::validate($params->text('name', ''), '文件夹名称');
+        $parentId = max(0, $params->int('parent_id', 0));
+        $this->ctx->access->assertFolder($parentId);
+        if ($this->folders->findByName($uid, $parentId, $name) !== null) {
             ApiHelper::fail('同名文件夹已存在', ApiCode::ERROR->value);
         }
         $id = $this->folders->insert($uid, $parentId, $name);
@@ -73,32 +84,31 @@ final class DriveFolderService
             ApiHelper::fail('创建失败', ApiCode::INTERNAL_ERROR->value);
         }
         $this->ctx->logAction('create_folder', "Created folder {$name} under {$parentId}");
-        return $this->ctx->formatFolder($this->ctx->folderRow($id));
+        return $this->ctx->formatter->formatFolder($this->ctx->access->folderRow($id));
     }
 
-    public function folderRename(array $params): array
+    public function folderRename(ApiInput $params): array
     {
         $uid = $this->ctx->uid();
-        $folderId = ApiHelper::int($params, 'folder_id', 0);
+        $folderId = $params->int('folder_id', 0);
         if ($folderId <= 0) {
             ApiHelper::fail('folder_id 不能为空', ApiCode::INVALID_PARAM->value);
         }
-        $folder = $this->ctx->folderRow($folderId);
-        $newName = $this->ctx->validateName(ApiHelper::text($params, 'new_name', ''), '新名称');
-        if (is_array($this->folders->findByName($uid, intval($folder['parent_id']), $newName, $folderId))) {
+        $folder = $this->ctx->access->folderRow($folderId);
+        $newName = DriveNameValidator::validate($params->text('new_name', ''), '新名称');
+        if ($this->folders->findByName($uid, $folder->parentId, $newName, $folderId) !== null) {
             ApiHelper::fail('同名文件夹已存在', ApiCode::ERROR->value);
         }
         if (!$this->folders->updateName($folderId, $uid, $newName)) {
             ApiHelper::fail('重命名失败', ApiCode::INTERNAL_ERROR->value);
         }
         $this->ctx->logAction('rename_folder', "Renamed folder {$folderId} to {$newName}");
-        $folder['name'] = $newName;
-        return $this->ctx->formatFolder($folder);
+        return $this->ctx->formatter->formatFolder(FolderRecord::fromRow(array_merge($folder->toRow(), ['name' => $newName])));
     }
 
-    public function folderDelete(array $params): array
+    public function folderDelete(ApiInput $params): array
     {
-        $folderId = ApiHelper::int($params, 'folder_id', 0);
+        $folderId = $params->int('folder_id', 0);
         if ($folderId <= 0) {
             ApiHelper::fail('folder_id 不能为空', ApiCode::INVALID_PARAM->value);
         }
@@ -118,44 +128,45 @@ final class DriveFolderService
             if ($e instanceof CloudApiException) {
                 throw $e;
             }
+            Logger::error('Folder delete failed: ' . $e->getMessage());
             ApiHelper::fail('删除失败', ApiCode::INTERNAL_ERROR->value);
         }
         $this->ctx->logAction('delete_folder', "Deleted folder {$folderId}");
         return ['deleted_files' => $fileCount, 'deleted_folders' => $folderCount];
     }
 
-    public function folderSort(array $params): array
+    public function folderSort(ApiInput $params): array
     {
-        $folderId = ApiHelper::int($params, 'folder_id', 0);
+        $folderId = $params->int('folder_id', 0);
         if ($folderId <= 0) {
             ApiHelper::fail('folder_id 不能为空', ApiCode::INVALID_PARAM->value);
         }
-        $sort = ApiHelper::int($params, 'sort', 0);
+        $sort = $params->int('sort', 0);
         if ($sort < FileLimits::FOLDER_SORT_MIN || $sort > FileLimits::FOLDER_SORT_MAX) {
             ApiHelper::fail('sort 必须在 1-999 之间', ApiCode::INVALID_PARAM->value);
         }
-        $this->ctx->folderRow($folderId);
+        $this->ctx->access->folderRow($folderId);
         if (!$this->folders->updateSort($folderId, $this->ctx->uid(), $sort)) {
             ApiHelper::fail('排序设置失败', ApiCode::INTERNAL_ERROR->value);
         }
         return ['folder_id' => $folderId, 'sort' => $sort];
     }
 
-    public function folderMove(array $params): array
+    public function folderMove(ApiInput $params): array
     {
         $uid = $this->ctx->uid();
-        $targetFolderId = max(0, ApiHelper::int($params, 'target_folder_id', 0));
-        $folderIds = ApiHelper::ids($params, 'folder_ids');
-        $fileIds = ApiHelper::ids($params, 'file_ids');
+        $targetFolderId = max(0, $params->int('target_folder_id', 0));
+        $folderIds = $params->ids('folder_ids');
+        $fileIds = $params->ids('file_ids');
         if (!$folderIds && !$fileIds) {
             ApiHelper::fail('请提供 folder_ids 或 file_ids', ApiCode::INVALID_PARAM->value);
         }
-        $this->ctx->assertFolder($targetFolderId);
+        $this->ctx->access->assertFolder($targetFolderId);
         if ($targetFolderId > 0 && in_array($targetFolderId, $folderIds, true)) {
             ApiHelper::fail('不能移动到自身', ApiCode::ERROR->value);
         }
         foreach ($folderIds as $fid) {
-            $this->ctx->folderRow($fid);
+            $this->ctx->access->folderRow($fid);
             if ($targetFolderId > 0 && $this->folders->isAncestor($uid, $fid, $targetFolderId)) {
                 ApiHelper::fail('不能移动到子文件夹中', ApiCode::ERROR->value);
             }
@@ -169,10 +180,10 @@ final class DriveFolderService
         $movedFiles = 0;
         foreach ($fileIds as $fid) {
             $row = $this->files->findActiveById($fid, $uid);
-            if (!is_array($row)) {
+            if ($row === null) {
                 continue;
             }
-            $name = $this->files->uniqueFileName($uid, $targetFolderId, (string) $row['name']);
+            $name = $this->files->uniqueFileName($uid, $targetFolderId, $row->name);
             if ($this->writes->updateFolderAndName($fid, $uid, $targetFolderId, $name)) {
                 $movedFiles++;
             }
@@ -181,38 +192,38 @@ final class DriveFolderService
         return ['moved_folders' => $movedFolders, 'moved_files' => $movedFiles];
     }
 
-    public function folderShareGet(array $params): array
+    public function folderShareGet(ApiInput $params): array
     {
-        $folderId = ApiHelper::int($params, 'folder_id', 0);
+        $folderId = $params->int('folder_id', 0);
         if ($folderId <= 0) {
             ApiHelper::fail('folder_id 不能为空', ApiCode::INVALID_PARAM->value);
         }
-        $folder = $this->share->ensureFolderShareKey($this->ctx->folderRow($folderId));
-        return $this->ctx->formatFolder($folder, true);
+        $folder = $this->share->ensureFolderShareKey($this->ctx->access->folderRow($folderId));
+        return $this->ctx->formatter->formatFolder($folder, true);
     }
 
-    public function folderShareSet(array $params): array
+    public function folderShareSet(ApiInput $params): array
     {
-        $folderId = ApiHelper::int($params, 'folder_id', 0);
+        $folderId = $params->int('folder_id', 0);
         if ($folderId <= 0) {
             ApiHelper::fail('folder_id 不能为空', ApiCode::INVALID_PARAM->value);
         }
-        $folder = $this->ctx->folderRow($folderId);
-        return $this->ctx->formatFolder($this->share->updateFolderShare($folder, $params), true);
+        $folder = $this->ctx->access->folderRow($folderId);
+        return $this->ctx->formatter->formatFolder($this->share->updateFolderShare($folder, FileShareUpdate::fromArray($params->all())), true);
     }
 
-    public function shareList(array $params): array
+    public function shareList(ApiInput $params): array
     {
         $uid = $this->ctx->uid();
         $files = $this->files->listShared($uid, FileLimits::SHARE_LIST_LIMIT);
         $folderRows = $this->folders->listShared($uid, FileLimits::SHARE_LIST_LIMIT);
         $fileList = [];
         foreach ($files as $row) {
-            $fileList[] = $this->ctx->formatFile($row);
+            $fileList[] = $this->ctx->formatter->formatFile($row);
         }
         $folderList = [];
         foreach ($folderRows as $row) {
-            $folderList[] = $this->ctx->formatFolder($row, true);
+            $folderList[] = $this->ctx->formatter->formatFolder($row, true);
         }
         return ['files' => $fileList, 'folders' => $folderList];
     }
@@ -227,14 +238,19 @@ final class DriveFolderService
             $path = [];
         } else {
             if ($parentId > 0) {
-                $this->ctx->assertFolder($parentId);
+                $this->ctx->access->assertFolder($parentId);
             }
             $folders = $this->folders->listByParent($uid, $parentId);
             $files = $this->files->listActiveInFolder($uid, $parentId);
-            $path = $parentId > 0 ? $this->ctx->folderPath($parentId) : [];
+            $path = $parentId > 0 ? $this->ctx->access->folderPath($parentId) : [];
         }
         $user = $this->ctx->userrow() ?: [];
-        $quota = $this->ctx->quota->checkQuota($user, false, QuotaResource::ALL, 0);
-        return ['folders' => $folders ?: [], 'files' => $files ?: [], 'path' => $path, 'quota' => $quota];
+        $quota = $this->ctx->quota->evaluateQuota($user, false, QuotaResource::ALL, 0)->toArray();
+        return [
+            'folders' => array_map(static fn (FolderRecord $folder): array => $folder->toRow(), $folders),
+            'files' => array_map(static fn (FileRecord $file): array => $file->toRow(), $files),
+            'path' => array_map(static fn (FolderPathNode $node): array => $node->toArray(), $path),
+            'quota' => $quota,
+        ];
     }
 }

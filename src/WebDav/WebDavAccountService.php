@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace RainbowDrive\WebDav;
 
+use RuntimeException;
 use InvalidArgumentException;
 use RainbowDrive\File\FileLimits;
 use RainbowDrive\File\FolderRepository;
-use RuntimeException;
 
 final class WebDavAccountService
 {
@@ -28,19 +28,19 @@ final class WebDavAccountService
         $folders = $this->folders->listAllForLabel($this->uid);
         $map = [];
         foreach ($folders as $folder) {
-            $map[intval($folder['folder_id'])] = $folder;
+            $map[intval($folder->folderId)] = $folder;
         }
         $options = [];
         foreach ($folders as $folder) {
-            $parts = [(string) $folder['name']];
-            $parentId = intval($folder['parent_id']);
+            $parts = [(string) $folder->name];
+            $parentId = intval($folder->parentId);
             $guard = 0;
             while ($parentId > 0 && isset($map[$parentId]) && $guard < FileLimits::FOLDER_PATH_MAX_DEPTH) {
-                array_unshift($parts, (string) $map[$parentId]['name']);
-                $parentId = intval($map[$parentId]['parent_id']);
+                array_unshift($parts, $map[$parentId]->name);
+                $parentId = $map[$parentId]->parentId;
                 $guard++;
             }
-            $options[] = ['folder_id' => intval($folder['folder_id']), 'label' => implode('/', $parts)];
+            $options[] = ['folder_id' => intval($folder->folderId), 'label' => implode('/', $parts)];
         }
         return $options;
     }
@@ -52,7 +52,7 @@ final class WebDavAccountService
         if ($name === '' || $nameLength > FileLimits::WEBDAV_NAME_MAX_LENGTH) {
             throw new InvalidArgumentException('请填写名称并选择有效的同步目录。');
         }
-        if ($rootFolderId < 0 || ($rootFolderId > 0 && !is_array($this->folders->findById($rootFolderId, $this->uid)))) {
+        if ($rootFolderId < 0 || ($rootFolderId > 0 && $this->folders->findById($rootFolderId, $this->uid) === null)) {
             throw new InvalidArgumentException('请填写名称并选择有效的同步目录。');
         }
         $password = bin2hex(random_bytes(FileLimits::WEBDAV_PASSWORD_BYTES));

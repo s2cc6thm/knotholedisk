@@ -28,7 +28,7 @@
         }
     }
 
-    window.togglePreview = function () {
+    function togglePreview() {
         const previewPanel = document.getElementById('previewPanel');
         const content = document.querySelector('.file-view-content');
         const previewBtn = document.getElementById('previewBtn');
@@ -43,9 +43,9 @@
             previewBtn.classList.toggle('btn-primary', !previewVisible);
             previewBtn.classList.toggle('btn-secondary', previewVisible);
         }
-    };
+    }
 
-    window.copyLink = function (inputId) {
+    function copyLink(inputId) {
         const input = document.getElementById(inputId);
         if (!input) return;
         const value = input.value;
@@ -58,23 +58,23 @@
             return;
         }
         fallbackCopy(input);
-    };
+    }
 
     function bindActions() {
         const previewBtn = document.getElementById('previewBtn');
         if (previewBtn) {
             previewBtn.addEventListener('click', function () {
-                window.togglePreview();
+                togglePreview();
             });
         }
         document.querySelectorAll('.btn-close-preview').forEach(function (button) {
             button.addEventListener('click', function () {
-                window.togglePreview();
+                togglePreview();
             });
         });
         document.querySelectorAll('.btn-copy-link').forEach(function (button) {
             button.addEventListener('click', function () {
-                window.copyLink(button.getAttribute('data-target') || '');
+                copyLink(button.getAttribute('data-target') || '');
             });
         });
         const closeButton = document.getElementById('closeFileView');

@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\ShopFormatter;
 use RainbowDrive\Support\View;
 
@@ -75,7 +74,7 @@ return static function (array $data): void {
                         <td>
                             <div class="inline-action">
                                 <a class="btn btn-xs btn-default" href="?edit=<?= intval($p['id'] ?? 0) ?>">编辑</a>
-                                <form method="post" onsubmit="return confirm('确定删除？')">
+                                <form method="post" data-confirm="确定删除？">
                                     <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                                     <input type="hidden" name="action" value="delete_product">
                                     <input type="hidden" name="id" value="<?= intval($p['id'] ?? 0) ?>">

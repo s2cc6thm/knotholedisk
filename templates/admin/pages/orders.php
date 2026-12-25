@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\ShopFormatter;
 use RainbowDrive\Support\View;
 
@@ -63,7 +62,7 @@ return static function (array $data): void {
                                     <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                                     <input type="hidden" name="action" value="approve">
                                     <input type="hidden" name="id" value="<?= intval($o['id'] ?? 0) ?>">
-                                    <button class="btn btn-xs btn-success" onclick="return confirm('确认已收款并发放配额？')">通过并发放</button>
+                                    <button class="btn btn-xs btn-success" data-confirm="确认已收款并发放配额？">通过并发放</button>
                                 </form>
                                 <form method="post" class="reject-form">
                                     <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">

@@ -1,3 +1,4 @@
+/* 网盘页面多端响应式布局样式 */
 @media (max-width: 639.98px) {
   .drive-manage-card {
     padding: 16px;
@@ -180,8 +181,67 @@
   }
 
   #drive-ui-v2 .disk-table tbody td:first-child, #drive-ui-v2 .disk-table thead th:first-child {
-    width: 34px;
-    padding-left: 10px;
+    width: 50px;
+    padding-left: 8px;
+    padding-right: 2px;
+  }
+
+  #drive-ui-v2 .disk-table tbody td:nth-child(2), #drive-ui-v2 .disk-table thead th:nth-child(2) {
+    padding-left: 6px;
+  }
+
+  #drive-ui-v2 .disk-table .drive-select-cell {
+    display: table-cell;
+  }
+
+  #drive-ui-v2 .disk-table .drive-select-inner {
+    gap: 4px;
+  }
+
+  #drive-ui-v2 .disk-table .drive-drag-handle {
+    width: 18px;
+  }
+
+  #drive-ui-v2 .disk-table thead {
+    display: table-header-group;
+  }
+
+  #drive-ui-v2 .disk-table thead tr {
+    display: table-row;
+  }
+
+  #drive-ui-v2 .disk-table thead th {
+    display: table-cell;
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+
+  #drive-ui-v2 .disk-table thead th:first-child {
+    text-align: left;
+  }
+
+  #drive-ui-v2 .disk-table #check-all {
+    display: inline-block;
+    visibility: visible;
+    opacity: 1;
+    position: relative;
+    z-index: 1;
+  }
+
+  #drive-ui-v2 .disk-table tbody tr.empty-row td {
+    display: table-cell;
+    width: auto;
+    padding: 0;
+  }
+
+  #drive-ui-v2 .disk-table .empty-state {
+    min-height: 130px;
+    padding: 32px 12px;
+  }
+
+  #drive-ui-v2 .disk-table .empty-state span {
+    max-width: 280px;
+    line-height: 1.5;
   }
 
   #drive-ui-v2 .disk-table tbody td:last-child, #drive-ui-v2 .disk-table thead th:last-child {

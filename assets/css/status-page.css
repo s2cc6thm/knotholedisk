@@ -1,3 +1,4 @@
+/* 系统状态与错误提示页面样式 */
 body.is-status #cb-main {
   display: flex;
   flex-direction: column;

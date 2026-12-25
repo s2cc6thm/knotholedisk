@@ -105,11 +105,6 @@ final class UpdateConfig
         ];
     }
 
-    public static function defaultDownloadMirrors(): array
-    {
-        return self::DEFAULT_DOWNLOAD_MIRRORS;
-    }
-
     public static function isValidOfficialReleaseUrl(string $url, ?string $repo = null): bool
     {
         $repoName = trim($repo ?? self::repo(), '/');

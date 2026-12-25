@@ -8,7 +8,7 @@
             submitBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> ' + loadingText);
             $.ajax({
                 type: 'POST',
-                url: 'set_email.php',
+                url: './set.php?mode=email',
                 data: buildData.call(this),
                 dataType: 'json',
                 success: function (response) {
@@ -42,7 +42,7 @@
             submitBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> 发送中...');
             $.ajax({
                 type: 'POST',
-                url: 'set_email.php',
+                url: './set.php?mode=email',
                 data: { action: 'test_email', test_email: testEmail, csrf_token: $('#emailConfigForm input[name="csrf_token"]').val() },
                 dataType: 'json',
                 success: function (response) {
@@ -65,13 +65,13 @@
         layer.confirm('确定要清理 ' + days + ' 天前的过期验证码记录吗？', { icon: 3, title: '提示' }, function (index) {
             $.ajax({
                 type: 'POST',
-                url: 'set_email.php',
+                url: './set.php?mode=email',
                 data: { action: 'cleanup_codes', days: days, csrf_token: $('#emailConfigForm input[name="csrf_token"]').val() },
                 dataType: 'json',
                 success: function (response) {
-                    if (response.code === 0) {
+                    if (Number(response.code) === 0) {
                         layer.msg(response.msg, { icon: 1 }, function () {
-                            location.reload();
+                            window.location.reload();
                         });
                     } else {
                         layer.msg('清理失败: ' + response.msg, { icon: 2 });
@@ -84,5 +84,13 @@
             layer.close(index);
         });
     }
-    window.cleanupCodes = cleanupCodes;
+    document.addEventListener('click', function (event) {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) {
+            return;
+        }
+        if (target.closest('[data-cleanup-codes]')) {
+            cleanupCodes();
+        }
+    });
 })(window, document, window.jQuery);

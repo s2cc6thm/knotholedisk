@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Admin;
 
+use RainbowDrive\Admin\Input\AdminIpBanAddInput;
+use RainbowDrive\Admin\Input\AdminIpBanBulkInput;
+use RainbowDrive\Admin\Input\AdminIpBanQuery;
 use RainbowDrive\Database\ConnectionInterface;
 
 final class IpBanAdminService
@@ -12,9 +15,9 @@ final class IpBanAdminService
     {
     }
 
-    public function pageData(array $query): array
+    public function pageData(AdminIpBanQuery $query): array
     {
-        $kw = isset($query['kw']) ? trim((string) $query['kw']) : '';
+        $kw = $query->kw;
         $where = [];
         $params = [];
         if ($kw !== '') {
@@ -23,7 +26,7 @@ final class IpBanAdminService
             $params[':kw_reason'] = '%' . $kw . '%';
         }
         $sql = $where !== [] ? implode(' AND ', $where) : '1=1';
-        $page = isset($query['page']) ? intval($query['page']) : 1;
+        $page = $query->page;
         $pageSize = 20;
         $total = intval($this->db->getColumn("SELECT count(*) FROM pre_ip_ban WHERE {$sql}", $params));
         $pages = (int) ceil($total / $pageSize);
@@ -34,9 +37,8 @@ final class IpBanAdminService
         $list = [];
         if (is_array($rows)) {
             foreach ($rows as $row) {
-                $row['expired'] = $this->isExpired(isset($row['ban_end']) ? (string) $row['ban_end'] : null);
-                $row['remaining'] = $this->remainingLabel(isset($row['ban_end']) ? (string) $row['ban_end'] : null);
-                $list[] = $row;
+                $banEnd = isset($row['ban_end']) && (string) $row['ban_end'] !== '' ? (string) $row['ban_end'] : null;
+                $list[] = IpBanRecord::fromRow($row, $this->isExpired($banEnd), $this->remainingLabel($banEnd))->toArray();
             }
         }
         $today = date('Y-m-d');
@@ -56,11 +58,11 @@ final class IpBanAdminService
         ];
     }
 
-    public function add(array $input): array
+    public function add(AdminIpBanAddInput $input): array
     {
-        $ip = trim((string) ($input['ip'] ?? ''));
-        $remark = trim((string) ($input['remark'] ?? ''));
-        $expire = max(0, min(3650, intval($input['expire'] ?? 0)));
+        $ip = trim($input->ip);
+        $remark = trim($input->remark);
+        $expire = max(0, min(3650, $input->expire));
         if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP)) {
             return ['code' => -1, 'msg' => '请输入有效的 IP 地址', 'http' => 400];
         }
@@ -85,11 +87,11 @@ final class IpBanAdminService
         $this->db->exec('DELETE FROM pre_ip_ban WHERE id=:id', [':id' => $id]);
     }
 
-    public function deleteMany(array $ids): void
+    public function deleteMany(AdminIpBanBulkInput $input): void
     {
         $clean = [];
         $params = [];
-        foreach ($ids as $id) {
+        foreach ($input->ids as $id) {
             $value = intval($id);
             if ($value > 0 && !isset($clean[$value])) {
                 $clean[$value] = $value;

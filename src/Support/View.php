@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Support;
 
-use RainbowDrive\Core\App;
+use Throwable;
 use RuntimeException;
+use RainbowDrive\Core\App;
+use RainbowDrive\Http\Response;
 
 final class View
 {
@@ -26,15 +28,30 @@ final class View
         $renderer($data);
     }
 
-    public static function page(string $template, array $data = []): void
+    public static function capture(string $template, array $data = []): string
     {
-        $shared = self::sharedData($data);
-        self::render('layout/header', $shared);
-        self::render($template, $shared);
-        self::render('layout/footer', $shared);
+        ob_start();
+        try {
+            self::render($template, $data);
+            $output = ob_get_clean();
+            return is_string($output) ? $output : '';
+        } catch (Throwable $e) {
+            if (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            throw $e;
+        }
     }
 
-    public static function admin(string $template, array $data = []): void
+    public static function htmlPage(string $template, array $data = []): string
+    {
+        $shared = self::sharedData($data);
+        return self::capture('layout/header', $shared)
+            . self::capture($template, $shared)
+            . self::capture('layout/footer', $shared);
+    }
+
+    public static function htmlAdmin(string $template, array $data = []): string
     {
         $conf = App::hasDb() ? App::conf() : [];
         $shared = array_merge([
@@ -48,29 +65,25 @@ final class View
         ], $data);
         $shared['pageCss'] = self::normalizeAssets($shared['pageCss']);
         $shared['pageJs'] = self::normalizeAssets($shared['pageJs']);
-        self::render('admin/layout/header', $shared);
-        self::render($template, $shared);
-        self::render('admin/layout/footer', $shared);
+        return self::capture('admin/layout/header', $shared)
+            . self::capture($template, $shared)
+            . self::capture('admin/layout/footer', $shared);
     }
 
-    public static function toastRedirect(
+    public static function toastRedirectResponse(
         string $message,
         string $redirectUrl,
         int $icon = 1,
         int $durationMs = 900,
         string $assetPrefix = 'assets/'
-    ): never {
-        if (!headers_sent()) {
-            header('Content-Type: text/html; charset=UTF-8');
-        }
-        self::render('common/toast_redirect', [
+    ): Response {
+        return Response::html(self::capture('common/toast_redirect', [
             'message' => $message,
             'redirectUrl' => $redirectUrl,
             'icon' => $icon,
             'durationMs' => $durationMs,
             'assetPrefix' => $assetPrefix,
-        ]);
-        exit;
+        ]));
     }
 
     public static function e(mixed $value): string
@@ -78,7 +91,7 @@ final class View
         return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    public static function sharedData(array $data = []): array
+    private static function sharedData(array $data = []): array
     {
         $conf = App::hasDb() ? App::conf() : [];
         $nav = Navigation::build($conf);

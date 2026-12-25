@@ -10,22 +10,6 @@ final class ManifestSigner
 {
     public const ALGORITHM = 'ed25519';
 
-    public static function generateKeyPair(): array
-    {
-        if (!extension_loaded('sodium')) {
-            throw new RuntimeException(UpdateError::SODIUM_EXTENSION_MISSING);
-        }
-
-        $keypair = sodium_crypto_sign_keypair();
-        $publicKey = sodium_crypto_sign_publickey($keypair);
-        $secretKey = sodium_crypto_sign_secretkey($keypair);
-
-        return [
-            'public_key' => base64_encode($publicKey),
-            'private_key' => base64_encode($secretKey),
-        ];
-    }
-
     public static function canonicalPayload(array $manifest): string
     {
         $payload = $manifest;

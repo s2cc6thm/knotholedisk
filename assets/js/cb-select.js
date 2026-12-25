@@ -1,8 +1,15 @@
 (function (window, document) {
     'use strict';
+    const KD = window.KD = window.KD || {};
     let activeInstance = null;
-    const SVG_CHEVRON = '<svg class="cb-select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
-    const SVG_CHECK = '<svg class="cb-select-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+    const SVG_CHEVRON = '<svg class="cb-select-chevron" width="16" height="16" viewBox="0 0 24 24" ' +
+        'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" ' +
+        'stroke-linejoin="round" aria-hidden="true">' +
+        '<polyline points="6 9 12 15 18 9"></polyline></svg>';
+    const SVG_CHECK = '<svg class="cb-select-check" width="15" height="15" viewBox="0 0 24 24" ' +
+        'fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" ' +
+        'stroke-linejoin="round" aria-hidden="true">' +
+        '<polyline points="20 6 9 17 4 12"></polyline></svg>';
     function closeActive(restoreFocus) {
         if (!activeInstance) return;
         const inst = activeInstance;
@@ -274,5 +281,5 @@
     if (document.readyState !== 'loading') {
         initSelects(document);
     }
-    window.cbInitSelects = initSelects;
+    KD.cbInitSelects = initSelects;
 })(window, document);

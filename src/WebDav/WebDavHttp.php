@@ -10,12 +10,7 @@ final class WebDavHttp
 {
     public static function fail(int $status, string $message = ''): never
     {
-        http_response_code($status);
-        if ($message !== '') {
-            header('Content-Type: text/plain; charset=utf-8');
-            echo $message;
-        }
-        exit;
+        throw new WebDavException($status, $message);
     }
 
     public static function parseRequestPath(array $server): array

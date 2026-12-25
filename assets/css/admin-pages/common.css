@@ -1,3 +1,4 @@
+/* 管理后台通用辅助类与内联表单样式 */
 .admin-hidden {
   display: none;
 }
@@ -16,10 +17,6 @@
 
 .admin-required {
   color: #ef4444;
-}
-
-.modal-header-danger {
-  background: linear-gradient(135deg, #ef4444 0%, #f87171 100%);
 }
 
 .admin-help-tight {

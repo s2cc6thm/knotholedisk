@@ -24,7 +24,7 @@ return static function (array $data): void {
             <h1>运营核对</h1>
         </div>
         <div class="page-actions">
-            <a href="recycle_cron.php" class="btn btn-secondary"><i class="fa fa-clock-o"></i> 回收站清理任务</a>
+            <a href="./set.php?mode=recycle_cron" class="btn btn-secondary"><i class="fa fa-clock-o"></i> 回收站清理任务</a>
             <a href="withdrawals.php" class="btn btn-primary"><i class="fa fa-credit-card"></i> 提现审核</a>
         </div>
     </div>

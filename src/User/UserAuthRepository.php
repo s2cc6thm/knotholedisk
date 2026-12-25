@@ -12,18 +12,20 @@ final class UserAuthRepository
     {
     }
 
-    public function userByUsername(string $username): array|false
+    public function userByUsername(string $username): ?UserRecord
     {
-        return $this->db->getRow('SELECT * FROM pre_user WHERE username=:username LIMIT 1', [':username' => $username]);
+        $row = $this->db->getRow('SELECT * FROM pre_user WHERE username=:username LIMIT 1', [':username' => $username]);
+        return is_array($row) ? UserRecord::fromRow($row) : null;
     }
 
-    public function userByOpenId(string $type, string $openid): array|false
+    public function userByOpenId(string $type, string $openid): ?UserRecord
     {
         $column = $type === 'wx' ? 'wx_openid' : 'qq_openid';
-        return $this->db->getRow(
+        $row = $this->db->getRow(
             sprintf('SELECT * FROM pre_user WHERE %s=:openid LIMIT 1', $column),
             [':openid' => $openid]
         );
+        return is_array($row) ? UserRecord::fromRow($row) : null;
     }
 
     public function usernameExists(string $username): bool

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace RainbowDrive\User;
 
-use Exception;
+use Throwable;
 use RainbowDrive\Billing\ShopHelper;
 use RainbowDrive\Billing\WithdrawQrService;
+use RainbowDrive\Core\BusinessException;
+use RainbowDrive\Core\Logger;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Support\Http;
 use RainbowDrive\Support\Security;
+use RainbowDrive\User\Input\UserWalletPageQuery;
+use RainbowDrive\User\Input\WithdrawalRequestInput;
 
 final class UserWalletService
 {
@@ -22,47 +26,46 @@ final class UserWalletService
         private array $conf
     ) {
         $this->repo = new UserPanelRepository($db);
-        $this->wallet = new WalletService($db, $conf);
+        $this->wallet = new WalletService($db);
         $this->shop = new ShopHelper($db, $conf);
     }
 
     public function applyWithdrawal(
         int $uid,
-        array $post,
-        array $files,
         string $username,
+        WithdrawalRequestInput $input,
         string $expectedCaptcha
     ): string {
         $qrFile = null;
         try {
             if (!Http::checkRefererHost()) {
-                throw new Exception('请求来源无效，请刷新页面后重试');
+                throw new BusinessException('请求来源无效，请刷新页面后重试');
             }
-            if (!Security::csrfVerify((string) ($post['csrf_token'] ?? ''))) {
-                throw new Exception('请求已失效，请刷新页面后重试');
+            if (!Security::csrfVerify($input->csrfToken)) {
+                throw new BusinessException('请求已失效，请刷新页面后重试');
             }
-            if (!hash_equals($expectedCaptcha, trim((string) ($post['captcha'] ?? '')))) {
-                throw new Exception('验证码错误');
+            if (!hash_equals($expectedCaptcha, $input->captcha)) {
+                throw new BusinessException('验证码错误');
             }
-            $amount = round(floatval($post['amount'] ?? 0), 2);
+            $amount = $input->amount;
             if ($amount <= 0) {
-                throw new Exception('请输入正确提现金额');
+                throw new BusinessException('请输入正确提现金额');
             }
-            $qr = $files['qr'] ?? null;
-            if (!is_array($qr) || $qr === []) {
-                throw new Exception('请上传收款二维码');
+            $qr = $input->qrFile;
+            if ($qr === null) {
+                throw new BusinessException('请上传收款二维码');
             }
             $path = WithdrawQrService::storeUpload($qr);
             $qrFile = ROOT . $path;
             if (!$this->db->beginTransaction()) {
-                throw new Exception('无法开启提现事务');
+                throw new BusinessException('无法开启提现事务');
             }
             $this->wallet->ensureAccount($uid);
             $account = $this->repo->walletAccountForUpdate($uid);
-            if (!is_array($account) || (float) ($account['balance'] ?? 0) < $amount) {
-                throw new Exception('钱包余额不足');
+            if ($account === null || $account->balance < $amount) {
+                throw new BusinessException('钱包余额不足');
             }
-            $after = round((float) $account['balance'] - $amount, 2);
+            $after = round($account->balance - $amount, 2);
             $this->wallet->execOrFail(
                 'UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
                 [':balance' => $after, ':uid' => $uid],
@@ -95,25 +98,34 @@ final class UserWalletService
                 );
             }
             return '提现申请已提交，管理员审核后会通知你。';
-        } catch (Exception $e) {
-            try {
-                $this->db->rollBack();
-            } catch (Exception) {
-            }
-            if ($qrFile !== null && is_file($qrFile)) {
-                @unlink($qrFile);
-            }
+        } catch (BusinessException $e) {
+            $this->cleanupFailedWithdrawal($qrFile);
             return $e->getMessage();
+        } catch (Throwable $e) {
+            $this->cleanupFailedWithdrawal($qrFile);
+            Logger::error('Withdrawal failed: ' . $e->getMessage());
+            return '提现申请失败，请稍后重试';
+        }
+    }
+
+    private function cleanupFailedWithdrawal(?string $qrFile): void
+    {
+        try {
+            $this->db->rollBack();
+        } catch (Throwable) {
+        }
+        if ($qrFile !== null && is_file($qrFile)) {
+            @unlink($qrFile);
         }
     }
 
     public function pageData(
         int $uid,
-        int $ledgerPage,
-        int $withdrawPage,
-        array $query,
+        UserWalletPageQuery $query,
         int $pageSize = 10
     ): array {
+        $ledgerPage = $query->ledgerPage;
+        $withdrawPage = $query->withdrawPage;
         $balance = $this->wallet->balance($uid);
         $ledgerTotal = $this->repo->walletLedgerCount($uid);
         $withdrawTotal = $this->repo->walletWithdrawalCount($uid);
@@ -132,7 +144,7 @@ final class UserWalletService
                 $expense += (float) ($item['amount'] ?? 0);
             }
         }
-        $cleanQuery = $this->filterQuery($query);
+        $cleanQuery = $query->filteredQuery;
         return [
             'balance' => $balance,
             'ledger' => $ledger,
@@ -160,14 +172,4 @@ final class UserWalletService
         ];
     }
 
-    private function filterQuery(array $query): array
-    {
-        $result = [];
-        foreach ($query as $key => $value) {
-            if (is_string($key) && (is_string($value) || is_int($value) || is_float($value))) {
-                $result[$key] = (string) $value;
-            }
-        }
-        return $result;
-    }
 }

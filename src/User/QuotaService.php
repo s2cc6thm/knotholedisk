@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
+/* 用户存储与流量配额计算、校准及超限检查服务。 */
+
 namespace RainbowDrive\User;
 
-use RainbowDrive\Core\ApiCode;
 use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\File\FileLifecycle;
 
@@ -15,6 +16,9 @@ final class QuotaService
 
     private QuotaCycleManager $cycle;
 
+    /**
+     * @param array<string, mixed> $conf
+     */
     public function __construct(
         private ConnectionInterface $db,
         private array $conf = []
@@ -52,16 +56,16 @@ final class QuotaService
         return $total;
     }
 
-    public function resourceInfo(int $uid): array|false
+    public function resourceSummary(int $uid): ?QuotaSummary
     {
         $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if (!is_array($user)) {
-            return false;
+            return null;
         }
-        $this->checkQuota($user, true, QuotaResource::ALL, 0);
+        $this->evaluateQuota($user, true, QuotaResource::ALL, 0);
         $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if (!is_array($user)) {
-            return false;
+            return null;
         }
 
         $storageUsed = (int) $this->db->getColumn(
@@ -82,36 +86,45 @@ final class QuotaService
         $trafficTotal = $this->getUserTrafficLimitBytes($user);
         $trafficUnlimited = $trafficTotal <= 0;
 
-        return [
-            'storage_used' => $storageUsed,
-            'storage_total' => $storageTotal,
-            'storage_remaining' => $storageUnlimited ? 0 : max(0, $storageTotal - $storageUsed),
-            'storage_percentage' => $storageUnlimited ? 0 : round($storageUsed / $storageTotal * 100, 2),
-            'storage_unlimited' => $storageUnlimited,
-            'traffic_used' => $trafficUsed,
-            'traffic_total' => $trafficTotal,
-            'traffic_remaining' => $trafficUnlimited ? 0 : max(0, $trafficTotal - $trafficUsed),
-            'traffic_percentage' => $trafficUnlimited ? 0 : round($trafficUsed / $trafficTotal * 100, 2),
-            'traffic_unlimited' => $trafficUnlimited,
-            'storage_extra' => $storageExtra,
-            'traffic_extra' => $trafficExtra,
-            'storage_expire' => $user['u_storage_expire'] ?? null,
-            'traffic_expire' => $user['u_traffic_expire'] ?? null,
-        ];
+        return new QuotaSummary(
+            storageUsed: $storageUsed,
+            storageTotal: $storageTotal,
+            storageRemaining: $storageUnlimited ? 0 : max(0, $storageTotal - $storageUsed),
+            storagePercentage: $storageUnlimited ? 0.0 : round($storageUsed / $storageTotal * 100, 2),
+            storageUnlimited: $storageUnlimited,
+            trafficUsed: $trafficUsed,
+            trafficTotal: $trafficTotal,
+            trafficRemaining: $trafficUnlimited ? 0 : max(0, $trafficTotal - $trafficUsed),
+            trafficPercentage: $trafficUnlimited ? 0.0 : round($trafficUsed / $trafficTotal * 100, 2),
+            trafficUnlimited: $trafficUnlimited,
+            storageExtra: $storageExtra,
+            trafficExtra: $trafficExtra,
+            storageExpire: isset($user['u_storage_expire']) ? (string) $user['u_storage_expire'] : null,
+            trafficExpire: isset($user['u_traffic_expire']) ? (string) $user['u_traffic_expire'] : null
+        );
     }
 
-    public function checkQuota(
+    /**
+     * @return array<string, mixed>|false
+     */
+    public function resourceInfo(int $uid): array|false
+    {
+        $summary = $this->resourceSummary($uid);
+        return $summary !== null ? $summary->toArray() : false;
+    }
+
+    public function evaluateQuota(
         mixed &$user,
         bool $isAccessingExisting = false,
         QuotaResource $checkType = QuotaResource::ALL,
         int $requiredBytes = 0
-    ): array {
+    ): QuotaCheckResult {
         if (is_array($user) && isset($user['uid'])) {
             $this->cycle->expireExtraQuotas($user);
             $this->cycle->syncTrafficResetCycle($user);
         }
         if (!$user || $isAccessingExisting) {
-            return ['code' => ApiCode::OK->value];
+            return QuotaCheckResult::allowed();
         }
         $need = max(0, $requiredBytes);
 
@@ -120,7 +133,7 @@ final class QuotaService
             if ($trafficLimit > 0) {
                 $trafficUsed = max(0, (int) ($user['traffic_used'] ?? 0));
                 if (($need > 0 && ($trafficUsed + $need) > $trafficLimit) || ($need === 0 && $trafficUsed >= $trafficLimit)) {
-                    return ['code' => self::CODE_TRAFFIC_EXCEEDED, 'msg' => '当前用户流量配额已用尽'];
+                    return QuotaCheckResult::exceeded(self::CODE_TRAFFIC_EXCEEDED, '当前用户流量配额已用尽');
                 }
             }
         }
@@ -130,12 +143,12 @@ final class QuotaService
             if ($storageLimit > 0) {
                 $storageUsed = max(0, (int) ($user['storage_used'] ?? 0));
                 if (($need > 0 && ($storageUsed + $need) > $storageLimit) || ($need === 0 && $storageUsed >= $storageLimit)) {
-                    return ['code' => self::CODE_STORAGE_EXCEEDED, 'msg' => '当前用户存储空间已满'];
+                    return QuotaCheckResult::exceeded(self::CODE_STORAGE_EXCEEDED, '当前用户存储空间已满');
                 }
             }
         }
 
-        return ['code' => ApiCode::OK->value];
+        return QuotaCheckResult::allowed();
     }
 
     public function resetTrafficIfNeeded(int $uid): bool
@@ -143,6 +156,9 @@ final class QuotaService
         return $this->cycle->resetIfNeeded($uid);
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function trafficResetStatus(int $uid): ?array
     {
         return $this->cycle->getResetStatus($uid);

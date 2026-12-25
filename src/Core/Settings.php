@@ -55,8 +55,4 @@ final class Settings
         return $result !== false;
     }
 
-    public function forget(): void
-    {
-        $this->cache = null;
-    }
 }

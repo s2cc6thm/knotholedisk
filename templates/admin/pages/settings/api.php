@@ -14,7 +14,7 @@ return static function (array $data): void {
                 <h3><i class="fa fa-code"></i> 系统 API 设置</h3>
             </div>
             <div class="card-body">
-                <form onsubmit="return saveSetting(this)" method="post" class="settings-form">
+                <form method="post" class="settings-form" data-settings-form>
                     <div class="form-row two-col">
                         <div class="form-group">
                             <label class="form-label">系统 API 总开关</label>

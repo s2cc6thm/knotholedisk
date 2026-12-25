@@ -1,95 +1,131 @@
 (function (window, document) {
     'use strict';
 
-    window.KD = window.KD || {};
-
+    const KD = window.KD = window.KD || {};
     const shared = window.MessageUtils;
-    const createEl = shared.createEl;
-    const clearNode = shared.clearNode;
     const config = window.ADMIN_MESSAGES || {};
 
+    function get(id) {
+        return document.getElementById(id);
+    }
+
     const dom = {
-        searchInput: document.getElementById('msg-search'),
-        clearSearchBtn: document.getElementById('msg-search-clear'),
+        searchInput: get('msg-search'),
+        clearSearchBtn: get('msg-search-clear'),
         filterButtons: Array.prototype.slice.call(document.querySelectorAll('.msg-filter-btn')),
-        listSectionEl: document.getElementById('msg-list-section'),
-        listEl: document.getElementById('msg-list'),
-        emptyPanelEl: document.getElementById('msg-empty-panel'),
-        filterEmptyEl: document.getElementById('msg-filter-empty'),
-        resetFiltersBtn: document.getElementById('msg-reset-filters'),
-        countAllEl: document.getElementById('msg-count-all'),
-        countUnreadEl: document.getElementById('msg-count-unread'),
-        overlayEl: document.getElementById('msg-modal-overlay'),
-        closeBtn: document.getElementById('msg-modal-close'),
-        modalAvatarEl: document.getElementById('msg-modal-avatar'),
-        modalNameEl: document.getElementById('msg-modal-name'),
-        modalSubEl: document.getElementById('msg-modal-sub'),
-        threadEl: document.getElementById('msg-modal-thread'),
-        feedbackEl: document.getElementById('msg-modal-feedback'),
-        replyForm: document.getElementById('msg-reply-form'),
-        replyIdInput: document.getElementById('msg-reply-id'),
-        replyTextarea: document.getElementById('msg-reply-content'),
-        replySubmitBtn: document.getElementById('msg-reply-submit'),
-        charCountEl: document.getElementById('msg-char-count'),
-        deleteForm: document.getElementById('msg-delete-form'),
-        deleteIdInput: document.getElementById('msg-delete-id'),
-        deleteBtn: document.getElementById('msg-delete-btn')
+        listSectionEl: get('msg-list-section'),
+        listEl: get('msg-list'),
+        emptyPanelEl: get('msg-empty-panel'),
+        filterEmptyEl: get('msg-filter-empty'),
+        resetFiltersBtn: get('msg-reset-filters'),
+        countAllEl: get('msg-count-all'),
+        countUnreadEl: get('msg-count-unread'),
+        overlayEl: get('msg-modal-overlay'),
+        closeBtn: get('msg-modal-close'),
+        modalAvatarEl: get('msg-modal-avatar'),
+        modalTitleEl: get('msg-modal-name'),
+        modalSubEl: get('msg-modal-sub'),
+        threadEl: get('msg-modal-thread'),
+        feedbackEl: get('msg-modal-feedback'),
+        replyForm: get('msg-reply-form'),
+        replyIdInput: get('msg-reply-id'),
+        replyTextarea: get('msg-reply-content'),
+        replySubmitBtn: get('msg-reply-submit'),
+        charCountEl: get('msg-char-count'),
+        deleteForm: get('msg-delete-form'),
+        deleteIdInput: get('msg-delete-id'),
+        deleteBtn: get('msg-delete-btn')
     };
 
-    const state = {
-        initialOpenId: config.initialOpenId || 0,
-        activeFilter: 'all',
-        currentConversationId: 0,
-        lastTriggerEl: null,
-        lastListJson: JSON.stringify(config.initialList || []),
-        lastThreadSignature: null,
-        lastThreadMaxId: 0,
-        conversationDeleted: false,
-        replyBusy: false,
-        threadPollTimer: null,
-        listPollTimer: null
-    };
-
-    const DEFAULT_AVATAR = '../assets/img/avatar.png';
-    const THREAD_POLL_MS = 4000;
-    const LIST_POLL_MS = 5000;
-
-    function getRows() {
-        return dom.listEl ? Array.prototype.slice.call(dom.listEl.querySelectorAll('.msg-row')) : [];
-    }
-
-    function setFeedback(type, text) {
-        if (!dom.feedbackEl) return;
-        if (!text) {
-            dom.feedbackEl.hidden = true;
-            dom.feedbackEl.textContent = '';
-            dom.feedbackEl.className = 'msg-modal-feedback';
-            return;
+    function syncUnread(count) {
+        if (dom.countUnreadEl) {
+            dom.countUnreadEl.textContent = String(count);
         }
-        dom.feedbackEl.className = 'msg-modal-feedback ' + (type === 'error' ? 'is-error' : 'is-success');
-        dom.feedbackEl.textContent = text;
-        dom.feedbackEl.hidden = false;
     }
 
-    function createAvatarImage(avatarUrl) {
-        return shared.createAvatarImage(avatarUrl, DEFAULT_AVATAR);
-    }
-
-    function renderAvatar(container, avatarUrl, avatarChar) {
-        clearNode(container);
-        container.appendChild(createAvatarImage(avatarUrl));
-        container.appendChild(createEl('span', '', avatarChar || '用'));
-    }
-
-    window.KD.adminMessages = {
+    KD.adminMessages = shared.app.createMessagingApp({
+        mode: 'admin',
+        pageUrl: 'messages.php',
         dom: dom,
-        state: state,
-        THREAD_POLL_MS: THREAD_POLL_MS,
-        LIST_POLL_MS: LIST_POLL_MS,
-        clearNode: clearNode,
-        getRows: getRows,
-        setFeedback: setFeedback,
-        createAvatarImage: createAvatarImage,
-        renderAvatar: renderAvatar
-    };
+        initialOpenId: Number(config.initialOpenId) || 0,
+        initialList: config.initialList || [],
+        defaultAvatar: '../assets/img/avatar.png',
+        rowAvatarFallbackChar: '用',
+        threadAvatarFallbackChar: '用',
+        initialModalTitle: '对话详情',
+        loadErrorMessage: '会话加载失败',
+        networkErrorMessage: '网络异常，未能读取会话内容',
+        emptyReplyMessage: '回复内容不能为空。',
+        deletePrompt: '确定删除这个会话？删除后将从消息列表移除。',
+        classes: {
+            feedback: 'msg-modal-feedback',
+            row: 'msg-row',
+            rowUnread: 'is-unread',
+            avatar: 'msg-avatar',
+            unreadDot: 'msg-unread-dot',
+            rowBody: 'msg-row-body',
+            rowTop: '',
+            rowTitle: '',
+            rowName: 'msg-row-name',
+            rowTime: 'msg-row-date',
+            rowPreview: 'msg-row-preview',
+            bubbleRow: 'msg-bubble-row',
+            bubbleAvatar: 'msg-bubble-avatar',
+            bubble: 'msg-bubble',
+            bubbleText: 'msg-bubble-text',
+            bubbleTime: 'msg-bubble-time'
+        },
+        rowLayout: 'admin',
+        searchAttr: 'data-search',
+        threadState: {
+            boxClass: 'msg-thread-state',
+            wrapStateIcon: true,
+            iconWrapClass: 'empty-state-icon is-danger',
+            iconWrapStyle: { margin: '0 auto 12px' },
+            titleStyle: { fontSize: '15px', margin: '0 0 6px' },
+            stateDescStyle: { margin: '0' },
+            loadingIcon: 'fa fa-spinner fa-spin fa-2x',
+            loadingText: '正在加载对话记录...',
+            loadingTextStyle: { marginTop: '12px' },
+            emptyIcon: 'fa fa-comments-o',
+            emptyText: '暂无对话记录',
+            errorIcon: 'fa fa-exclamation-circle',
+            errorTitle: '加载会话失败',
+            errorDefaultMessage: '请检查网络后重试',
+            errorButtonLabel: '重新加载',
+            errorButtonClass: 'btn btn-default',
+            deletedIcon: 'fa fa-trash-o',
+            deletedTitle: '该对话已删除',
+            deletedDesc: '用户已删除该对话，无法继续回复。请关闭窗口，等待用户重新发起对话。',
+            deletedButtonLabel: '关闭窗口',
+            deletedButtonClass: 'btn btn-default',
+            deletedAction: 'close'
+        },
+        endpoints: {
+            list: 'messages.php?ajax=list',
+            thread: function (convId) {
+                return 'messages.php?ajax=thread&id=' + encodeURIComponent(convId);
+            },
+            post: 'messages.php'
+        },
+        verify: null,
+        threadCharForRole: function (role) {
+            return role === 'user' ? '用' : '管';
+        },
+        conversationMeta: function (conversation) {
+            return {
+                title: '对话详情',
+                subtitle: '',
+                avatarChar: conversation.avatar_char || '用',
+                replyId: conversation.reply_target_id || conversation.id,
+                deleteId: conversation.id
+            };
+        },
+        buildDeleteFormData: function () {
+            return new FormData();
+        },
+        syncUnread: syncUnread
+    });
+
+    shared.utils.bindAvatarFallbackImages(document);
 })(window, document);

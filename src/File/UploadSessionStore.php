@@ -2,27 +2,43 @@
 
 declare(strict_types=1);
 
+/* 分片/直传上传会话持久化存储：同时写入临时文件与注入的 SessionStore，兼容多进程与单测环境。 */
+
 namespace RainbowDrive\File;
+
+use RainbowDrive\Core\NativeSessionStore;
+use RainbowDrive\Core\SessionStoreInterface;
 
 final class UploadSessionStore
 {
-    public function __construct(private int $uid)
-    {
+    private SessionStoreInterface $session;
+
+    public function __construct(
+        private int $uid,
+        ?SessionStoreInterface $session = null
+    ) {
+        $this->session = $session ?? new NativeSessionStore(autoStart: true);
     }
 
-    public function save(string $hash, array $data): void
+    public function save(UploadSession $uploadSession): void
     {
+        $data = $uploadSession->toArray();
+        $hash = $uploadSession->hash;
         $file = $this->stateFile($hash);
         if ($file !== null) {
             @file_put_contents($file, (string) json_encode($data), LOCK_EX);
             $this->cleanStaleStates();
         }
-        $this->ensureSessionStarted();
-        $_SESSION['upload_sessions'][$hash] = $data;
-        $_SESSION['upload'] = $data;
+        $sessions = $this->session->get('upload_sessions', []);
+        if (!is_array($sessions)) {
+            $sessions = [];
+        }
+        $sessions[$hash] = $data;
+        $this->session->set('upload_sessions', $sessions);
+        $this->session->set('upload', $data);
     }
 
-    public function load(string $hash): ?array
+    public function load(string $hash): ?UploadSession
     {
         $file = $this->stateFile($hash);
         if ($file !== null && is_file($file)) {
@@ -30,16 +46,17 @@ final class UploadSessionStore
             if ($raw !== false) {
                 $data = json_decode($raw, true);
                 if (is_array($data) && ($data['hash'] ?? '') === $hash) {
-                    return $data;
+                    return UploadSession::fromArray($data);
                 }
             }
         }
-        $this->ensureSessionStarted();
-        if (isset($_SESSION['upload_sessions'][$hash]) && is_array($_SESSION['upload_sessions'][$hash])) {
-            return $_SESSION['upload_sessions'][$hash];
+        $sessions = $this->session->get('upload_sessions', []);
+        if (is_array($sessions) && isset($sessions[$hash]) && is_array($sessions[$hash])) {
+            return UploadSession::fromArray($sessions[$hash]);
         }
-        if (isset($_SESSION['upload']) && is_array($_SESSION['upload']) && ($_SESSION['upload']['hash'] ?? '') === $hash) {
-            return $_SESSION['upload'];
+        $latest = $this->session->get('upload');
+        if (is_array($latest) && ($latest['hash'] ?? '') === $hash) {
+            return UploadSession::fromArray($latest);
         }
         return null;
     }
@@ -50,17 +67,14 @@ final class UploadSessionStore
         if ($file !== null && is_file($file)) {
             @unlink($file);
         }
-        $this->ensureSessionStarted();
-        unset($_SESSION['upload_sessions'][$hash]);
-        if (isset($_SESSION['upload']) && is_array($_SESSION['upload']) && ($_SESSION['upload']['hash'] ?? '') === $hash) {
-            unset($_SESSION['upload']);
+        $sessions = $this->session->get('upload_sessions', []);
+        if (is_array($sessions) && array_key_exists($hash, $sessions)) {
+            unset($sessions[$hash]);
+            $this->session->set('upload_sessions', $sessions);
         }
-    }
-
-    private function ensureSessionStarted(): void
-    {
-        if (session_status() !== PHP_SESSION_ACTIVE) {
-            @session_start();
+        $latest = $this->session->get('upload');
+        if (is_array($latest) && ($latest['hash'] ?? '') === $hash) {
+            $this->session->remove('upload');
         }
     }
 
@@ -69,10 +83,9 @@ final class UploadSessionStore
         if (preg_match('/^[0-9a-z]{32}$/i', $hash) !== 1) {
             return null;
         }
-        $this->ensureSessionStarted();
         $owner = $this->uid > 0
             ? 'u' . $this->uid
-            : 's' . preg_replace('/[^a-zA-Z0-9]/', '', (string) session_id());
+            : 's' . preg_replace('/[^a-zA-Z0-9]/', '', $this->session->id());
         return sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'chupload_' . $owner . '_' . $hash . '.json';
     }
 

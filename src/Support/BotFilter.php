@@ -37,18 +37,17 @@ final class BotFilter
 
     private const SESSION_BLOCK_KEY = 'txprotectblock';
     private const BLOCK_COOKIE = 'ASPSESSIONIDQASBQDRC';
-    private const HTTP_NOT_FOUND = 404;
 
-    public static function guard(bool $disabled = false): void
+    public static function guard(bool $disabled = false): bool
     {
         if ($disabled || (defined('TX_PROTECT_DISABLED') && TX_PROTECT_DISABLED) || PHP_SAPI === 'cli') {
-            return;
+            return true;
         }
 
         $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
         foreach (self::ALLOWED_SPIDERS as $spider) {
             if ($ua !== '' && str_contains($ua, $spider)) {
-                return;
+                return true;
             }
         }
 
@@ -61,11 +60,9 @@ final class BotFilter
         }
 
         if (self::isBlockedRequest($ua)) {
-            if (!headers_sent()) {
-                http_response_code(self::HTTP_NOT_FOUND);
-            }
-            exit;
+            return false;
         }
+        return true;
     }
 
     private static function isBlockedRequest(string $ua): bool

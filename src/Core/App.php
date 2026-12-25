@@ -2,22 +2,28 @@
 
 declare(strict_types=1);
 
+/* 请求级运行时上下文容器，仅在应用启动与入口层使用，领域服务通过构造器显式注入依赖。 */
+
 namespace RainbowDrive\Core;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Storage\StorageInterface;
 use RuntimeException;
+use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\Http\Request;
+use RainbowDrive\Storage\StorageInterface;
 
 final class App
 {
     private static ?ConnectionInterface $db = null;
+    /** @var array<string, mixed> */
     private static array $dbConfig = [];
+    /** @var array<string, mixed> */
     private static array $conf = [];
     private static ?StorageInterface $stor = null;
+    private static ?SessionStoreInterface $session = null;
     private static string $clientIp = '';
     private static string $siteUrl = '/';
     private static string $passwordHash = '!@#%!s!0';
-    private static string $requestDate = '';
+    private static ?Request $request = null;
 
     public static function setDb(?ConnectionInterface $db): void
     {
@@ -37,21 +43,33 @@ final class App
         return self::$db !== null;
     }
 
+    /**
+     * @param array<string, mixed> $config
+     */
     public static function setDbConfig(array $config): void
     {
         self::$dbConfig = $config;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public static function dbConfig(): array
     {
         return self::$dbConfig;
     }
 
+    /**
+     * @param array<string, mixed> $conf
+     */
     public static function setConf(array $conf): void
     {
         self::$conf = $conf;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public static function conf(): array
     {
         return self::$conf;
@@ -85,6 +103,19 @@ final class App
         return self::$stor !== null;
     }
 
+    public static function setSession(?SessionStoreInterface $session): void
+    {
+        self::$session = $session;
+    }
+
+    public static function session(): SessionStoreInterface
+    {
+        if (self::$session === null) {
+            self::$session = new NativeSessionStore();
+        }
+        return self::$session;
+    }
+
     public static function setClientIp(string $ip): void
     {
         self::$clientIp = $ip;
@@ -115,14 +146,22 @@ final class App
         return self::$passwordHash;
     }
 
-    public static function setRequestDate(string $date): void
+    public static function setRequest(?Request $request): void
     {
-        self::$requestDate = $date;
+        self::$request = $request;
     }
 
-    public static function requestDate(): string
+    public static function hasRequest(): bool
     {
-        return self::$requestDate;
+        return self::$request !== null;
+    }
+
+    public static function request(): Request
+    {
+        if (self::$request === null) {
+            throw new RuntimeException('HTTP request is not initialized.');
+        }
+        return self::$request;
     }
 
     public static function reset(): void
@@ -131,9 +170,10 @@ final class App
         self::$dbConfig = [];
         self::$conf = [];
         self::$stor = null;
+        self::$session = null;
         self::$clientIp = '';
         self::$siteUrl = '/';
         self::$passwordHash = '!@#%!s!0';
-        self::$requestDate = '';
+        self::$request = null;
     }
 }

@@ -6,7 +6,6 @@ namespace RainbowDrive\User;
 
 use RainbowDrive\Core\ApiCode;
 use RainbowDrive\Core\AuditLogger;
-use RainbowDrive\Core\DbHelper;
 use RainbowDrive\Database\ConnectionInterface;
 
 final class TrafficService
@@ -77,7 +76,7 @@ final class TrafficService
             if (!$user) {
                 return ['quota_limit' => 0, 'quota_used' => 0, 'quota_type' => 'unified', 'quota_percentage' => 0];
             }
-            $this->quota->checkQuota($user, true, QuotaResource::TRAFFIC, 0);
+            $this->quota->evaluateQuota($user, true, QuotaResource::TRAFFIC, 0);
             $quotaLimit = $this->quota->getUserTrafficLimitBytes($user);
             $quotaUsed = max(0, intval($user['traffic_used'] ?? 0));
 
@@ -112,16 +111,14 @@ final class TrafficService
             return ['code' => ApiCode::OK->value];
         }
 
-        $quota = $this->quota->checkQuota($user, false, QuotaResource::TRAFFIC, $trafficSize);
-        if ($quota['code'] !== ApiCode::OK->value) {
-            return $quota;
+        $quota = $this->quota->evaluateQuota($user, false, QuotaResource::TRAFFIC, $trafficSize);
+        if (!$quota->isAllowed()) {
+            return $quota->toArray();
         }
 
         $limit = $this->quota->getUserTrafficLimitBytes($user);
         if ($limit > 0) {
-            $affected = DbHelper::execAffected(
-                $this->db,
-                'UPDATE pre_user SET traffic_used = traffic_used + :size WHERE uid = :uid AND traffic_used + :size_check <= :limit',
+            $affected = $this->db->execAffected('UPDATE pre_user SET traffic_used = traffic_used + :size WHERE uid = :uid AND traffic_used + :size_check <= :limit',
                 [':size' => $trafficSize, ':size_check' => $trafficSize, ':uid' => $uid, ':limit' => $limit]
             );
             if ($affected === false || $affected < 1) {
@@ -150,18 +147,6 @@ final class TrafficService
         );
         $this->audit->recordUsage($uid, self::USAGE_TRAFFIC, -$trafficSize, self::REASON_DOWNLOAD_ROLLBACK);
         return true;
-    }
-
-    public function updateTrafficUsage(int $uid, string $ip, int $trafficSize): void
-    {
-        if ($uid > 0 && $trafficSize > 0) {
-            $this->db->exec(
-                'UPDATE pre_user SET traffic_used=traffic_used+:size WHERE uid=:uid',
-                [':size' => $trafficSize, ':uid' => $uid]
-            );
-            $this->audit->recordUsage($uid, self::USAGE_TRAFFIC, $trafficSize, self::REASON_DOWNLOAD);
-            $this->alerts->checkAndSendQuotaAlert($uid, QuotaResource::TRAFFIC);
-        }
     }
 
     public function getStatistics(
