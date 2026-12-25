@@ -1,66 +1,66 @@
 .sq-toolbar {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--cb-border);
-    background-color: var(--cb-light-bg);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--cb-border);
+  background-color: var(--cb-light-bg);
 }
 
 .sq-search-form {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
 }
 
 .sq-search-input-wrap {
-    position: relative;
-    flex: 1;
-    min-width: 0;
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .sq-search-input-wrap i {
-    position: absolute;
-    left: 14px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--cb-muted);
-    font-size: 14px;
-    pointer-events: none;
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--cb-muted);
+  font-size: 14px;
+  pointer-events: none;
 }
 
 .sq-search-input {
-    width: 100%;
-    height: 44px;
-    padding: 0 12px 0 38px;
-    border: 1px solid var(--cb-border-strong);
-    border-radius: var(--cb-radius-sm);
-    background-color: var(--cb-surface);
-    color: var(--cb-heading);
-    font-family: inherit;
-    font-size: 14px;
-    outline: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--cb-border-strong);
+  border-radius: var(--cb-radius-sm);
+  background-color: var(--cb-surface);
+  color: var(--cb-heading);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .sq-search-input:focus {
-    border-color: var(--cb-primary);
-    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
+  border-color: var(--cb-primary);
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
 }
 
 @media (max-width: 639.98px) {
-    .sq-toolbar {
-        padding: 12px 16px;
-    }
+  .sq-toolbar {
+    padding: 12px 16px;
+  }
 
-    .sq-toolbar .cb-btn {
-        padding: 0 12px;
-        font-size: 13px;
-    }
+  .sq-toolbar .cb-btn {
+    padding: 0 12px;
+    font-size: 13px;
+  }
 }

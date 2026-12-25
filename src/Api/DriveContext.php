@@ -4,33 +4,60 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Api;
 
+use RainbowDrive\Billing\ShopHelper;
+use RainbowDrive\Billing\ShopFormatter;
+use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\File\FileDelivery;
 use RainbowDrive\File\FileFormatter;
 use RainbowDrive\File\FileLifecycleService;
+use RainbowDrive\File\FileLimits;
+use RainbowDrive\File\FilePasswordService;
+use RainbowDrive\File\FileRepository;
+use RainbowDrive\File\FileShareService;
+use RainbowDrive\File\FileWriteRepository;
+use RainbowDrive\File\FolderRepository;
+use RainbowDrive\Storage\StorageInterface;
 use RainbowDrive\Support\Http;
+use RainbowDrive\User\QuotaAlertService;
+use RainbowDrive\User\QuotaResource;
 use RainbowDrive\User\QuotaService;
-use Throwable;
 
 final class DriveContext
 {
-    private object $db;
-    private int $uid;
-    private array $conf;
-    private ?array $userrow;
-    private string $base;
+    public readonly FileRepository $files;
+    public readonly FileWriteRepository $writes;
+    public readonly FolderRepository $folders;
+    public readonly FilePasswordService $passwords;
+    public readonly FileShareService $share;
+    public readonly FileLifecycleService $lifecycle;
+    public readonly QuotaService $quota;
+    public readonly QuotaAlertService $alerts;
 
-    public function __construct(object $db, int $uid, array $conf, ?array $userrow = null)
-    {
-        $this->db = $db;
-        $this->uid = $uid;
-        $this->conf = $conf;
-        $this->userrow = $userrow;
-        $this->base = function_exists('marketplace_base_url')
-            ? (string) marketplace_base_url()
-            : (Http::isHttps() ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? '') . '/';
+    private string $base;
+    private string $clientIp;
+
+    public function __construct(
+        private ConnectionInterface $db,
+        StorageInterface $stor,
+        private int $uid,
+        private array $conf,
+        private ?array $userrow = null,
+        ?string $clientIp = null
+    ) {
+        $this->base = ShopFormatter::baseUrl();
+        $this->clientIp = $clientIp ?? Http::realIp();
+        $this->files = new FileRepository($db);
+        $this->writes = new FileWriteRepository($db);
+        $this->folders = new FolderRepository($db);
+        $this->passwords = new FilePasswordService($db);
+        $this->share = new FileShareService($this->folders, $this->writes);
+        $this->lifecycle = new FileLifecycleService($db, $stor, $conf, $this->clientIp);
+        $this->quota = new QuotaService($db, $conf);
+        $this->alerts = new QuotaAlertService($db, $conf);
     }
 
-    public function db(): object
+    public function db(): ConnectionInterface
     {
         return $this->db;
     }
@@ -59,38 +86,25 @@ final class DriveContext
     {
         $name = trim($name);
         if ($name === '') {
-            cloud_api_fail($label . '不能为空', -2);
+            ApiHelper::fail($label . '不能为空', ApiCode::INVALID_PARAM->value);
         }
         if (preg_match('/[\\\\\/:*?"<>|]/', $name) || preg_match('/[\x00-\x1F]/', $name)) {
-            cloud_api_fail($label . '包含非法字符', -2);
+            ApiHelper::fail($label . '包含非法字符', ApiCode::INVALID_PARAM->value);
         }
-        if (mb_strlen($name, 'UTF-8') > 200) {
-            cloud_api_fail($label . '过长', -2);
+        if (mb_strlen($name, 'UTF-8') > FileLimits::NAME_MAX_LENGTH) {
+            ApiHelper::fail($label . '过长', ApiCode::INVALID_PARAM->value);
         }
         return $name;
     }
 
     public function clientIp(): string
     {
-        global $clientip;
-        if (!empty($clientip)) {
-            return (string) $clientip;
-        }
-        return Http::realIp();
+        return $this->clientIp;
     }
 
     public function logAction(string $action, string $details): void
     {
-        try {
-            $this->db->insert('log', [
-                'uid' => $this->uid,
-                'action' => $action,
-                'details' => $details,
-                'ip' => $this->clientIp(),
-                'created_at' => date('Y-m-d H:i:s'),
-            ]);
-        } catch (Throwable $e) {
-        }
+        $this->writes->logAction($this->uid, $action, $details, $this->clientIp);
     }
 
     public function formatFile(array $row): array
@@ -98,12 +112,7 @@ final class DriveContext
         $base = $this->base;
         $type = (string) ($row['type'] ?? '');
         $hash = (string) ($row['hash'] ?? '');
-        $shareKey = (string) ($row['share_key'] ?? '');
-        $direct = array_key_exists('direct_share_enabled', $row) ? intval($row['direct_share_enabled']) : 0;
-        $normal = array_key_exists('normal_share_enabled', $row) ? intval($row['normal_share_enabled']) : 0;
-        $expiresAt = !empty($row['share_expires_at']) ? (string) $row['share_expires_at'] : null;
-        $expired = $expiresAt !== null && strtotime($expiresAt) <= time();
-        $shareLink = ($shareKey !== '' && $normal === 1 && !$expired) ? $base . 'share.php?key=' . rawurlencode($shareKey) : null;
+        $share = $this->share->fileShareInfo($row, $base);
         $item = [
             'id' => intval($row['id'] ?? 0),
             'file_id' => intval($row['id'] ?? 0),
@@ -122,18 +131,20 @@ final class DriveContext
             'description' => (string) ($row['description'] ?? ''),
             'pay_enabled' => intval($row['pay_enabled'] ?? 0),
             'pay_price' => round((float) ($row['pay_price'] ?? 0), 2),
-            'share_type' => intval($row['share_type'] ?? 0),
-            'share_key' => $shareKey !== '' ? $shareKey : null,
-            'share_notice' => (string) ($row['share_notice'] ?? ''),
-            'direct_share_enabled' => $direct,
-            'normal_share_enabled' => $normal,
-            'share_expires_at' => $expiresAt,
-            'share_expired' => $expired,
-            'share_count' => intval($row['share_count'] ?? 0),
-            'share_link' => $shareLink,
+            'share_type' => $share['share_type'],
+            'share_key' => $share['share_key'],
+            'share_notice' => $share['share_notice'],
+            'direct_share_enabled' => $share['direct_share_enabled'],
+            'normal_share_enabled' => $share['normal_share_enabled'],
+            'share_expires_at' => $share['share_expires_at'],
+            'share_expired' => $share['share_expired'],
+            'share_count' => $share['share_count'],
+            'share_link' => $share['share_link'],
             'direct_link' => $base . 'file.php?hash=' . rawurlencode($hash),
             'download_url' => $base . 'down.php?hash=' . rawurlencode($hash),
-            'view_url' => FileFormatter::isView($type, $this->conf) ? $base . 'view.php?hash=' . rawurlencode($hash) . '.' . rawurlencode($type) : null,
+            'view_url' => FileFormatter::isView($type, $this->conf)
+                ? $base . 'view.php?hash=' . rawurlencode($hash) . '.' . rawurlencode($type)
+                : null,
         ];
         if (array_key_exists('lifecycle_status', $row)) {
             $item['lifecycle_status'] = (string) $row['lifecycle_status'];
@@ -174,73 +185,53 @@ final class DriveContext
         if ($folderId <= 0) {
             return;
         }
-        $row = $this->db->getRow("SELECT folder_id FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1", [':id' => $folderId, ':uid' => $this->uid]);
-        if (!$row) {
-            cloud_api_fail('目标文件夹不存在或无权限', -6);
+        if (!is_array($this->folders->findById($folderId, $this->uid))) {
+            ApiHelper::fail('目标文件夹不存在或无权限', ApiCode::NOT_FOUND->value);
         }
     }
 
     public function folderRow(int $folderId): array
     {
-        $row = $this->db->getRow("SELECT * FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1", [':id' => $folderId, ':uid' => $this->uid]);
-        if (!$row) {
-            cloud_api_fail('文件夹不存在或无权限', -6);
+        $row = $this->folders->findById($folderId, $this->uid);
+        if (!is_array($row)) {
+            ApiHelper::fail('文件夹不存在或无权限', ApiCode::NOT_FOUND->value);
         }
         return $row;
     }
 
     public function activeFile(int $fileId): array
     {
-        $row = $this->db->getRow("SELECT * FROM pre_file WHERE id=:id AND uid=:uid AND lifecycle_status='active' LIMIT 1", [':id' => $fileId, ':uid' => $this->uid]);
-        if (!$row) {
-            cloud_api_fail('文件不存在或无权限', -6);
+        $row = $this->files->findActiveById($fileId, $this->uid);
+        if (!is_array($row)) {
+            ApiHelper::fail('文件不存在或无权限', ApiCode::NOT_FOUND->value);
         }
         return $row;
     }
 
     public function deletedFile(int $fileId): array
     {
-        $row = $this->db->getRow("SELECT * FROM pre_file WHERE id=:id AND uid=:uid AND lifecycle_status='deleted' LIMIT 1", [':id' => $fileId, ':uid' => $this->uid]);
-        if (!$row) {
-            cloud_api_fail('回收站中不存在该文件', -6);
+        $row = $this->files->findDeletedById($fileId, $this->uid);
+        if (!is_array($row)) {
+            ApiHelper::fail('回收站中不存在该文件', ApiCode::NOT_FOUND->value);
         }
         return $row;
     }
 
     public function uniqueFileName(int $folderId, string $name, int $excludeId = 0): string
     {
-        $fileHelper = new \lib\File($this->db);
-        return $fileHelper->getUniqueName($this->uid, $folderId, $name, $excludeId);
+        return $this->files->uniqueFileName($this->uid, $folderId, $name, $excludeId);
     }
 
     public function uniqueFolderName(int $parentId, string $name, int $excludeId = 0): string
     {
-        $newName = $name;
-        $i = 1;
-        while (true) {
-            $sql = "SELECT folder_id FROM pre_folder WHERE uid=:uid AND parent_id=:pid AND name=:name";
-            $params = [':uid' => $this->uid, ':pid' => $parentId, ':name' => $newName];
-            if ($excludeId > 0) {
-                $sql .= " AND folder_id!=:id";
-                $params[':id'] = $excludeId;
-            }
-            if (!$this->db->getRow($sql, $params)) {
-                break;
-            }
-            $newName = $name . '(' . $i . ')';
-            $i++;
-            if ($i > 100) {
-                break;
-            }
-        }
-        return $newName;
+        return $this->folders->uniqueFolderName($this->uid, $parentId, $name, $excludeId);
     }
 
     public function storageInfo(): array
     {
-        $res = QuotaService::getUserResourceInfo($this->uid, $this->db, $this->conf);
+        $res = $this->quota->resourceInfo($this->uid);
         if (!is_array($res)) {
-            cloud_api_fail('用户不存在', -6);
+            ApiHelper::fail('用户不存在', ApiCode::NOT_FOUND->value);
         }
         return $res;
     }
@@ -251,31 +242,37 @@ final class DriveContext
         $total = intval($res['storage_total'] ?? 0);
         $used = intval($res['storage_used'] ?? 0);
         if ($total > 0 && $used + $addBytes > $total) {
-            cloud_api_fail('存储空间不足', -8);
+            ApiHelper::fail('存储空间不足', FileLimits::STORAGE_FULL_CODE);
         }
     }
 
-    public function insertActiveFile(int $folderId, string $name, string $type, int $size, string $hash, int $hide = 0, ?string $pwd = null, bool $chargeStorage = true): int
-    {
-        $sql = "INSERT INTO pre_file (name,type,size,hash,addtime,ip,hide,pwd,uid,folder_id,lifecycle_status,direct_share_enabled,normal_share_enabled) VALUES (:name,:type,:size,:hash,NOW(),:ip,:hide,:pwd,:uid,:folder_id,'active',0,0)";
-        $ok = $this->db->exec($sql, [
-            ':name' => $name,
-            ':type' => $type,
-            ':size' => $size,
-            ':hash' => $hash,
-            ':ip' => $this->clientIp(),
-            ':hide' => $hide ? 1 : 0,
-            ':pwd' => ($pwd === null || $pwd === '') ? null : $pwd,
-            ':uid' => $this->uid,
-            ':folder_id' => $folderId,
+    public function insertActiveFile(
+        int $folderId,
+        string $name,
+        string $type,
+        int $size,
+        string $hash,
+        int $hide = 0,
+        ?string $pwd = null,
+        bool $chargeStorage = true
+    ): int {
+        $id = $this->writes->insert([
+            'name' => $name,
+            'type' => $type,
+            'size' => $size,
+            'hash' => $hash,
+            'ip' => $this->clientIp,
+            'hide' => $hide ? 1 : 0,
+            'pwd' => FilePasswordService::prepareStored($pwd),
+            'uid' => $this->uid,
+            'folder_id' => $folderId,
         ]);
-        if ($ok === false) {
-            cloud_api_fail('文件记录创建失败', -9);
+        if ($id === false) {
+            ApiHelper::fail('文件记录创建失败', ApiCode::INTERNAL_ERROR->value);
         }
-        $id = intval($this->db->lastInsertId());
         if ($chargeStorage) {
-            $this->db->exec("UPDATE pre_user SET storage_used=storage_used+:size WHERE uid=:uid", [':size' => $size, ':uid' => $this->uid]);
-            QuotaService::checkAndSendQuotaAlert($this->uid, 'storage', $this->db, $this->conf);
+            $this->quota->adjustStorageUsed($this->uid, $size);
+            $this->alerts->checkAndSendQuotaAlert($this->uid, QuotaResource::STORAGE);
         }
         return $id;
     }
@@ -285,39 +282,22 @@ final class DriveContext
         $typeImage = explode('|', (string) ($this->conf['type_image'] ?? ''));
         $typeVideo = explode('|', (string) ($this->conf['type_video'] ?? ''));
         if (!$bypass && intval($this->conf['green_check'] ?? 0) > 0 && in_array($ext, $typeImage, true)) {
-            if (FileDelivery::checkImage($hash, $ext)) {
-                $this->db->exec("UPDATE pre_file SET block=1 WHERE id=:id", [':id' => $fileId]);
+            if (FileDelivery::checkImage($hash, $ext, $this->conf, $this->base)) {
+                $this->writes->updateBlock($fileId, FileLimits::BLOCK_BANNED);
             }
         }
         if (!$bypass && intval($this->conf['videoreview'] ?? 0) === 1 && in_array($ext, $typeVideo, true)) {
-            $this->db->exec("UPDATE pre_file SET block=2 WHERE id=:id", [':id' => $fileId]);
+            $this->writes->updateBlock($fileId, FileLimits::BLOCK_REVIEW);
         }
     }
 
     public function softDeleteRow(array $file): bool
     {
-        return (new FileLifecycleService($this->db))->softDelete($file, $this->uid, 'user');
-    }
-
-    public function newShareKey(): string
-    {
-        return substr(md5(uniqid((string) $this->uid, true) . random_int(1, 999999)), 0, 16);
+        return $this->lifecycle->softDelete($file, $this->uid, 'user');
     }
 
     public function folderPath(int $folderId): array
     {
-        $path = [];
-        $current = $folderId;
-        $guard = 0;
-        while ($current > 0 && $guard < 100) {
-            $row = $this->db->getRow("SELECT folder_id,parent_id,name FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1", [':id' => $current, ':uid' => $this->uid]);
-            if (!$row) {
-                break;
-            }
-            array_unshift($path, ['folder_id' => intval($row['folder_id']), 'parent_id' => intval($row['parent_id']), 'name' => (string) $row['name']]);
-            $current = intval($row['parent_id']);
-            $guard++;
-        }
-        return $path;
+        return $this->folders->path($this->uid, $folderId);
     }
 }

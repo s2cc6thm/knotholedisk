@@ -1,0 +1,337 @@
+.ol-filelist-legacy .panel, .panel.panel-default {
+  border: 1px solid var(--ol-line);
+  border-radius: var(--ol-radius);
+  box-shadow: var(--ol-shadow);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.panel.panel-default > .panel-heading {
+  padding: 14px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--ol-line);
+  border-radius: 0;
+  background: #ffffff;
+  color: var(--ol-text);
+}
+
+.panel.panel-default > .panel-heading .panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ol-text);
+}
+
+.panel.panel-default > .panel-heading .panel-title i {
+  margin-right: 6px;
+  color: var(--ol-brand);
+}
+
+.panel.panel-default > .panel-heading small {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ol-text-3);
+}
+
+.panel.panel-default > .panel-body {
+  padding: 16px 18px;
+}
+
+.well {
+  border: 1px solid var(--ol-line);
+  border-radius: var(--ol-radius);
+  background: #ffffff;
+  box-shadow: var(--ol-shadow);
+}
+
+.btn {
+  font-family: inherit;
+  border-radius: 999px;
+  font-weight: 600;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.btn-default, .btn-secondary {
+  background: #f1f5f9;
+  border: 0;
+  color: #475569;
+}
+
+.btn-default:hover, .btn-default:focus, .btn-secondary:hover, .btn-secondary:focus {
+  background: #e6ebf2;
+  color: #334155;
+}
+
+.btn-primary {
+  background: var(--ol-brand);
+  border: 0;
+  color: #fff;
+  box-shadow: 0 8px 18px -12px rgba(13, 148, 136, 0.9);
+}
+
+.btn-primary:hover, .btn-primary:focus {
+  background: var(--ol-brand-dark);
+  color: #fff;
+}
+
+.btn-success {
+  background: #e7f8ef;
+  border: 0;
+  color: #0f7a4d;
+}
+
+.btn-success:hover, .btn-success:focus {
+  background: #d3f0e1;
+  color: #0b6b42;
+}
+
+.btn-danger {
+  background: #fdecec;
+  border: 0;
+  color: #b91c1c;
+}
+
+.btn-danger:hover, .btn-danger:focus {
+  background: #fbdada;
+  color: #991b1b;
+}
+
+.btn-warning {
+  background: #fff4e0;
+  border: 0;
+  color: #a96406;
+}
+
+.btn-warning:hover, .btn-warning:focus {
+  background: #fde8c8;
+  color: #8f5203;
+}
+
+.btn-info {
+  background: #e9eefe;
+  border: 0;
+  color: #3554c4;
+}
+
+.btn-xs, .btn-sm {
+  border-radius: 999px;
+}
+
+.table {
+  margin-bottom: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table > thead > tr > th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ol-line);
+  background: #fbfcfe;
+  color: var(--ol-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table > tbody > tr > td {
+  padding: 12px 14px;
+  border-top: 1px solid #f2f5f9;
+  color: var(--ol-text);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.table > tbody > tr:hover {
+  background: #f8fbfd;
+}
+
+.table-hover > tbody > tr:hover > td {
+  background: #f8fbfd;
+}
+
+.form-control {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ol-line-strong);
+  border-radius: var(--ol-radius-sm);
+  background: #ffffff;
+  box-shadow: none;
+  color: var(--ol-text);
+  font-size: 13.5px;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.form-control:focus {
+  border-color: var(--ol-brand);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+}
+
+textarea.form-control {
+  height: auto;
+  padding: 10px 14px;
+  min-height: 90px;
+}
+
+.alert {
+  border: 0;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.alert-info {
+  background: #e6f6f4;
+  color: #0f766e;
+}
+
+.alert-success {
+  background: #e7f8ef;
+  color: #0f7a4d;
+}
+
+.alert-warning {
+  background: #fff4e0;
+  color: #a96406;
+}
+
+.alert-danger {
+  background: #fdecec;
+  color: #b91c1c;
+}
+
+.label, .badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.label-default {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.label-success {
+  background: #e7f8ef;
+  color: #0f7a4d;
+}
+
+.label-danger {
+  background: #fdecec;
+  color: #b91c1c;
+}
+
+.label-warning {
+  background: #fff4e0;
+  color: #a96406;
+}
+
+.label-info {
+  background: #e9eefe;
+  color: #3554c4;
+}
+
+.nav-tabs {
+  border-bottom: 1px solid var(--ol-line);
+  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.nav-tabs > li > a {
+  margin: 0;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px 999px 0 0;
+  color: var(--ol-text-2);
+  font-size: 13px;
+}
+
+.nav-tabs > li.active > a, .nav-tabs > li.active > a:hover, .nav-tabs > li.active > a:focus {
+  background: #ffffff;
+  border: 0;
+  border-bottom: 2px solid var(--ol-brand);
+  color: var(--ol-brand-dark);
+  font-weight: 600;
+}
+
+.pagination > li > a, .pagination > li > span {
+  min-width: 32px;
+  height: 32px;
+  margin: 0 2px;
+  padding: 0 11px;
+  border: 1px solid var(--ol-line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ol-text-2);
+  font-size: 12.5px;
+  line-height: 30px;
+}
+
+.pagination > .active > a, .pagination > .active > span {
+  background: var(--ol-brand);
+  border-color: var(--ol-brand);
+  color: #fff;
+}
+
+.list-group-item {
+  border: 1px solid var(--ol-line);
+  border-radius: 12px !important;
+  margin-bottom: 8px;
+  padding: 12px 16px;
+}
+
+.modal-content {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 30px 60px -30px rgba(15, 23, 42, 0.6);
+}
+
+.modal-header {
+  border-bottom: 1px solid var(--ol-line);
+}
+
+.modal-footer {
+  border-top: 1px solid var(--ol-line);
+}
+
+.filelist > tbody > tr > td {
+  font-size: 13px;
+}
+
+.help-block {
+  font-size: 12px;
+  color: var(--ol-text-3);
+}
+
+.ol-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #e7f8ef;
+  color: #0f7a4d;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+a:focus:not(:focus-visible), button:focus:not(:focus-visible), input:focus:not(:focus-visible), select:focus:not(:focus-visible), textarea:focus:not(:focus-visible), summary:focus:not(:focus-visible), [tabindex]:focus:not(:focus-visible) {
+  outline: none !important;
+}
+
+a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible, input[type="button"]:focus-visible, input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="file"]:focus-visible {
+  outline: 2px solid var(--ol-brand) !important;
+  outline-offset: 2px;
+}

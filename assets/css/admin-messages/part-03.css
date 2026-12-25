@@ -1,0 +1,240 @@
+.msg-bubble-avatar {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.msg-bubble-avatar.is-user {
+  background: #e6f6f4;
+  color: var(--primary-dark, #0f766e);
+}
+
+.msg-bubble-avatar.is-admin {
+  background: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%);
+  color: #ffffff;
+}
+
+.msg-bubble-avatar img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.msg-bubble {
+  max-width: min(78%, 520px);
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 14px 14px 14px 4px;
+  background: var(--bg-card, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  overflow-wrap: anywhere;
+}
+
+.msg-bubble.is-admin {
+  border-color: #bfe7e1;
+  border-radius: 14px 14px 4px 14px;
+  background: #e8f8f5;
+}
+
+.msg-bubble.is-system {
+  max-width: 92%;
+  border-color: transparent;
+  border-radius: 12px;
+  background: #e9eef5;
+  box-shadow: none;
+}
+
+.msg-bubble-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-primary, #1e293b);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.msg-bubble-time {
+  display: block;
+  margin-top: 4px;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.msg-modal-composer {
+  padding: 12px 16px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-color, #e2e8f0);
+  background: var(--bg-card, #ffffff);
+  flex-shrink: 0;
+}
+
+.msg-modal-feedback {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: var(--border-radius, 10px);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.msg-modal-feedback[hidden] {
+  display: none;
+}
+
+.msg-modal-feedback.is-error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.msg-modal-feedback.is-success {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.msg-modal-composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  max-height: 160px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: var(--border-radius, 10px);
+  background: var(--bg-primary, #f8fafc);
+  color: var(--text-primary, #1e293b);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+  transition: border-color var(--transition-fast, 0.15s ease), box-shadow var(--transition-fast, 0.15s ease), background var(--transition-fast, 0.15s ease);
+}
+
+.msg-modal-composer textarea:focus {
+  background: var(--bg-card, #ffffff);
+  border-color: var(--primary-color, #0d9488);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+}
+
+.msg-composer-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.msg-composer-hint {
+  font-size: 12px;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.msg-composer-bar .btn {
+  width: auto;
+  max-width: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .msg-toolbar-card {
+    padding: 12px;
+  }
+
+  .msg-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .msg-filters {
+    width: 100%;
+  }
+
+  .msg-filter-btn {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .msg-row {
+    padding: 12px 14px;
+  }
+
+  .msg-empty-panel {
+    padding: 36px 16px;
+  }
+
+  .msg-modal-overlay {
+    padding: 0;
+  }
+
+  .msg-modal {
+    max-width: 100%;
+    height: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .msg-modal-head {
+    padding: 12px;
+  }
+
+  .msg-modal-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .msg-modal-delete {
+    padding: 0 10px;
+    gap: 4px;
+  }
+
+  .msg-modal-thread {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .msg-bubble {
+    max-width: calc(100% - 44px);
+  }
+
+  .msg-bubble.is-system {
+    max-width: 92%;
+  }
+
+  .msg-modal-composer {
+    padding: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .msg-composer-bar .btn {
+    padding: 0 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-modal-overlay.is-open, .msg-modal-overlay.is-open .msg-modal {
+    animation: none;
+  }
+}

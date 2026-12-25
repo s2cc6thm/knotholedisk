@@ -1,52 +1,44 @@
-(function () {
+(function (window, document) {
     'use strict';
-
-    var input = document.getElementById('walletQrInput');
-    var preview = document.getElementById('walletQrPreview');
-    var previewImage = document.getElementById('walletQrPreviewImage');
-    var fileName = document.getElementById('walletQrFileName');
-    var note = document.getElementById('walletQrNote');
-    var status = document.getElementById('walletQrStatus');
-    var error = document.getElementById('walletQrError');
+    const input = document.getElementById('walletQrInput');
+    const preview = document.getElementById('walletQrPreview');
+    const previewImage = document.getElementById('walletQrPreviewImage');
+    const fileName = document.getElementById('walletQrFileName');
+    const note = document.getElementById('walletQrNote');
+    const status = document.getElementById('walletQrStatus');
+    const error = document.getElementById('walletQrError');
     if (!input || !preview || !previewImage || !fileName || !error) return;
-
-    var form = input.form;
-    var submitButton = form ? form.querySelector('button[type="submit"], .wallet-button') : null;
-    var allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
-    var allowedExts = ['png', 'jpg', 'jpeg', 'webp'];
-    var maxSize = 2 * 1024 * 1024;
-    var maxSide = 1600;
-    var objectUrl = null;
-    var busy = false;
-    var requestId = 0;
-
+    const form = input.form;
+    const submitButton = form ? form.querySelector('button[type="submit"], .wallet-button') : null;
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    const allowedExts = ['png', 'jpg', 'jpeg', 'webp'];
+    const maxSize = 2 * 1024 * 1024;
+    const maxSide = 1600;
+    let objectUrl = null;
+    let busy = false;
+    let requestId = 0;
     function setError(message) {
         error.textContent = message || '';
         error.hidden = !message;
         input.setAttribute('aria-invalid', message ? 'true' : 'false');
     }
-
     function setStatus(message) {
         if (!status) return;
         status.textContent = message || '';
         status.hidden = !message;
     }
-
     function setBusy(value) {
         busy = value;
         if (submitButton) submitButton.disabled = value;
     }
-
     function formatSize(bytes) {
         if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
         return Math.max(1, Math.round(bytes / 1024)) + ' KB';
     }
-
     function replaceExtension(name) {
-        var base = String(name || 'qrcode').replace(/\.[^.]+$/, '');
+        const base = String(name || 'qrcode').replace(/\.[^.]+$/, '');
         return (base || 'qrcode') + '.jpg';
     }
-
     function clearPreview() {
         if (objectUrl) {
             URL.revokeObjectURL(objectUrl);
@@ -57,7 +49,6 @@
         preview.hidden = true;
         if (note) note.textContent = '点击上方可重新选择';
     }
-
     function showPreview(file) {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
         objectUrl = URL.createObjectURL(file);
@@ -66,11 +57,10 @@
         if (note) note.textContent = '点击上方可重新选择';
         preview.hidden = false;
     }
-
     function assignFile(file) {
         if (typeof DataTransfer === 'undefined') return false;
         try {
-            var transfer = new DataTransfer();
+            const transfer = new DataTransfer();
             transfer.items.add(file);
             input.files = transfer.files;
             return input.files && input.files.length === 1;
@@ -78,11 +68,10 @@
             return false;
         }
     }
-
     function loadImage(file) {
         return new Promise(function (resolve, reject) {
-            var url = URL.createObjectURL(file);
-            var image = new Image();
+            const url = URL.createObjectURL(file);
+            const image = new Image();
             image.onload = function () {
                 URL.revokeObjectURL(url);
                 resolve(image);
@@ -94,7 +83,6 @@
             image.src = url;
         });
     }
-
     function canvasToBlob(canvas, type, quality) {
         return new Promise(function (resolve) {
             if (!canvas.toBlob) {
@@ -106,27 +94,25 @@
             }, type, quality);
         });
     }
-
     function compressImage(file) {
         return loadImage(file).then(function (image) {
-            var width = image.naturalWidth || image.width;
-            var height = image.naturalHeight || image.height;
+            const width = image.naturalWidth || image.width;
+            const height = image.naturalHeight || image.height;
             if (!width || !height) throw new Error('无法识别为有效图片，请重新选择');
-            var baseScale = Math.min(1, maxSide / Math.max(width, height));
-            var scales = [1, 0.82, 0.66, 0.5];
-            var qualities = [0.92, 0.82, 0.7, 0.58, 0.46];
-            var scaleIndex = 0;
-            var qualityIndex = 0;
-
+            const baseScale = Math.min(1, maxSide / Math.max(width, height));
+            const scales = [1, 0.82, 0.66, 0.5];
+            const qualities = [0.92, 0.82, 0.7, 0.58, 0.46];
+            let scaleIndex = 0;
+            let qualityIndex = 0;
             function attempt() {
-                var scale = baseScale * scales[scaleIndex];
-                var quality = qualities[qualityIndex];
-                var targetWidth = Math.max(1, Math.round(width * scale));
-                var targetHeight = Math.max(1, Math.round(height * scale));
-                var canvas = document.createElement('canvas');
+                const scale = baseScale * scales[scaleIndex];
+                const quality = qualities[qualityIndex];
+                const targetWidth = Math.max(1, Math.round(width * scale));
+                const targetHeight = Math.max(1, Math.round(height * scale));
+                const canvas = document.createElement('canvas');
                 canvas.width = targetWidth;
                 canvas.height = targetHeight;
-                var context = canvas.getContext('2d');
+                const context = canvas.getContext('2d');
                 if (!context) return Promise.reject(new Error('当前浏览器不支持图片压缩，请选择小于 2MB 的图片'));
                 context.fillStyle = '#ffffff';
                 context.fillRect(0, 0, targetWidth, targetHeight);
@@ -150,14 +136,12 @@
                     return attempt();
                 });
             }
-
             return attempt();
         });
     }
-
     input.addEventListener('change', function () {
-        var file = input.files && input.files[0];
-        var currentId = ++requestId;
+        const file = input.files && input.files[0];
+        const currentId = ++requestId;
         setBusy(false);
         setError('');
         setStatus('');
@@ -165,8 +149,8 @@
             clearPreview();
             return;
         }
-        var mime = String(file.type || '').toLowerCase();
-        var extension = String(file.name || '').split('.').pop().toLowerCase();
+        const mime = String(file.type || '').toLowerCase();
+        const extension = String(file.name || '').split('.').pop().toLowerCase();
         if (mime ? allowedTypes.indexOf(mime) === -1 : allowedExts.indexOf(extension) === -1) {
             input.value = '';
             clearPreview();
@@ -202,7 +186,6 @@
             if (currentId === requestId) setBusy(false);
         });
     });
-
     if (form) {
         form.addEventListener('submit', function (event) {
             if (busy) {
@@ -211,8 +194,7 @@
             }
         });
     }
-
     window.addEventListener('pagehide', function () {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
     });
-})();
+})(window, document);

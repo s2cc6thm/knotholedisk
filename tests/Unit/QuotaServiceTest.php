@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace RainbowDrive\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\User\QuotaResource;
 use RainbowDrive\User\QuotaService;
+use RainbowDrive\User\TrafficService;
 
 final class QuotaServiceTest extends TestCase
 {
-    private function fakeDb(int $total = 0, ?array $row = null, int|false $affected = 1): object
+    private function fakeDb(int $total = 0, ?array $row = null, int|false $affected = 1)
     {
-        return new class($total, $row, $affected) {
+        return new class($total, $row, $affected) implements ConnectionInterface {
             public array $calls = [];
             public int $total;
             public ?array $row;
@@ -24,28 +27,88 @@ final class QuotaServiceTest extends TestCase
                 $this->affected = $affected;
             }
 
-            public function exec($sql, $params = null)
+            public function insert(string $table, array $data): string|int|false
             {
-                $this->calls[] = ['exec', $sql, $params];
-                return true;
+                return false;
             }
 
-            public function execAffected($sql, $params = null)
+            public function update(string $table, array|string $data, array|string $where): int|bool
             {
-                $this->calls[] = ['execAffected', $sql, $params];
-                return $this->affected;
+                return false;
             }
 
-            public function getColumn($sql, $params = null)
+            public function delete(string $table, array|string $where): int|bool
+            {
+                return false;
+            }
+
+            public function rowCount(): int
+            {
+                return 0;
+            }
+
+            public function query(string $sql, ?array $params = null): \PDOStatement|false
+            {
+                return false;
+            }
+
+            public function getAll(string $sql, ?array $params = null): array
+            {
+                return [];
+            }
+
+            public function getColumn(string $sql, ?array $params = null): mixed
             {
                 $this->calls[] = ['getColumn', $sql, $params];
                 return $this->total;
             }
 
-            public function getRow($sql, $params = null)
+            public function lastInsertId(): int
+            {
+                return 0;
+            }
+
+            public function error(): ?string
+            {
+                return null;
+            }
+
+            public function table(string $name): string
+            {
+                return $name;
+            }
+
+            public function beginTransaction(): bool
+            {
+                return true;
+            }
+
+            public function commit(): bool
+            {
+                return true;
+            }
+
+            public function rollBack(): bool
+            {
+                return true;
+            }
+
+            public function getRow(string $sql, ?array $params = null): array|false
             {
                 $this->calls[] = ['getRow', $sql, $params];
-                return $this->row;
+                return $this->row ?? false;
+            }
+
+            public function exec(string $sql, ?array $params = null): int|bool
+            {
+                $this->calls[] = ['exec', $sql, $params];
+                return true;
+            }
+
+            public function execAffected(string $sql, ?array $params = null): int|false
+            {
+                $this->calls[] = ['execAffected', $sql, $params];
+                return $this->affected;
             }
         };
     }
@@ -73,7 +136,8 @@ final class QuotaServiceTest extends TestCase
         $service = new QuotaService($db);
         $this->assertSame(4096, $service->recalculateStorageUsed(3));
         $this->assertSame('getColumn', $db->calls[0][0]);
-        $this->assertStringContainsString("lifecycle_status='active'", $db->calls[0][1]);
+        $this->assertStringContainsString('lifecycle_status=:active', $db->calls[0][1]);
+        $this->assertSame([':uid' => 3, ':active' => 'active'], $db->calls[0][2]);
         $this->assertSame('exec', $db->calls[1][0]);
         $this->assertSame([':used' => 4096, ':uid' => 3], $db->calls[1][2]);
         $this->assertSame(0, $service->recalculateStorageUsed(0));
@@ -95,10 +159,11 @@ final class QuotaServiceTest extends TestCase
             'last_traffic_reset_time' => date('Y-m-d H:i:s', time() - 40 * 86400),
         ];
 
-        $res = QuotaService::checkUserQuota($user, false, 'traffic', 100, $db, [
+        $service = new QuotaService($db, [
             'user_traffic_quota' => 10,
             'traffic_quota_reset_interval' => 30,
         ]);
+        $res = $service->checkQuota($user, false, QuotaResource::TRAFFIC, 100);
 
         $this->assertSame(0, $res['code']);
         $this->assertSame('execAffected', $db->calls[0][0]);
@@ -115,11 +180,12 @@ final class QuotaServiceTest extends TestCase
         ];
         $db = $this->fakeDb(0, $user, 0);
 
-        $res = QuotaService::consumeUserTraffic(12, 1024, $db, [
+        $service = new TrafficService($db, [
             'user_traffic_quota' => 1,
             'traffic_quota_reset_interval' => 30,
             'traffic_alert_enabled' => 0,
         ]);
+        $res = $service->consumeUserTraffic(12, 1024);
 
         $this->assertSame(1, $res['code']);
         $this->assertSame('execAffected', $db->calls[1][0]);
@@ -134,15 +200,17 @@ final class QuotaServiceTest extends TestCase
             'last_traffic_reset_time' => date('Y-m-d H:i:s', time() - 35 * 86400),
         ];
         $dbZero = $this->fakeDb(0, $user, 0);
-        $this->assertFalse(QuotaService::resetTrafficQuotaIfNeeded(15, $dbZero, [
+        $serviceZero = new QuotaService($dbZero, [
             'user_traffic_quota' => 1,
             'traffic_quota_reset_interval' => 30,
-        ]));
+        ]);
+        $this->assertFalse($serviceZero->resetTrafficIfNeeded(15));
 
         $dbOne = $this->fakeDb(0, $user, 1);
-        $this->assertTrue(QuotaService::resetTrafficQuotaIfNeeded(15, $dbOne, [
+        $serviceOne = new QuotaService($dbOne, [
             'user_traffic_quota' => 1,
             'traffic_quota_reset_interval' => 30,
-        ]));
+        ]);
+        $this->assertTrue($serviceOne->resetTrafficIfNeeded(15));
     }
 }

@@ -1,0 +1,331 @@
+html.cb-dark .ol-pager .disabled {
+  background-color: var(--cb-light-bg);
+  border-color: var(--cb-border);
+  color: var(--cb-subtle);
+}
+
+html.cb-dark .section-card, html.cb-dark .upload-panel, html.cb-dark .queue-panel, html.cb-dark .shop-product, html.cb-dark .delay-card, html.cb-dark .wallet-card, html.cb-dark .wallet-stat, html.cb-dark .webdav-header, html.cb-dark .webdav-card, html.cb-dark .webdav-account, html.cb-dark .redeem-card, html.cb-dark .file-view-card, html.cb-dark .sidebar-card, html.cb-dark .share-row, html.cb-dark .share-summary-item, html.cb-dark .inbox-card, html.cb-dark #drive-ui-v2 .drive-hero, html.cb-dark #drive-ui-v2 .drive-main, html.cb-dark #drive-ui-v2 .disk-table, html.cb-dark .center-hub-hero, html.cb-dark .center-detail-heading, html.cb-dark .center-entry-card, html.cb-dark .center-dashboard-announcements {
+  background-color: var(--cb-surface);
+  border-color: var(--cb-border);
+  color: var(--cb-text);
+}
+
+html.cb-dark #drive-ui-v2 .drive-toolbar, html.cb-dark #drive-ui-v2 .drive-path, html.cb-dark #drive-ui-v2 .disk-table thead th, html.cb-dark .section-header, html.cb-dark .webdav-card-head, html.cb-dark .webdav-endpoint-box, html.cb-dark .sidebar-card-header, html.cb-dark .file-preview-area, html.cb-dark .manage-action-item, html.cb-dark .share-link, html.cb-dark .inbox-content, html.cb-dark .ul-drop-zone, html.cb-dark .delay-order, html.cb-dark .delay-confirm-form {
+  background-color: var(--cb-light-bg);
+  border-color: var(--cb-border);
+  color: var(--cb-text);
+}
+
+html.cb-dark input, html.cb-dark select, html.cb-dark textarea {
+  background-color: var(--cb-surface-alt);
+  border-color: var(--cb-border-strong);
+  color: var(--cb-heading);
+}
+
+html.cb-dark h1, html.cb-dark h2, html.cb-dark h3, html.cb-dark h4, html.cb-dark strong, html.cb-dark .ol-row-title, html.cb-dark .queue-name, html.cb-dark #drive-ui-v2 .disk-table .name-text {
+  color: var(--cb-heading);
+}
+
+#drive-ui-v2 .disk-table tbody tr:has(.item-checkbox:checked) {
+  background-color: var(--cb-primary-tint);
+}
+
+html.cb-dark #drive-ui-v2 .disk-table tbody tr:hover {
+  background-color: var(--cb-light-bg);
+}
+
+html.cb-dark #drive-ui-v2 .disk-table .btn-manage-modern {
+  background-color: var(--cb-light-bg);
+  border-color: var(--cb-border-strong);
+  color: var(--cb-text);
+}
+
+html.cb-dark #drive-ui-v2 .disk-table .btn-manage-modern:hover {
+  background-color: var(--cb-primary-soft);
+  border-color: var(--cb-primary-soft);
+  color: var(--cb-primary-dark);
+}
+
+html.cb-dark #drive-ui-v2 .drive-tool {
+  color: var(--cb-text);
+}
+
+html.cb-dark #drive-ui-v2 .drive-tool:hover {
+  background-color: var(--cb-primary-soft);
+  border-color: var(--cb-primary-soft);
+  color: var(--cb-primary-dark);
+}
+
+html.cb-dark #drive-ui-v2 .btn-disk-danger {
+  background-color: var(--cb-danger-soft);
+  border-color: var(--cb-danger-soft);
+  color: var(--cb-danger-ink);
+}
+
+html.cb-dark #drive-ui-v2 .btn-disk-danger:hover {
+  background-color: var(--cb-danger-soft);
+  border-color: var(--cb-danger-soft);
+  color: var(--cb-danger-ink);
+}
+
+html.cb-dark .drive-selection-bar {
+  background: var(--cb-surface);
+  border-color: var(--cb-border);
+}
+
+html.cb-dark .drive-selection-count, html.cb-dark .drive-selection-action {
+  color: var(--cb-text);
+}
+
+html.cb-dark .drive-selection-action:hover, html.cb-dark .drive-selection-action:focus {
+  background: var(--cb-primary-soft);
+  color: var(--cb-primary-dark);
+}
+
+html.cb-dark .drive-selection-action.danger:hover {
+  background: var(--cb-danger-soft);
+  color: var(--cb-danger-ink);
+}
+
+html.cb-dark .drive-add-card {
+  background: var(--cb-surface);
+  border-color: var(--cb-border);
+}
+
+html.cb-dark .drive-dialog-close {
+  background: var(--cb-light-bg);
+  color: var(--cb-text);
+}
+
+html.cb-dark .drive-add-option {
+  background: var(--cb-surface);
+  border-color: var(--cb-border);
+  color: var(--cb-text);
+}
+
+html.cb-dark .drive-add-option:hover {
+  background: var(--cb-light-bg);
+  border-color: var(--cb-primary);
+}
+
+html.cb-dark .drive-add-option small, html.cb-dark .drive-add-head p {
+  color: var(--cb-muted);
+}
+
+html.cb-dark .context-menu-modern, html.cb-dark .drive-more-menu {
+  background: var(--cb-surface);
+  border-color: var(--cb-border);
+}
+
+html.cb-dark .context-menu-modern li, html.cb-dark .drive-more-menu button {
+  background-color: transparent;
+  color: var(--cb-text);
+}
+
+html.cb-dark .drive-more-menu button:hover {
+  background-color: var(--cb-primary-soft);
+  color: var(--cb-primary-dark);
+}
+
+html.cb-dark #drive-ui-v2 .quota-alert {
+  background: var(--cb-warning-soft);
+  border-color: var(--cb-border);
+  color: var(--cb-heading);
+}
+
+html.cb-dark .layui-layer {
+  background: var(--cb-surface);
+  border-color: var(--cb-border);
+  color: var(--cb-text);
+}
+
+html.cb-dark .layui-layer .layui-layer-title {
+  background: var(--cb-surface) !important;
+  border-bottom-color: var(--cb-border) !important;
+  color: var(--cb-heading) !important;
+}
+
+html.cb-dark .layui-layer .layui-layer-content, html.cb-dark .layui-layer.layui-layer-page .layui-layer-content, html.cb-dark .layui-layer.layui-layer-iframe .layui-layer-content {
+  color: var(--cb-text);
+}
+
+html.cb-dark .layui-layer .layui-layer-setwin a {
+  background: var(--cb-light-bg);
+}
+
+html.cb-dark .layui-layer .layui-layer-setwin a::before {
+  color: var(--cb-muted);
+}
+
+html.cb-dark .layui-layer .layui-layer-btn a {
+  background: var(--cb-light-bg) !important;
+  color: var(--cb-text) !important;
+}
+
+html.cb-dark .layui-layer .layui-layer-btn a:hover {
+  background: var(--cb-border-strong) !important;
+  color: var(--cb-heading) !important;
+}
+
+html.cb-dark .layui-layer .layui-layer-btn .layui-layer-btn0 {
+  background: var(--cb-primary-soft) !important;
+  color: var(--cb-primary-dark) !important;
+}
+
+html.cb-dark .layui-layer .layui-layer-btn .layui-layer-btn0:hover {
+  background: var(--cb-primary-soft-hover) !important;
+  color: var(--cb-primary-darker) !important;
+}
+
+html.cb-dark .layui-layer.layui-layer-prompt .layui-layer-input {
+  background: var(--cb-surface-alt) !important;
+  border-color: var(--cb-border-strong) !important;
+  color: var(--cb-heading) !important;
+}
+
+html.cb-dark .layui-layer.layui-layer-prompt .layui-layer-input:focus {
+  background: var(--cb-surface) !important;
+  border-color: var(--cb-primary) !important;
+}
+
+html.cb-dark .layui-layer.layui-layer-msg {
+  background: rgba(15, 23, 42, 0.94);
+}
+
+html.cb-dark .layui-layer.layui-layer-msg .layui-layer-content {
+  color: #f8fafc;
+}
+
+html.cb-dark .manage-list-item-modern {
+  background: var(--cb-surface);
+  border-bottom-color: var(--cb-divider);
+  color: var(--cb-text);
+}
+
+html.cb-dark .manage-list-item-modern:hover {
+  background: var(--cb-primary-soft);
+  color: var(--cb-primary-dark);
+}
+
+html.cb-dark .manage-list-item-modern.danger {
+  color: var(--cb-danger-ink);
+}
+
+html.cb-dark .manage-list-item-modern.danger:hover {
+  background: var(--cb-danger-soft);
+  color: var(--cb-danger-ink);
+}
+
+html.cb-dark .share-section {
+  border-bottom-color: var(--cb-divider);
+}
+
+html.cb-dark .share-section h4, html.cb-dark .pwd-input-header {
+  color: var(--cb-heading);
+}
+
+html.cb-dark .share-url-input {
+  background: var(--cb-surface-alt);
+  border-color: var(--cb-border-strong);
+  color: var(--cb-text);
+}
+
+html.cb-dark .pwd-input-area {
+  background: var(--cb-light-bg);
+  border-color: var(--cb-border);
+}
+
+html.cb-dark .pwd-input-wrapper .form-control {
+  background: var(--cb-surface-alt);
+  border-color: var(--cb-border-strong);
+  color: var(--cb-heading);
+}
+
+html.cb-dark .capsule-switch {
+  background: var(--cb-border-strong);
+}
+
+html.cb-dark .capsule-label {
+  color: var(--cb-text);
+}
+
+html.cb-dark .capsule-toggle.active .capsule-label {
+  color: var(--cb-primary-dark);
+}
+
+html.cb-dark .upload-mobile-bar {
+  background: var(--cb-surface);
+  border-top-color: var(--cb-border);
+}
+
+html.cb-dark .webdav-back, html.cb-dark .webdav-stat-chip {
+  background: var(--cb-light-bg);
+  color: var(--cb-text);
+}
+
+html.cb-dark .webdav-input-group label, html.cb-dark .webdav-field-label, html.cb-dark .webdav-meta-label {
+  color: var(--cb-text);
+}
+
+html.cb-dark .webdav-meta-item {
+  background: var(--cb-light-bg);
+  border-color: var(--cb-border);
+}
+
+html.cb-dark .webdav-secret-item.is-password {
+  background: var(--cb-primary-soft);
+  border-color: var(--cb-primary);
+}
+
+html.cb-dark .webdav-secret-item.is-password .webdav-code-value, html.cb-dark .webdav-secret-title h2 {
+  color: var(--cb-primary-dark);
+}
+
+html.cb-dark .webdav-alert {
+  background: var(--cb-primary-soft);
+  border-color: var(--cb-border);
+  color: var(--cb-heading);
+}
+
+html.cb-dark .webdav-alert.is-error {
+  background: var(--cb-danger-soft);
+  border-color: var(--cb-border);
+  color: var(--cb-danger-ink);
+}
+
+html.cb-dark .webdav-status.off {
+  background: var(--cb-light-bg);
+  color: var(--cb-muted);
+}
+
+html.cb-dark .ol-empty-icon {
+  background: var(--cb-light-bg);
+  color: var(--cb-muted);
+}
+
+html.cb-dark .ol-row:hover {
+  background: var(--cb-light-bg);
+}
+
+html.cb-dark .queue-head, html.cb-dark .queue-item {
+  border-bottom-color: var(--cb-divider);
+}
+
+html.cb-dark .queue-empty i {
+  color: var(--cb-subtle);
+}
+
+html.cb-dark .queue-empty strong {
+  color: var(--cb-text);
+}
+
+html.cb-dark .cb-select-trigger {
+  background-color: var(--cb-surface-alt);
+  border-color: var(--cb-border-strong);
+  color: var(--cb-heading);
+}
+
+html.cb-dark .cb-select-menu {
+  background-color: var(--cb-surface);
+  border-color: var(--cb-border-strong);
+}

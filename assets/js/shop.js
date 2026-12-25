@@ -1,10 +1,18 @@
-$('.shop-buy-form').on('submit', function() {
-    var choice = $(this).find('input[name=payment_choice]:checked').val();
+(function () {
+  'use strict';
+  document.addEventListener('submit', function (event) {
+    const form = event.target instanceof Element ? event.target.closest('.shop-buy-form') : null;
+    if (!form) return;
+    const choice = form.querySelector('input[name=payment_choice]:checked');
     if (!choice) {
-        alert('请选择支付方式');
-        return false;
+      event.preventDefault();
+      window.alert('请选择支付方式');
+      return;
     }
-    var parts = choice.split('_');
-    $(this).find('input[name=payment_type]').val(parts[0]);
-    $(this).find('input[name=payment_method]').val(parts.length > 1 ? parts[1] : '');
-});
+    const parts = choice.value.split('_');
+    const typeInput = form.querySelector('input[name=payment_type]');
+    const methodInput = form.querySelector('input[name=payment_method]');
+    if (typeInput) typeInput.value = parts[0];
+    if (methodInput) methodInput.value = parts.length > 1 ? parts[1] : '';
+  }, true);
+})();

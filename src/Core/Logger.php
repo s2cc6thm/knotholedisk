@@ -20,6 +20,11 @@ final class Logger
         @file_put_contents($path, $line . PHP_EOL, FILE_APPEND | LOCK_EX);
     }
 
+    public static function info(string $message, array $context = []): void
+    {
+        self::log('info', $message, $context);
+    }
+
     public static function error(string $message, array $context = []): void
     {
         self::log('error', $message, $context);

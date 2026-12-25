@@ -1,21 +1,46 @@
 parameters:
-    level: 3
+    level: 5
     paths:
         - src
+        - admin
+        - actions
+        - user
+        - pay
+        - tour
+        - install
+        - templates
+        - database
+        - tests
+        - config
+        - ajax.php
+        - api.php
+        - bootstrap.php
+        - cron_recycle_purge.php
+        - doc.php
+        - down.php
+        - file.php
+        - file_delay_payment.php
+        - file_pay.php
+        - folder.php
+        - index.php
+        - player.php
+        - redeem.php
+        - share.php
+        - square.php
+        - thumb.php
+        - upload.php
+        - view.php
+        - webdav.php
     bootstrapFiles:
         - tests/phpstan-bootstrap.php
     scanDirectories:
-        - includes/lib
+        - includes/OSS
+        - includes/Qcloud
+        - includes/Obs
+        - includes/Qiniu
+        - includes/Upyun
+        - includes/vendor
     scanFiles:
-        - includes/version.php
-        - includes/status_page.php
-        - includes/autoloader.php
-        - includes/functions.php
-        - includes/marketplace.php
-        - includes/api_core.php
-        - includes/file_payment.php
-        - includes/file_share.php
-        - includes/blob.php
-        - includes/business.php
-        - includes/social.php
-        - includes/webdav.php
+        - config/version.php
+        - config/update.php
+        - tests/phpstan-stubs.php

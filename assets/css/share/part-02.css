@@ -1,0 +1,169 @@
+.share-stat span i {
+  font-size: 11px;
+  color: var(--cb-primary);
+}
+
+.share-auth {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 16px 0 8px;
+  text-align: center;
+}
+
+.share-auth-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 18px;
+  background: var(--cb-primary-soft);
+  color: var(--cb-primary-dark);
+  font-size: 24px;
+}
+
+.share-auth h2 {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--cb-heading);
+}
+
+.share-auth p {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--cb-muted);
+}
+
+.share-password-form {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.share-password-form input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--cb-border-strong);
+  border-radius: 12px;
+  background: var(--cb-surface);
+  color: var(--cb-heading);
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.share-password-form input::placeholder {
+  color: var(--cb-subtle);
+}
+
+.share-password-form input:focus {
+  border-color: var(--cb-primary);
+  box-shadow: 0 0 0 3px var(--cb-primary-tint);
+}
+
+.share-password-form .cb-btn {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+}
+
+.share-password-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--cb-danger);
+}
+
+.share-footnote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 18px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--cb-muted);
+  text-align: center;
+}
+
+.share-footnote i {
+  color: var(--cb-primary);
+}
+
+@media (max-width: 760px) {
+  .share-page {
+    padding: 24px 14px 44px;
+  }
+
+  .share-brand {
+    margin-bottom: 18px;
+  }
+
+  .share-brand h1 {
+    font-size: 20px;
+  }
+
+  .share-body {
+    padding: 18px;
+  }
+
+  .share-file-hero {
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .file-icon-wrapper {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    font-size: 22px;
+  }
+
+  .share-file-info h1 {
+    font-size: 18px;
+  }
+
+  .share-preview {
+    padding: 12px;
+  }
+
+  .share-actions {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .share-actions .cb-btn {
+    flex: none;
+    width: 100%;
+  }
+
+  .share-stats {
+    gap: 8px;
+  }
+
+  .share-stat {
+    padding: 10px 4px;
+  }
+
+  .share-stat strong {
+    font-size: 15px;
+  }
+
+  .share-stat span {
+    font-size: 11px;
+  }
+
+  .share-auth {
+    padding: 8px 0 4px;
+  }
+}

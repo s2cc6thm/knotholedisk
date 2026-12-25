@@ -1,7 +1,7 @@
-(function () {
-    var toastTimer = null;
-    var toastEl = document.getElementById('webdavToast');
-
+(function (window, document) {
+    'use strict';
+    let toastTimer = null;
+    const toastEl = document.getElementById('webdavToast');
     function showToast(message, isError) {
         if (!toastEl) {
             return;
@@ -16,11 +16,10 @@
             toastEl.classList.remove('is-visible');
         }, 2000);
     }
-
     function fallbackCopy(text) {
-        var textarea = document.createElement('textarea');
-        var active = document.activeElement;
-        var succeeded = false;
+        const textarea = document.createElement('textarea');
+        const active = document.activeElement;
+        let succeeded = false;
         textarea.value = text;
         textarea.setAttribute('readonly', '');
         textarea.style.position = 'fixed';
@@ -41,20 +40,18 @@
             if (active && typeof active.focus === 'function') {
                 try {
                     active.focus();
-                } catch (focusErr) {
-                }
+                } catch (focusErr) {}
             }
         }
         return succeeded;
     }
-
     function clipboardWriteWithTimeout(text) {
         if (!(navigator.clipboard && window.isSecureContext && typeof navigator.clipboard.writeText === 'function')) {
             return Promise.resolve(false);
         }
         return new Promise(function (resolve) {
-            var settled = false;
-            var timer = window.setTimeout(function () {
+            let settled = false;
+            const timer = window.setTimeout(function () {
                 if (!settled) {
                     settled = true;
                     resolve(false);
@@ -83,7 +80,6 @@
             }
         });
     }
-
     function copyText(text) {
         if (window.location && window.location.protocol === 'https:') {
             return clipboardWriteWithTimeout(text).then(function (ok) {
@@ -95,10 +91,9 @@
         }
         return clipboardWriteWithTimeout(text);
     }
-
     function setButtonState(btn, ok, label) {
-        var icon = btn.querySelector('i');
-        var textSpan = btn.querySelector('span');
+        const icon = btn.querySelector('i');
+        const textSpan = btn.querySelector('span');
         if (!btn.dataset.origLabel && textSpan) {
             btn.dataset.origLabel = textSpan.textContent;
         }
@@ -138,18 +133,17 @@
             }
         }, 1800);
     }
-
     document.addEventListener('click', function (event) {
-        var btn = event.target.closest ? event.target.closest('.webdav-copy-btn') : null;
+        const btn = event.target.closest ? event.target.closest('.webdav-copy-btn') : null;
         if (!btn) {
             return;
         }
         event.preventDefault();
-        var value = btn.getAttribute('data-copy-value');
+        const value = btn.getAttribute('data-copy-value');
         if (value === null) {
             return;
         }
-        var label = btn.getAttribute('data-copy-label') || '';
+        const label = btn.getAttribute('data-copy-label') || '';
         try {
             copyText(value).then(function (ok) {
                 setButtonState(btn, Boolean(ok), label);
@@ -160,4 +154,4 @@
             setButtonState(btn, false, label);
         }
     });
-})();
+})(window, document);

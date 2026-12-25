@@ -6,8 +6,6 @@ namespace RainbowDrive\Support;
 
 final class Psr4Autoloader
 {
-    
-
 
     private array $prefixes = [];
 

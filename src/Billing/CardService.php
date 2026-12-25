@@ -5,72 +5,69 @@ declare(strict_types=1);
 namespace RainbowDrive\Billing;
 
 use Exception;
+use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Core\DbHelper;
+use RainbowDrive\Database\ConnectionInterface;
 use RainbowDrive\Support\Security;
 
 final class CardService
 {
-    public static function generateCardCode(): string
+    public function __construct(private ConnectionInterface $db)
     {
-        return strtoupper(md5(uniqid((string) mt_rand(), true) . microtime() . Security::random(16)));
     }
 
-    public static function createCard($card_type, $storage_quota_mb, $traffic_quota_mb, $expire_days = null, $remark = null, $admin_uid = 0, ?object $db = null)
-    {
-        $DB = self::resolveDb($db);
+    public function createCard(
+        string $cardType,
+        float|int $storageQuotaMb,
+        float|int $trafficQuotaMb,
+        ?int $expireDays = null,
+        ?string $remark = null,
+        int $adminUid = 0
+    ): string|int|false {
+        $cardCode = $this->generateCardCode();
+        $storageQuota = $storageQuotaMb > 0 ? intval(round((float) $storageQuotaMb * 1048576)) : 0;
+        $trafficQuota = $trafficQuotaMb > 0 ? intval(round((float) $trafficQuotaMb * 1048576)) : 0;
+        $days = ($expireDays !== null && $expireDays > 0) ? $expireDays : 0;
 
-        $card_code = self::generateCardCode();
-        $storage_quota = $storage_quota_mb > 0 ? intval(round((float) $storage_quota_mb * 1048576)) : 0;
-        $traffic_quota = $traffic_quota_mb > 0 ? intval(round((float) $traffic_quota_mb * 1048576)) : 0;
-        $expire_days = ($expire_days !== null && $expire_days > 0) ? intval($expire_days) : 0;
-
-        $sql = "INSERT INTO `pre_card` (`card_code`, `card_type`, `storage_quota`, `traffic_quota`, `status`, `created_by`, `created_at`, `expire_days`, `remark`)
-                VALUES (:card_code, :card_type, :storage_quota, :traffic_quota, 0, :created_by, NOW(), :expire_days, :remark)";
-
+        $sql = 'INSERT INTO `pre_card` (`card_code`, `card_type`, `storage_quota`, `traffic_quota`, `status`, `created_by`, `created_at`, `expire_days`, `remark`) VALUES (:card_code, :card_type, :storage_quota, :traffic_quota, :status, :created_by, NOW(), :expire_days, :remark)';
         $params = [
-            ':card_code' => $card_code,
-            ':card_type' => $card_type,
-            ':storage_quota' => $storage_quota,
-            ':traffic_quota' => $traffic_quota,
-            ':created_by' => intval($admin_uid),
-            ':expire_days' => $expire_days,
+            ':card_code' => $cardCode,
+            ':card_type' => $cardType,
+            ':storage_quota' => $storageQuota,
+            ':traffic_quota' => $trafficQuota,
+            ':status' => CardStatus::UNUSED->value,
+            ':created_by' => $adminUid,
+            ':expire_days' => $days,
             ':remark' => $remark,
         ];
 
-        if ($DB->exec($sql, $params) !== false) {
-            return $DB->lastInsertId();
+        if ($this->db->exec($sql, $params) !== false) {
+            return $this->db->lastInsertId();
         }
         return false;
     }
 
-    public static function validateCard($card_code, $uid = 0, ?object $db = null): array
+    public function validateCard(string $cardCode, int $uid = 0): array
     {
-        $DB = self::resolveDb($db);
-
-        $sql = "SELECT * FROM `pre_card` WHERE `card_code`=:card_code LIMIT 1";
-        $card = $DB->getRow($sql, [':card_code' => (string) $card_code]);
-
-        return self::checkCardRow($card);
+        $card = $this->db->getRow('SELECT * FROM `pre_card` WHERE `card_code`=:card_code LIMIT 1', [':card_code' => $cardCode]);
+        return $this->checkCardRow($card);
     }
 
-    public static function redeemCard($card_code, $uid, ?object $db = null): array
+    public function redeemCard(string $cardCode, int $uid): array
     {
-        $DB = self::resolveDb($db);
-        $uid = intval($uid);
-        $card_code = (string) $card_code;
-
-        if (!$DB->beginTransaction()) {
-            return ['code' => -1, 'msg' => '兑换失败：无法开启事务'];
+        if (!$this->db->beginTransaction()) {
+            return ['code' => ApiCode::ERROR->value, 'msg' => '兑换失败：无法开启事务'];
         }
 
         try {
-            $card = $DB->getRow("SELECT * FROM `pre_card` WHERE `card_code`=:card_code LIMIT 1 FOR UPDATE", [':card_code' => $card_code]);
-            $validation = self::checkCardRow($card);
-            if ($validation['code'] !== 0) {
-                $DB->rollBack();
+            $card = $this->db->getRow('SELECT * FROM `pre_card` WHERE `card_code`=:card_code LIMIT 1 FOR UPDATE', [':card_code' => $cardCode]);
+            $validation = $this->checkCardRow($card);
+            if ($validation['code'] !== CardCode::OK) {
+                $this->db->rollBack();
                 return $validation;
             }
 
-            $user = $DB->getRow("SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE", [':uid' => $uid]);
+            $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
             if (!$user) {
                 throw new Exception('用户不存在');
             }
@@ -79,9 +76,10 @@ final class CardService
             $params = [':uid' => $uid];
             $now = time();
             $expireDays = intval($card['expire_days'] ?? 0);
+            $isVip = $card['card_type'] === CardType::VIP;
 
-            if ($card['card_type'] === 'vip') {
-                $updates[] = "`level` = :level";
+            if ($isVip) {
+                $updates[] = '`level` = :level';
                 $params[':level'] = 1;
             }
 
@@ -89,21 +87,18 @@ final class CardService
             if ($storageQuota > 0) {
                 $currentExpire = !empty($user['u_storage_expire']) ? strtotime((string) $user['u_storage_expire']) : 0;
                 $currentQuota = intval($user['u_storage_quota'] ?? 0);
-
                 if ($currentExpire > 0 && $currentExpire < $now) {
                     $currentQuota = 0;
                     $currentExpire = 0;
                 }
-
-                $updates[] = "u_storage_quota = :storage_quota";
+                $updates[] = 'u_storage_quota = :storage_quota';
                 $params[':storage_quota'] = $currentQuota + $storageQuota;
-
                 if ($expireDays > 0) {
                     $baseTime = $currentExpire > $now ? $currentExpire : $now;
-                    $updates[] = "u_storage_expire = :storage_expire";
+                    $updates[] = 'u_storage_expire = :storage_expire';
                     $params[':storage_expire'] = date('Y-m-d H:i:s', $baseTime + $expireDays * 86400);
                 } elseif ($expireDays === 0) {
-                    $updates[] = "u_storage_expire = NULL";
+                    $updates[] = 'u_storage_expire = NULL';
                 }
             }
 
@@ -111,125 +106,130 @@ final class CardService
             if ($trafficQuota > 0) {
                 $currentExpire = !empty($user['u_traffic_expire']) ? strtotime((string) $user['u_traffic_expire']) : 0;
                 $currentQuota = intval($user['u_traffic_quota'] ?? 0);
-
                 if ($currentExpire > 0 && $currentExpire < $now) {
                     $currentQuota = 0;
                     $currentExpire = 0;
                 }
-
-                $updates[] = "u_traffic_quota = :traffic_quota";
+                $updates[] = 'u_traffic_quota = :traffic_quota';
                 $params[':traffic_quota'] = $currentQuota + $trafficQuota;
-
                 if ($expireDays > 0) {
                     $baseTime = $currentExpire > $now ? $currentExpire : $now;
-                    $updates[] = "u_traffic_expire = :traffic_expire";
+                    $updates[] = 'u_traffic_expire = :traffic_expire';
                     $params[':traffic_expire'] = date('Y-m-d H:i:s', $baseTime + $expireDays * 86400);
                 } elseif ($expireDays === 0) {
-                    $updates[] = "u_traffic_expire = NULL";
+                    $updates[] = 'u_traffic_expire = NULL';
                 }
             }
 
-            if (!empty($updates)) {
-                $sql = "UPDATE `pre_user` SET " . implode(', ', $updates) . " WHERE `uid`=:uid";
-                if ($DB->exec($sql, $params) === false) {
+            if ($updates !== []) {
+                $sql = 'UPDATE `pre_user` SET ' . implode(', ', $updates) . ' WHERE `uid`=:uid';
+                if ($this->db->exec($sql, $params) === false) {
                     throw new Exception('用户配额更新失败');
                 }
-            } elseif ($card['card_type'] !== 'vip') {
+            } elseif (!$isVip) {
                 throw new Exception('卡密未包含可用配额');
             }
 
             $expireTime = $expireDays > 0 ? date('Y-m-d H:i:s', $now + $expireDays * 86400) : null;
-            $affected = self::execAffected(
-                $DB,
-                "UPDATE `pre_card` SET `status`=1, `used_uid`=:uid, `used_time`=NOW(), `expire_time`=:expire_time WHERE `card_code`=:card_code AND `status`=0",
-                [':uid' => $uid, ':card_code' => $card_code, ':expire_time' => $expireTime]
+            $affected = DbHelper::execAffected(
+                $this->db,
+                'UPDATE `pre_card` SET `status`=:status, `used_uid`=:uid, `used_time`=NOW(), `expire_time`=:expire_time WHERE `card_code`=:card_code AND `status`=:unused',
+                [
+                    ':status' => CardStatus::USED->value,
+                    ':uid' => $uid,
+                    ':card_code' => $cardCode,
+                    ':expire_time' => $expireTime,
+                    ':unused' => CardStatus::UNUSED->value,
+                ]
             );
             if ($affected === false || $affected < 1) {
                 throw new Exception('卡密已被使用或状态更新失败');
             }
 
-            $DB->commit();
+            $this->db->commit();
 
             $result = [
-                'code' => 0,
+                'code' => ApiCode::OK->value,
                 'msg' => '卡密兑换成功',
                 'storage_added' => $storageQuota,
                 'traffic_added' => $trafficQuota,
             ];
-            if ($card['card_type'] === 'vip') {
+            if ($isVip) {
                 $result['level_upgraded'] = true;
                 $result['msg'] = 'VIP会员激活成功';
             }
 
             return $result;
         } catch (Exception $e) {
-            $DB->rollBack();
-            return ['code' => -1, 'msg' => '兑换失败：' . $e->getMessage()];
+            $this->db->rollBack();
+            return ['code' => ApiCode::ERROR->value, 'msg' => '兑换失败：' . $e->getMessage()];
         }
     }
 
-    public static function disableCard($card_id, $admin_uid = 0, ?object $db = null)
+    public function disableCard(int $cardId): bool
     {
-        $DB = self::resolveDb($db);
-        return $DB->exec("UPDATE `pre_card` SET `status`=2 WHERE `id`=:id", [':id' => intval($card_id)]);
+        return $this->db->exec(
+            'UPDATE `pre_card` SET `status`=:status WHERE `id`=:id',
+            [':status' => CardStatus::DISABLED->value, ':id' => $cardId]
+        ) !== false;
     }
 
-    public static function deleteCard($card_id, ?object $db = null)
+    public function enableCard(int $cardId): bool
     {
-        $DB = self::resolveDb($db);
-        return $DB->exec("DELETE FROM `pre_card` WHERE `id`=:id AND `status`=0", [':id' => intval($card_id)]);
+        return $this->db->exec(
+            'UPDATE `pre_card` SET `status`=:status WHERE `id`=:id',
+            [':status' => CardStatus::UNUSED->value, ':id' => $cardId]
+        ) !== false;
     }
 
-    private static function checkCardRow($card): array
+    public function deleteCard(int $cardId): bool
     {
-        if (!is_array($card) || empty($card)) {
-            return ['code' => 1, 'msg' => '卡密不存在'];
+        return $this->db->exec(
+            'DELETE FROM `pre_card` WHERE `id`=:id AND `status`=:unused',
+            [':id' => $cardId, ':unused' => CardStatus::UNUSED->value]
+        ) !== false;
+    }
+
+    public function statistics(): array
+    {
+        return [
+            'total' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card')),
+            'unused' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE status=:unused', [':unused' => CardStatus::UNUSED->value])),
+            'used' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE status=:used', [':used' => CardStatus::USED->value])),
+            'disabled' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE status=:disabled', [':disabled' => CardStatus::DISABLED->value])),
+        ];
+    }
+
+    private function generateCardCode(): string
+    {
+        return strtoupper(md5(uniqid((string) mt_rand(), true) . microtime() . Security::random(16)));
+    }
+
+    private function checkCardRow(mixed $card): array
+    {
+        if (!is_array($card) || $card === []) {
+            return ['code' => CardCode::NOT_FOUND, 'msg' => '卡密不存在'];
         }
 
-        $status = intval($card['status'] ?? -1);
-        if ($status === 1) {
-            return ['code' => 3, 'msg' => '卡密已被使用'];
+        $status = CardStatus::fromRow($card['status'] ?? null);
+        if ($status === CardStatus::USED) {
+            return ['code' => CardCode::USED, 'msg' => '卡密已被使用'];
         }
-        if ($status === 2) {
-            return ['code' => 4, 'msg' => '卡密已被禁用'];
+        if ($status === CardStatus::DISABLED) {
+            return ['code' => CardCode::DISABLED, 'msg' => '卡密已被禁用'];
         }
-        if ($status !== 0) {
-            return ['code' => 1, 'msg' => '卡密状态无效'];
+        if ($status !== CardStatus::UNUSED) {
+            return ['code' => CardCode::NOT_FOUND, 'msg' => '卡密状态无效'];
         }
 
         $expireDays = intval($card['expire_days'] ?? 0);
         if (!empty($card['used_time']) && $expireDays > 0) {
             $expireTimestamp = strtotime((string) $card['used_time']) + $expireDays * 86400;
             if ($expireTimestamp < time()) {
-                return ['code' => 2, 'msg' => '卡密已过期'];
+                return ['code' => CardCode::EXPIRED, 'msg' => '卡密已过期'];
             }
         }
 
-        return ['code' => 0, 'card' => $card];
-    }
-
-    private static function resolveDb(?object $db): object
-    {
-        if ($db !== null) {
-            return $db;
-        }
-        global $DB;
-        return $DB;
-    }
-
-    private static function execAffected(object $db, string $sql, array $params): int|false
-    {
-        if (method_exists($db, 'execAffected')) {
-            $res = $db->execAffected($sql, $params);
-            return $res === false ? false : intval($res);
-        }
-        $res = $db->exec($sql, $params);
-        if ($res === false) {
-            return false;
-        }
-        if (is_int($res)) {
-            return $res;
-        }
-        return method_exists($db, 'rowCount') ? intval($db->rowCount()) : ($res ? 1 : 0);
+        return ['code' => CardCode::OK, 'card' => $card];
     }
 }

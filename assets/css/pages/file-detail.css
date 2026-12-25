@@ -1,0 +1,29 @@
+.pwd-modal .error-msg.is-visible {
+  display: block;
+}
+
+#qrcode {
+  width: 180px;
+  height: 180px;
+}
+
+.folder-selector-tpl {
+  display: none;
+}
+
+.folder-selector-body {
+  padding: 12px;
+}
+
+.folder-selector-bar {
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.folder-selector-actions {
+  display: inline-flex;
+  gap: 6px;
+}

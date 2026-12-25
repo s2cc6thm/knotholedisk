@@ -26,6 +26,7 @@ final class MarkdownRenderer
             if (preg_match('/^```/', $trimmed)) {
                 self::flushParagraph($paragraphLines, $html);
                 self::closeList($listType, $html);
+                $listType = null;
                 if (!$inCodeBlock) {
                     $inCodeBlock = true;
                     $codeLines = [];
@@ -45,12 +46,14 @@ final class MarkdownRenderer
             if ($trimmed === '') {
                 self::flushParagraph($paragraphLines, $html);
                 self::closeList($listType, $html);
+                $listType = null;
                 continue;
             }
 
             if (preg_match('/^(#{1,4})\s+(.+)$/', $trimmed, $hMatch)) {
                 self::flushParagraph($paragraphLines, $html);
                 self::closeList($listType, $html);
+                $listType = null;
                 $level = strlen($hMatch[1]);
                 $html[] = '<h' . $level . '>' . self::renderInline(trim($hMatch[2])) . '</h' . $level . '>';
                 continue;
@@ -59,6 +62,7 @@ final class MarkdownRenderer
             if (preg_match('/^(-{3,}|\*{3,}|_{3,})$/', $trimmed)) {
                 self::flushParagraph($paragraphLines, $html);
                 self::closeList($listType, $html);
+                $listType = null;
                 $html[] = '<hr>';
                 continue;
             }
@@ -66,6 +70,7 @@ final class MarkdownRenderer
             if (preg_match('/^>\s?(.*)$/', $trimmed, $qMatch)) {
                 self::flushParagraph($paragraphLines, $html);
                 self::closeList($listType, $html);
+                $listType = null;
                 $html[] = '<blockquote>' . self::renderInline($qMatch[1]) . '</blockquote>';
                 continue;
             }
@@ -74,6 +79,7 @@ final class MarkdownRenderer
                 self::flushParagraph($paragraphLines, $html);
                 if ($listType !== 'ul') {
                     self::closeList($listType, $html);
+                    $listType = null;
                     $listType = 'ul';
                     $html[] = '<ul>';
                 }
@@ -85,6 +91,7 @@ final class MarkdownRenderer
                 self::flushParagraph($paragraphLines, $html);
                 if ($listType !== 'ol') {
                     self::closeList($listType, $html);
+                    $listType = null;
                     $listType = 'ol';
                     $html[] = '<ol>';
                 }
@@ -93,6 +100,7 @@ final class MarkdownRenderer
             }
 
             self::closeList($listType, $html);
+            $listType = null;
             $paragraphLines[] = $trimmed;
         }
 
@@ -101,6 +109,7 @@ final class MarkdownRenderer
         }
         self::flushParagraph($paragraphLines, $html);
         self::closeList($listType, $html);
+        $listType = null;
 
         return implode("\n", $html);
     }
@@ -115,11 +124,10 @@ final class MarkdownRenderer
         $paragraphLines = [];
     }
 
-    private static function closeList(?string &$listType, array &$html): void
+    private static function closeList(?string $listType, array &$html): void
     {
         if ($listType !== null) {
             $html[] = '</' . $listType . '>';
-            $listType = null;
         }
     }
 

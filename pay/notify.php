@@ -1,37 +1,52 @@
 <?php
-include dirname(__DIR__) . '/includes/common.php';
 
-$pid = trim(marketplace_setting('epay_pid'));
-$key = trim(marketplace_setting('epay_key'));
+declare(strict_types=1);
+
+use RainbowDrive\Billing\OrderService;
+use RainbowDrive\Billing\EpaySigner;
+use RainbowDrive\Billing\OrderStatus;
+use RainbowDrive\Billing\PaymentType;
+use RainbowDrive\Billing\ShopHelper;
+use RainbowDrive\Billing\ShopOrderRepository;
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\Request;
+
+$bootOptions = ['session' => false, 'tx_protect' => false];
+require dirname(__DIR__) . '/bootstrap.php';
+
+$db = App::db();
+$conf = App::conf();
+$shop = new ShopHelper($db, $conf);
+$orders = new OrderService($db, $conf);
+$repository = new ShopOrderRepository($db);
+$pid = trim((string) $shop->setting('epay_pid'));
+$key = trim((string) $shop->setting('epay_key'));
 $params = $_REQUEST;
-if (!$pid || !$key || empty($params['out_trade_no']) || empty($params['sign']) || (string) ($params['pid'] ?? '') !== $pid) {
+$orderNo = Request::str($params, 'out_trade_no');
+$sign = Request::str($params, 'sign');
+if ($pid === '' || $key === '' || $orderNo === '' || $sign === '' || Request::str($params, 'pid') !== $pid) {
     exit('fail');
 }
-$sign = marketplace_epay_sign($params, $key);
-if (!hash_equals($sign, (string) $params['sign'])) {
+if (!hash_equals(EpaySigner::sign($params, $key), $sign)) {
     exit('fail');
 }
-if (($params['trade_status'] ?? '') !== 'TRADE_SUCCESS') {
+if (Request::str($params, 'trade_status') !== 'TRADE_SUCCESS') {
     exit('fail');
 }
-$order = $DB->getRow("SELECT * FROM pre_shop_order WHERE order_no=:order_no LIMIT 1", [':order_no' => $params['out_trade_no']]);
-if (!$order
-    || $order['payment_type'] !== 'epay'
-    || number_format($order['amount'], 2, '.', '') !== number_format(floatval($params['money'] ?? 0), 2, '.', '')
+$order = $repository->findOrderByNo($orderNo);
+if (!is_array($order)
+    || $order['payment_type'] !== PaymentType::EPAY->value
+    || number_format((float) $order['amount'], 2, '.', '') !== number_format((float) Request::str($params, 'money', '0'), 2, '.', '')
 ) {
     exit('fail');
 }
-if ($order['status'] === 'paid') {
+if ($order['status'] === OrderStatus::PAID->value) {
     exit('success');
 }
-$result = marketplace_apply_order($order['id'], '易支付回调');
-if ($result['code'] === 0) {
-    $DB->exec("UPDATE pre_shop_order SET epay_trade_no=:trade WHERE id=:id", [
-        ':trade' => substr((string) ($params['trade_no'] ?? ''), 0, 100),
-        ':id' => $order['id'],
-    ]);
+$result = $orders->applyOrder((int) $order['id'], '易支付回调');
+if (($result['code'] ?? -1) === 0) {
+    $repository->saveEpayTradeNo((int) $order['id'], Request::str($params, 'trade_no'));
     echo 'success';
 } else {
     echo 'fail';
 }
-?>

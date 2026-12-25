@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RainbowDrive\Admin;
+
+use RainbowDrive\Database\ConnectionInterface;
+
+final class IpBanAdminService
+{
+    public function __construct(private ConnectionInterface $db)
+    {
+    }
+
+    public function pageData(array $query): array
+    {
+        $kw = isset($query['kw']) ? trim((string) $query['kw']) : '';
+        $where = [];
+        $params = [];
+        if ($kw !== '') {
+            $where[] = '(ip LIKE :kw_ip OR ban_reason LIKE :kw_reason)';
+            $params[':kw_ip'] = '%' . $kw . '%';
+            $params[':kw_reason'] = '%' . $kw . '%';
+        }
+        $sql = $where !== [] ? implode(' AND ', $where) : '1=1';
+        $page = isset($query['page']) ? intval($query['page']) : 1;
+        $pageSize = 20;
+        $total = intval($this->db->getColumn("SELECT count(*) FROM pre_ip_ban WHERE {$sql}", $params));
+        $pages = (int) ceil($total / $pageSize);
+        $page = max(1, min($page, max(1, $pages)));
+        $offset = ($page - 1) * $pageSize;
+        $rows = $this->db->getAll("SELECT * FROM pre_ip_ban WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pageSize}", $params);
+        $loadFailed = $rows === false;
+        $list = [];
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                $row['expired'] = $this->isExpired(isset($row['ban_end']) ? (string) $row['ban_end'] : null);
+                $row['remaining'] = $this->remainingLabel(isset($row['ban_end']) ? (string) $row['ban_end'] : null);
+                $list[] = $row;
+            }
+        }
+        $today = date('Y-m-d');
+        return [
+            'kw' => $kw,
+            'page' => $page,
+            'pages' => $pages,
+            'total' => $total,
+            'rows' => $list,
+            'loadFailed' => $loadFailed,
+            'stats' => [
+                'total' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban')),
+                'active' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban WHERE ban_end IS NULL OR ban_end>NOW()')),
+                'expired' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban WHERE ban_end IS NOT NULL AND ban_end<=NOW()')),
+                'today' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban WHERE ban_start>:today', [':today' => $today])),
+            ],
+        ];
+    }
+
+    public function add(array $input): array
+    {
+        $ip = trim((string) ($input['ip'] ?? ''));
+        $remark = trim((string) ($input['remark'] ?? ''));
+        $expire = max(0, min(3650, intval($input['expire'] ?? 0)));
+        if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP)) {
+            return ['code' => -1, 'msg' => '请输入有效的 IP 地址', 'http' => 400];
+        }
+        $expireTime = $expire > 0 ? date('Y-m-d H:i:s', strtotime('+' . $expire . ' days')) : null;
+        $banEndSql = $expireTime === null ? 'NULL' : ':ban_end';
+        $params = [':ip' => $ip, ':reason' => $remark];
+        if ($expireTime !== null) {
+            $params[':ban_end'] = $expireTime;
+        }
+        $result = $this->db->exec(
+            'INSERT INTO pre_ip_ban (ip,ban_reason,ban_start,ban_end,ban_type,status,created_at,updated_at) VALUES (:ip,:reason,NOW(),' . $banEndSql . ",'manual',1,NOW(),NOW())",
+            $params
+        );
+        if ($result === false) {
+            return ['code' => -1, 'msg' => '封禁失败，请稍后重试', 'http' => 500];
+        }
+        return ['code' => 0, 'msg' => '封禁成功', 'http' => 200];
+    }
+
+    public function delete(int $id): void
+    {
+        $this->db->exec('DELETE FROM pre_ip_ban WHERE id=:id', [':id' => $id]);
+    }
+
+    public function deleteMany(array $ids): void
+    {
+        $clean = [];
+        $params = [];
+        foreach ($ids as $id) {
+            $value = intval($id);
+            if ($value > 0 && !isset($clean[$value])) {
+                $clean[$value] = $value;
+            }
+        }
+        if ($clean === []) {
+            return;
+        }
+        $marks = [];
+        foreach (array_values($clean) as $index => $id) {
+            $key = ':id' . $index;
+            $marks[] = $key;
+            $params[$key] = $id;
+        }
+        $this->db->exec('DELETE FROM pre_ip_ban WHERE id IN (' . implode(',', $marks) . ')', $params);
+    }
+
+    public function isExpired(?string $banEnd): bool
+    {
+        if ($banEnd === null || $banEnd === '') {
+            return false;
+        }
+        return strtotime($banEnd) < time();
+    }
+
+    public function remainingLabel(?string $banEnd): string
+    {
+        if ($banEnd === null || $banEnd === '') {
+            return '永久';
+        }
+        $diff = strtotime($banEnd) - time();
+        if ($diff <= 0) {
+            return '已过期';
+        }
+        $days = floor($diff / 86400);
+        $hours = floor(($diff % 86400) / 3600);
+        if ($days > 0) {
+            return $days . '天' . $hours . '小时';
+        }
+        return $hours . '小时';
+    }
+}

@@ -1,17 +1,27 @@
 <?php
-$nosession=true;
-$nosecu=true;
-include("../includes/common.php");
-if($islogin==1){}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
 
-$hash = isset($_GET['hash']) ? trim((string) $_GET['hash']) : '';
+declare(strict_types=1);
+
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\Auth;
+use RainbowDrive\File\FileDelivery;
+use RainbowDrive\File\FileRepository;
+use RainbowDrive\File\FileWriteRepository;
+use RainbowDrive\Support\StatusPage;
+
+$bootOptions = ['session' => false, 'tx_protect' => false];
+require dirname(__DIR__) . '/bootstrap.php';
+
+Auth::requireAdmin('login.php');
+$db = App::db();
+$hash = isset($_GET['hash']) && is_scalar($_GET['hash']) ? trim((string) $_GET['hash']) : '';
 if ($hash === '') {
     $url = '';
     if (!empty($_SERVER['PATH_INFO'])) {
-        $urlarr = explode('/', $_SERVER['PATH_INFO']);
-        $url = $urlarr[count($urlarr) - 1];
+        $urlarr = explode('/', (string) $_SERVER['PATH_INFO']);
+        $url = (string) ($urlarr[count($urlarr) - 1] ?? '');
     } elseif (!empty($_SERVER['REQUEST_URI'])) {
-        $requestUri = explode('?', $_SERVER['REQUEST_URI'])[0];
+        $requestUri = explode('?', (string) $_SERVER['REQUEST_URI'])[0];
         if (preg_match('#/down\.php/(.+)$#', $requestUri, $matches)) {
             $url = $matches[1];
         }
@@ -23,9 +33,9 @@ if (strpos($hash, '.') !== false) {
     $hash = substr($hash, 0, strpos($hash, '.'));
 }
 
-$row = $DB->getRow("SELECT * FROM `pre_file` WHERE `hash`=:hash limit 1", [':hash'=>$hash]);
-if(!$row){
-    render_status_page([
+$row = (new FileRepository($db))->findByHash($hash);
+if (!is_array($row)) {
+    StatusPage::render([
         'code' => 404,
         'badge' => '404',
         'tone' => 'primary',
@@ -38,14 +48,9 @@ if(!$row){
     ]);
 }
 
-if($stor->exists($hash))
-{
-    $DB->exec("UPDATE `pre_file` SET `lasttime`=NOW(),`count`=`count`+1 WHERE `id`=:id", [':id'=>intval($row['id'])]);
-    
-    file_output($hash, $row['type'], $row['size'], $row['name'], false, true);
-}
-else{
-    render_status_page([
+$storedHash = (string) $row['hash'];
+if (!App::stor()->exists($storedHash)) {
+    StatusPage::render([
         'code' => 404,
         'badge' => '404',
         'tone' => 'primary',
@@ -57,3 +62,6 @@ else{
         ],
     ]);
 }
+
+(new FileWriteRepository($db))->incrementDownload(intval($row['id']));
+FileDelivery::fileOutput($storedHash, (string) $row['type'], intval($row['size']), (string) $row['name'], false, true, App::conf(), App::stor());

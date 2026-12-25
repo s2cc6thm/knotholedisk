@@ -1,0 +1,77 @@
+.webdav-empty-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  background: var(--ol-brand-soft, #e6f6f4);
+  color: var(--ol-brand-dark, #0f766e);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+
+.webdav-empty h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ol-text, #1b2533);
+}
+
+.webdav-empty p {
+  max-width: 460px;
+  margin: 0 auto 18px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ol-text-2, #5b6b7f);
+}
+
+.webdav-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 18px 2px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eef4f8;
+  color: #5b6b7f;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.webdav-footnote i {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ol-brand-dark, #0f766e);
+}
+
+.webdav-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 14px);
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 28px);
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: #1b2533;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.webdav-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.webdav-toast.is-error {
+  background: #92400e;
+}

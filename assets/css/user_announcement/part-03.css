@@ -1,0 +1,227 @@
+.modal-content th {
+  background: linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%);
+  font-weight: 600;
+}
+
+.modal-content tr:last-child td {
+  border-bottom: none;
+}
+
+.modal-content tr:hover td {
+  background: #f9fafb;
+}
+
+.announcement-modal-footer {
+  padding: 20px 28px;
+  background: linear-gradient(180deg, #fafafa 0%, #f3f4f6 100%);
+  border-top: 1px solid #e5e7eb;
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.modal-btn {
+  padding: 14px 48px;
+  border: none;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.modal-btn-primary {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.4);
+}
+
+.modal-btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.5);
+}
+
+.modal-btn-primary:active {
+  transform: translateY(0);
+}
+
+@media (max-width: 640px) {
+  .announcement-modal-overlay {
+    padding: 10px;
+    align-items: center;
+  }
+
+  .announcement-modal {
+    max-height: 85vh;
+    border-radius: 16px;
+    transform: scale(0.8) translateY(40px);
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .announcement-modal-overlay.active .announcement-modal {
+    transform: scale(1) translateY(0);
+  }
+
+  .announcement-modal-header {
+    padding: 16px 20px;
+    border-radius: 16px 16px 0 0;
+    flex-shrink: 0;
+    min-height: 60px;
+  }
+
+  .modal-header-icon {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+  }
+
+  .modal-header-icon i {
+    font-size: 16px;
+  }
+
+  .modal-title {
+    font-size: 16px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .modal-close {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+  }
+
+  .announcement-modal-body {
+    padding: 20px;
+    max-height: calc(85vh - 160px);
+  }
+
+  .modal-content {
+    font-size: 14px;
+  }
+
+  .modal-content h1 {
+    font-size: 20px;
+  }
+
+  .modal-content h2 {
+    font-size: 18px;
+  }
+
+  .modal-content h3 {
+    font-size: 16px;
+  }
+
+  .announcement-modal-footer {
+    padding: 14px 20px;
+    flex-shrink: 0;
+  }
+
+  .modal-btn {
+    width: 100%;
+    padding: 14px 24px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 480px) {
+  .announcement-modal-overlay {
+    padding: 8px;
+  }
+
+  .announcement-modal {
+    border-radius: 12px;
+    max-height: 85vh;
+    width: 100%;
+  }
+
+  .announcement-modal-header {
+    padding: 14px 16px;
+    min-height: 56px;
+  }
+
+  .modal-header-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .modal-header-icon i {
+    font-size: 14px;
+  }
+
+  .modal-title {
+    font-size: 15px;
+  }
+
+  .modal-close {
+    width: 30px;
+    height: 30px;
+  }
+
+  .announcement-modal-body {
+    padding: 16px;
+    max-height: calc(85vh - 150px);
+  }
+
+  .modal-content {
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  .modal-content img {
+    border-radius: 8px;
+  }
+
+  .modal-type-badge {
+    padding: 4px 10px;
+    font-size: 11px;
+    margin-bottom: 12px;
+  }
+
+  .announcement-modal-footer {
+    padding: 12px 16px;
+  }
+
+  .modal-btn {
+    padding: 12px 20px;
+    font-size: 14px;
+  }
+}
+
+.modal-scroll-hint {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.modal-scroll-hint.show {
+  opacity: 1;
+}
+
+.modal-scroll-hint i {
+  margin-right: 6px;
+  animation: bounceDown 1s ease-in-out infinite;
+}
+
+@keyframes bounceDown {
+  0%, 100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(4px);
+  }
+}

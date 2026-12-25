@@ -1,76 +1,78 @@
 <?php
 
-include("../includes/common.php");
-if($islogin==1){}else exit("<script language='javascript'>window.location.href='./login.php';</script>");
+declare(strict_types=1);
 
-$id = isset($_GET['id'])?intval($_GET['id']):exit();
-$row = $DB->getRow("SELECT * FROM pre_file WHERE id=:id", [':id'=>$id]);
-if(!$row)exit();
-$name = $row['name'];
-$type = $row['type'];
-$viewurl_all = $siteurl.'view.php?hash='.$row['hash'].'.'.$type;
+use RainbowDrive\Admin\FileAdminViewService;
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\Auth;
+use RainbowDrive\Core\Request;
+use RainbowDrive\File\FileFormatter;
+use RainbowDrive\File\FileViewType;
+use RainbowDrive\Support\Http;
+use RainbowDrive\Support\SitePath;
+use RainbowDrive\Support\StatusPage;
+use RainbowDrive\Support\View;
 
-$view_type = get_view_type($type);
+$bootOptions = ['session' => true, 'tx_protect' => false];
+require dirname(__DIR__) . '/bootstrap.php';
 
-@header('Content-Type: text/html; charset=UTF-8');
-?>
-<!DOCTYPE html>
-<html lang="zh-cn">
-<head>
-  <meta charset="utf-8"/>
-  <meta name="renderer" content="webkit">
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title><?php echo $title ?></title>
-  <link rel="stylesheet" href="https://s4.zstatic.net/ajax/libs/aplayer/1.10.1/APlayer.min.css">
-  <link href="../assets/css/ckplayer.css" rel="stylesheet">
-  <script src="https://s4.zstatic.net/ajax/libs/jquery/1.12.4/jquery.min.js"></script>
-<style>
-body{margin:0;}
-</style>
-</head>
-<body>
-<div id="preview" align="center">
-<?php
-if($view_type == 'image'){
-  echo '<a href="'.$viewurl_all.'" title="点击查看原图" target="_blank"><img alt="loading" src="'.$viewurl_all.'" class="image_view"></a>';
-}elseif($view_type == 'audio'){
-  echo '<div class="view"><div id="aplayer"></div></div>';
-}elseif($view_type == 'video'){
-  echo '<div class="videoplayer" style="width:100%"></div>';
-}else{
-  exit;
+Auth::requireAdmin('login.php');
+$db = App::db();
+$conf = App::conf();
+$id = Request::int($_GET, 'id');
+$row = $id > 0
+    ? (new FileAdminViewService($db, $conf))->findAnyById($id)
+    : false;
+if (!is_array($row)) {
+    StatusPage::render([
+        'code' => 404,
+        'badge' => '404',
+        'tone' => 'primary',
+        'icon' => 'fa-file-o',
+        'title' => '文件不存在',
+        'message' => '未找到对应的文件记录，可能已被删除。',
+        'actions' => [
+            ['label' => '返回后台', 'href' => './file.php', 'icon' => 'fa-arrow-left', 'variant' => 'primary'],
+        ],
+    ]);
 }
-?>
-</div>
-<?php if($view_type == 'audio'){?>
-<script src="https://cdn.jsdelivr.net/npm/aplayer@1.10.1/dist/APlayer.min.js"></script>
-<script type="text/javascript">
-var ap = new APlayer({
-  container: document.getElementById('aplayer'),
-  loop: 'none',
-  theme: '#b2dae6',
-  audio: [{
-      title: '<?php echo $name?>',
-      author: 'none',
-      url: '<?php echo $viewurl_all?>',
-      cover: '../assets/img/music.png',
-  }]
-});
-</script>
-<?php }elseif($view_type == 'video'){?>
-<script src="../assets/js/ckplayer.min.js"></script>
-<?php if($type=='m3u8'){$plug='hls.js';?><script src="https://s4.zstatic.net/ajax/libs/hls.js/1.5.17/hls.min.js"></script><?php }?>
-<?php if($type=='flv'||$type=='f4v'){$plug='flv.js';?><script src="https://s4.zstatic.net/ajax/libs/flv.js/1.6.2/flv.min.js"></script><?php }?>
-<script type="text/javascript">
-  $(".videoplayer").height($(window).height());
-  var videoObject = {
-    container: '.videoplayer',
-    plug:'<?php echo $plug?>',
-    video:'<?php echo $viewurl_all?>',
-    webFull:true,
-  };
-  var player=new ckplayer(videoObject);
-</script>
-<?php }?>
-</body>
-</html>
+
+$name = (string) ($row['name'] ?? '');
+$type = (string) ($row['type'] ?? '');
+$hash = (string) ($row['hash'] ?? '');
+$viewType = FileFormatter::getViewType($type, $conf);
+if (!in_array($viewType, [FileViewType::IMAGE->value, FileViewType::AUDIO->value, FileViewType::VIDEO->value], true)) {
+    StatusPage::render([
+        'code' => 415,
+        'badge' => '415',
+        'tone' => 'warning',
+        'icon' => 'fa-file-o',
+        'title' => '不支持预览',
+        'message' => '当前文件类型不支持在线预览。',
+        'actions' => [
+            ['label' => '返回文件管理', 'href' => './file.php', 'icon' => 'fa-arrow-left', 'variant' => 'primary'],
+        ],
+    ]);
+}
+
+$scheme = Http::isHttps() ? 'https://' : 'http://';
+$baseUrl = rtrim($scheme . (string) ($_SERVER['HTTP_HOST'] ?? ''), '/') . SitePath::basePath();
+$viewUrl = $baseUrl . 'view.php?hash=' . $hash . '.' . $type;
+$plug = '';
+if ($viewType === FileViewType::VIDEO->value) {
+    if ($type === 'm3u8') {
+        $plug = 'hls.js';
+    } elseif ($type === 'flv' || $type === 'f4v') {
+        $plug = 'flv.js';
+    }
+}
+
+View::render('admin/pages/file-view', [
+    'title' => '文件预览 - ' . $name,
+    'name' => $name,
+    'type' => $type,
+    'viewType' => $viewType,
+    'viewUrl' => $viewUrl,
+    'plug' => $plug,
+    'assetPrefix' => '../assets/',
+]);

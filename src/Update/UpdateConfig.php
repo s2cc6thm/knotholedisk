@@ -8,6 +8,8 @@ final class UpdateConfig
 {
     public const DEFAULT_REPO = 's2cc6thm/knotholedisk';
     public const DEFAULT_MAIN_BRANCH = 'main';
+    public const NOTICE_CACHE_FILE = 'github_notice.json';
+    public const MANIFEST_CACHE_FILE = 'github_manifest.json';
 
     private const DEFAULT_DOWNLOAD_MIRRORS = [
         'https://gh-proxy.com/',
@@ -26,7 +28,7 @@ final class UpdateConfig
         'config.php',
         'install/install.lock',
         'private_uploads',
-        'includes/cache',
+        'storage/cache',
         '.git',
         '.env',
     ];
@@ -34,7 +36,7 @@ final class UpdateConfig
     public static function appVersion(): string
     {
         if (!defined('APP_VERSION')) {
-            require_once dirname(__DIR__, 2) . '/includes/version.php';
+            require_once dirname(__DIR__, 2) . '/config/version.php';
         }
 
         return defined('APP_VERSION') ? (string) APP_VERSION : '0.0.0';
@@ -42,8 +44,11 @@ final class UpdateConfig
 
     public static function repo(): string
     {
-        if (defined('UPDATE_GITHUB_REPO') && is_string(UPDATE_GITHUB_REPO) && trim(UPDATE_GITHUB_REPO) !== '') {
-            return trim(UPDATE_GITHUB_REPO);
+        if (defined('UPDATE_GITHUB_REPO')) {
+            $repo = trim(UPDATE_GITHUB_REPO);
+            if ($repo !== '') {
+                return $repo;
+            }
         }
 
         return self::DEFAULT_REPO;
@@ -51,8 +56,11 @@ final class UpdateConfig
 
     public static function noticeBranch(): string
     {
-        if (defined('UPDATE_NOTICE_BRANCH') && is_string(UPDATE_NOTICE_BRANCH) && trim(UPDATE_NOTICE_BRANCH) !== '') {
-            return trim(UPDATE_NOTICE_BRANCH);
+        if (defined('UPDATE_NOTICE_BRANCH')) {
+            $branch = trim(UPDATE_NOTICE_BRANCH);
+            if ($branch !== '') {
+                return $branch;
+            }
         }
 
         return self::DEFAULT_MAIN_BRANCH;
@@ -73,7 +81,7 @@ final class UpdateConfig
 
     public static function manifestPublicKey(): string
     {
-        if (defined('UPDATE_MANIFEST_PUBLIC_KEY') && is_string(UPDATE_MANIFEST_PUBLIC_KEY)) {
+        if (defined('UPDATE_MANIFEST_PUBLIC_KEY')) {
             return trim(UPDATE_MANIFEST_PUBLIC_KEY);
         }
 

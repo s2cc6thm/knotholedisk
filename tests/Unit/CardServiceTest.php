@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace RainbowDrive\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
+use RainbowDrive\Billing\CardCode;
 use RainbowDrive\Billing\CardService;
+use RainbowDrive\Core\ApiCode;
+use RainbowDrive\Database\ConnectionInterface;
 
 final class CardServiceTest extends TestCase
 {
-    private function fakeDb(?array $card, ?array $user = null, int|false $affected = 1): object
+    private function fakeDb(?array $card, ?array $user = null, int|false $affected = 1)
     {
-        return new class($card, $user, $affected) {
+        return new class($card, $user, $affected) implements ConnectionInterface {
             public array $calls = [];
             public bool $committed = false;
             public bool $rolledBack = false;
@@ -24,6 +27,56 @@ final class CardServiceTest extends TestCase
                 $this->card = $card;
                 $this->user = $user;
                 $this->affected = $affected;
+            }
+
+            public function insert(string $table, array $data): string|int|false
+            {
+                return false;
+            }
+
+            public function update(string $table, array|string $data, array|string $where): int|bool
+            {
+                return false;
+            }
+
+            public function delete(string $table, array|string $where): int|bool
+            {
+                return false;
+            }
+
+            public function rowCount(): int
+            {
+                return 0;
+            }
+
+            public function query(string $sql, ?array $params = null): \PDOStatement|false
+            {
+                return false;
+            }
+
+            public function getAll(string $sql, ?array $params = null): array
+            {
+                return [];
+            }
+
+            public function getColumn(string $sql, ?array $params = null): mixed
+            {
+                return false;
+            }
+
+            public function lastInsertId(): int
+            {
+                return 0;
+            }
+
+            public function error(): ?string
+            {
+                return null;
+            }
+
+            public function table(string $name): string
+            {
+                return $name;
             }
 
             public function beginTransaction(): bool
@@ -46,25 +99,25 @@ final class CardServiceTest extends TestCase
                 return true;
             }
 
-            public function getRow($sql, $params = null)
+            public function getRow(string $sql, ?array $params = null): array|false
             {
                 $this->calls[] = ['getRow', $sql, $params];
                 if (str_contains($sql, 'pre_card')) {
-                    return $this->card;
+                    return $this->card ?? false;
                 }
                 if (str_contains($sql, 'pre_user')) {
-                    return $this->user;
+                    return $this->user ?? false;
                 }
                 return false;
             }
 
-            public function exec($sql, $params = null)
+            public function exec(string $sql, ?array $params = null): int|bool
             {
                 $this->calls[] = ['exec', $sql, $params];
                 return true;
             }
 
-            public function execAffected($sql, $params = null)
+            public function execAffected(string $sql, ?array $params = null): int|false
             {
                 $this->calls[] = ['execAffected', $sql, $params];
                 return $this->affected;
@@ -74,17 +127,17 @@ final class CardServiceTest extends TestCase
 
     public function testValidateCardDistinguishesAllStatuses(): void
     {
-        $missing = CardService::validateCard('NONE', 1, $this->fakeDb(null));
-        $this->assertSame(1, $missing['code']);
+        $missing = (new CardService($this->fakeDb(null)))->validateCard('NONE', 1);
+        $this->assertSame(CardCode::NOT_FOUND, $missing['code']);
 
-        $used = CardService::validateCard('USED', 1, $this->fakeDb(['card_code' => 'USED', 'status' => '1', 'expire_days' => '0']));
-        $this->assertSame(3, $used['code']);
+        $used = (new CardService($this->fakeDb(['card_code' => 'USED', 'status' => '1', 'expire_days' => '0'])))->validateCard('USED', 1);
+        $this->assertSame(CardCode::USED, $used['code']);
 
-        $disabled = CardService::validateCard('DIS', 1, $this->fakeDb(['card_code' => 'DIS', 'status' => '2', 'expire_days' => '0']));
-        $this->assertSame(4, $disabled['code']);
+        $disabled = (new CardService($this->fakeDb(['card_code' => 'DIS', 'status' => '2', 'expire_days' => '0'])))->validateCard('DIS', 1);
+        $this->assertSame(CardCode::DISABLED, $disabled['code']);
 
-        $valid = CardService::validateCard('OK', 1, $this->fakeDb(['card_code' => 'OK', 'status' => '0', 'expire_days' => '0']));
-        $this->assertSame(0, $valid['code']);
+        $valid = (new CardService($this->fakeDb(['card_code' => 'OK', 'status' => '0', 'expire_days' => '0'])))->validateCard('OK', 1);
+        $this->assertSame(CardCode::OK, $valid['code']);
     }
 
     public function testRedeemCardLocksRowClearsExpireForPermanentCardAndCommits(): void
@@ -106,15 +159,15 @@ final class CardServiceTest extends TestCase
         ];
         $db = $this->fakeDb($card, $user, 1);
 
-        $res = CardService::redeemCard('CARD123', 5, $db);
+        $res = (new CardService($db))->redeemCard('CARD123', 5);
 
-        $this->assertSame(0, $res['code']);
+        $this->assertSame(ApiCode::OK->value, $res['code']);
         $this->assertTrue($db->committed);
         $this->assertFalse($db->rolledBack);
         $this->assertStringContainsString('FOR UPDATE', $db->calls[1][1]);
         $this->assertStringContainsString('u_storage_expire = NULL', $db->calls[3][1]);
         $this->assertSame(3145728, $db->calls[3][2][':storage_quota']);
-        $this->assertStringContainsString('AND `status`=0', $db->calls[4][1]);
+        $this->assertStringContainsString('AND `status`=:unused', $db->calls[4][1]);
     }
 
     public function testRedeemCardRollsBackWhenConcurrentClaimAffectsZeroRows(): void
@@ -136,9 +189,9 @@ final class CardServiceTest extends TestCase
         ];
         $db = $this->fakeDb($card, $user, 0);
 
-        $res = CardService::redeemCard('RACE1', 5, $db);
+        $res = (new CardService($db))->redeemCard('RACE1', 5);
 
-        $this->assertSame(-1, $res['code']);
+        $this->assertSame(ApiCode::ERROR->value, $res['code']);
         $this->assertTrue($db->rolledBack);
         $this->assertFalse($db->committed);
     }

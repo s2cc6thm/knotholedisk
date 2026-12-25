@@ -1,0 +1,317 @@
+.order-filter {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0;
+}
+
+.order-filter a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.order-filter a:hover {
+  background: #e6ebf2;
+  color: #334155;
+  text-decoration: none;
+}
+
+.order-filter a.active, .order-filter a.active:hover {
+  background: var(--primary-color);
+  color: #ffffff;
+}
+
+.order-filter a:focus {
+  text-decoration: none;
+}
+
+.data-table.order-table {
+  min-width: 840px;
+}
+
+.data-table.order-table.table-compact {
+  min-width: 680px;
+}
+
+.data-table.order-table thead th:first-child {
+  width: auto;
+  text-align: left;
+}
+
+.order-table code {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--gray-100);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.order-table small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.order-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--gray-100);
+  color: var(--gray-600);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.order-status.pending_payment {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.order-status.pending_review {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.order-status.paid {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.order-status.rejected {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.order-status.cancelled {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.inline-action {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-action form {
+  margin: 0;
+}
+
+.reject-form {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.inline-action .reject-form {
+  margin-top: 0;
+}
+
+.reject-form .form-control {
+  width: 128px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.admin-reject-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-reject-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #f0f7ff;
+  color: #33517a;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.admin-reject-tip i {
+  flex: none;
+  margin-top: 3px;
+  color: #0284c7;
+  font-size: 13px;
+}
+
+.admin-reject-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-reject-textarea {
+  display: block;
+  width: 100%;
+  min-height: 148px;
+  max-height: 280px;
+  padding: 12px 14px;
+  border: 1px solid #dbe3ee;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #1b2533;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+  resize: vertical;
+  outline: none;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.admin-reject-textarea::placeholder {
+  color: #94a3b8;
+}
+
+.admin-reject-textarea:focus {
+  background: #ffffff;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.12);
+}
+
+.admin-reject-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #8a94a4;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.admin-reject-count {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.layui-layer.admin-reject-layer {
+  border: 1px solid #e3e9f2;
+  border-radius: 18px;
+  box-shadow: 0 28px 70px -24px rgba(15, 23, 42, 0.45), 0 8px 24px -12px rgba(15, 23, 42, 0.2);
+}
+
+.layui-layer.admin-reject-layer .layui-layer-title {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  line-height: 56px;
+  padding: 0 56px 0 24px;
+  border-bottom-color: #edf1f7 !important;
+  border-radius: 18px 18px 0 0 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%) !important;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-title::before {
+  content: "\f071";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 10px;
+  flex: none;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #dc2626;
+  font-family: FontAwesome;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-setwin {
+  top: 14px;
+  right: 18px;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-setwin a {
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-content {
+  padding: 18px 24px 6px !important;
+  background: #ffffff;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-btn {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 14px 24px 20px;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-btn a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  height: 40px;
+  margin: 0 !important;
+  padding: 0 20px;
+  border-radius: 10px !important;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-btn .layui-layer-btn0 {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 18px -10px rgba(220, 38, 38, 0.65) !important;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-btn .layui-layer-btn0:hover {
+  background: #b91c1c !important;
+  color: #ffffff !important;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-btn .layui-layer-btn1 {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+}
+
+.layui-layer.admin-reject-layer .layui-layer-btn .layui-layer-btn1:hover {
+  background: #e2e8f0 !important;
+  color: #1e293b !important;
+}

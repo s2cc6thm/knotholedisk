@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Tests\Unit;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\File\FileAccessPolicy;
+use RainbowDrive\File\FilePasswordService;
+use RainbowDrive\Support\Security;
+use RainbowDrive\Tests\Support\FakeConnection;
 
 final class FileAccessPolicyTest extends TestCase
 {
@@ -13,7 +17,6 @@ final class FileAccessPolicyTest extends TestCase
     {
         $_COOKIE = [];
         $_SESSION = [];
-        $GLOBALS['__test_guest_file_ids'] = [];
     }
 
     public function testVerifyPasswordHandlesPlainAndHashedValues(): void
@@ -24,6 +27,47 @@ final class FileAccessPolicyTest extends TestCase
         $this->assertTrue(FileAccessPolicy::verifyPassword('legacy', 'legacy'));
         $this->assertFalse(FileAccessPolicy::verifyPassword('legacy', 'other'));
         $this->assertTrue(FileAccessPolicy::verifyPassword('anything', ''));
+    }
+
+    public function testPasswordServiceHashesStoresAndVerifiesLegacyValues(): void
+    {
+        $hashed = FilePasswordService::hashForStorage('secret12');
+        $this->assertIsString($hashed);
+        $this->assertNotSame('secret12', $hashed);
+        $this->assertTrue(password_verify('secret12', $hashed));
+        $this->assertSame('', FilePasswordService::readablePassword($hashed));
+        $this->assertSame('legacy-pwd', FilePasswordService::readablePassword('legacy-pwd'));
+        $md5 = md5('legacy-password');
+        $this->assertTrue(FilePasswordService::verify('legacy-password', $md5));
+        $this->assertFalse(FilePasswordService::verify('wrong', $md5));
+        $this->assertNull(FilePasswordService::hashForStorage('   '));
+        $this->assertNull(FilePasswordService::prepareStored(''));
+        $this->assertSame($hashed, FilePasswordService::prepareStored($hashed));
+        $prepared = FilePasswordService::prepareStored('plain-password');
+        $this->assertIsString($prepared);
+        $this->assertTrue(password_verify('plain-password', $prepared));
+        $this->expectException(InvalidArgumentException::class);
+        FilePasswordService::hashForStorage('abc');
+    }
+
+    public function testPasswordServiceSingleAndBatchUpdatesUseSameHashingTrack(): void
+    {
+        $db = new FakeConnection();
+        $db->affectedRows = 2;
+        $service = new FilePasswordService($db);
+        $this->assertTrue($service->updateSingle(['id' => 4, 'uid' => 2, 'pwd' => ''], 'newpass1'));
+        $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
+        $single = $execCalls[0];
+        $this->assertStringContainsString("lifecycle_status='active'", $single[1]);
+        $this->assertTrue(password_verify('newpass1', $single[2][':pwd']));
+        $this->assertSame(2, $service->updateBatch(2, [4, 5], 'newpass2'));
+        $affectedCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'execAffected'));
+        $batch = $affectedCalls[0];
+        $this->assertStringContainsString("lifecycle_status='active'", $batch[1]);
+        $this->assertStringContainsString('id IN (:id0,:id1)', $batch[1]);
+        $this->assertTrue(password_verify('newpass2', $batch[2][':pwd']));
+        $this->expectException(InvalidArgumentException::class);
+        $service->updateSingle(['id' => 4, 'uid' => 2, 'pwd' => password_hash('oldpass', PASSWORD_DEFAULT)], 'newpass3', 'bad-old');
     }
 
     public function testGuestOwnsMatchesCookieToken(): void
@@ -37,9 +81,9 @@ final class FileAccessPolicyTest extends TestCase
         $this->assertFalse(FileAccessPolicy::guestOwns($row));
     }
 
-    public function testGuestOwnsMatchesLegacyIdsAndSessionIds(): void
+    public function testGuestOwnsMatchesSignedGuestIdsAndSessionIds(): void
     {
-        $GLOBALS['__test_guest_file_ids'] = [5, 6];
+        $_COOKIE['guest_token'] = Security::authcode((string) json_encode([5, 6]), 'ENCODE', SYS_KEY, 3600);
         $this->assertTrue(FileAccessPolicy::guestOwns(['id' => 5, 'guest_token' => null]));
         $_SESSION['fileids'] = [7];
         $this->assertTrue(FileAccessPolicy::guestOwns(['id' => 7]));
@@ -61,6 +105,6 @@ final class FileAccessPolicyTest extends TestCase
         $this->assertTrue(FileAccessPolicy::owns($row, true, 42));
         $this->assertFalse(FileAccessPolicy::owns($row, true, 43));
         $this->assertFalse(FileAccessPolicy::owns($row, false, 42));
-        $this->assertTrue(FileAccessPolicy::canClaimGuestFile(['id' => 3, 'uid' => 0, 'guest_token' => null]) === false);
+        $this->assertFalse(FileAccessPolicy::canClaimGuestFile(['id' => 3, 'uid' => 0, 'guest_token' => null]));
     }
 }

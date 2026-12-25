@@ -5,207 +5,242 @@ declare(strict_types=1);
 namespace RainbowDrive\File;
 
 use Exception;
-use Throwable;
+use RainbowDrive\Core\Logger;
+use RainbowDrive\Moderation\AliyunGreen;
+use RainbowDrive\Moderation\QcloudGreen;
+use RainbowDrive\Storage\StorageFactory;
+use RainbowDrive\Storage\StorageInterface;
+use RainbowDrive\Support\StatusPage;
 
 final class FileDelivery
 {
-    public static function checkImage($hash, $ext) {
-    	global $conf,$siteurl;
-    	$apiurl = $conf['apiurl']?$conf['apiurl']:$siteurl;
-    	$fileurl = $apiurl.'view.php?hash='.$hash.'.'.$ext.'&greencheck=1';
-    	if($conf['green_check'] == 1){
-    		return self::checkImageAliyun($fileurl);
-    	}elseif($conf['green_check'] == 2){
-    		return self::checkImageQcloud($fileurl);
-    	}
-    	return false;
+    public static function checkImage(string $hash, string $ext, array $conf, string $siteUrl): bool
+    {
+        $apiUrl = !empty($conf['apiurl']) ? (string) $conf['apiurl'] : $siteUrl;
+        $fileUrl = $apiUrl . 'view.php?hash=' . $hash . '.' . $ext . '&greencheck=1';
+        $greenCheck = intval($conf['green_check'] ?? 0);
+        if ($greenCheck === 1) {
+            return self::checkImageAliyun($fileUrl, $conf);
+        }
+        if ($greenCheck === 2) {
+            return self::checkImageQcloud($fileUrl, $conf);
+        }
+        return false;
     }
 
-    public static function checkImageAliyun($fileurl) {
-    	global $conf;
-    	$scenes = [];
-    	$label_porn = [];
-    	$label_terrorism = [];
-    	if ($conf['green_check_porn']==1) {
-    		$scenes[] = 'porn';
-    		$label_porn = explode(',', (string) $conf['green_label_porn']);
-    	}
-    	if ($conf['green_check_terrorism']==1) {
-    		$scenes[] = 'terrorism';
-    		$label_terrorism = explode(',', (string) $conf['green_label_terrorism']);
-    	}
-    	if(count($scenes)==0)return false;
+    public static function checkImageAliyun(string $fileUrl, array $conf): bool
+    {
+        $scenes = [];
+        $labelPorn = [];
+        $labelTerrorism = [];
+        if (intval($conf['green_check_porn'] ?? 0) === 1) {
+            $scenes[] = 'porn';
+            $labelPorn = explode(',', (string) ($conf['green_label_porn'] ?? ''));
+        }
+        if (intval($conf['green_check_terrorism'] ?? 0) === 1) {
+            $scenes[] = 'terrorism';
+            $labelTerrorism = explode(',', (string) ($conf['green_label_terrorism'] ?? ''));
+        }
+        if ($scenes === []) {
+            return false;
+        }
 
-    	$client = new \lib\AliyunGreen($conf['aliyun_ak'], $conf['aliyun_sk'], $conf['green_check_region']);
-    	$task1 = array('dataId' => uniqid(), 'url' => $fileurl);
-    	$request = array("tasks" => array($task1), "scenes" => $scenes);
+        $client = new AliyunGreen(
+            (string) ($conf['aliyun_ak'] ?? ''),
+            (string) ($conf['aliyun_sk'] ?? ''),
+            (string) ($conf['green_check_region'] ?? '')
+        );
+        $task = ['dataId' => uniqid('', true), 'url' => $fileUrl];
+        $request = ['tasks' => [$task], 'scenes' => $scenes];
 
-    try {
-    	$response = $client->doCheck($request);
-	
-    	if(200 == $response->code){
-    		$taskResults = $response->data;
-    		foreach ($taskResults as $taskResult) {
-    			if(200 == $taskResult->code){
-    				$sceneResults = $taskResult->results;
-    				foreach ($sceneResults as $sceneResult) {
-    					$scene = $sceneResult->scene;
-    					$label = $sceneResult->label;
-    					$suggestion = $sceneResult->suggestion;
-    					if($scene == 'porn' && (in_array($label, $label_porn) || $suggestion == 'block')){
-    						return true;
-    					}elseif($scene == 'terrorism' && (in_array($label, $label_terrorism) || $suggestion == 'block')){
-    						return true;
-    					}
-    				}
-    			}else{
-    				writeLog("task process fail:" . $taskResult->code . ' ' . $taskResult->msg);
-    			}
-    		}
-    	}else{
-    		writeLog("detect not success. code:" . $response->code . ' ' . $response->msg);
-    	}
-    } catch (Exception $e) {
-    	print_r($e);
-    }
-    return false;
-    }
-
-    public static function checkImageQcloud($fileurl) {
-    	global $conf;
-    	$client = new \lib\QcloudGreen($conf['qcloud_green_id'], $conf['qcloud_green_key'], $conf['green_check_region']);
-    	$result = $client->ImageModeration($fileurl);
-    	if(isset($result['Suggestion'])){
-    		if($result['Suggestion'] == 'Block'){
-    			return true;
-    		}
-    	}else{
-    		writeLog('detect not success.['.$result['Error']['Code'].']'.$result['Error']['Message']);
-    	}
-    	return false;
+        try {
+            $response = $client->doCheck($request);
+            if (is_object($response) && intval($response->code ?? 0) === 200) {
+                foreach ((array) ($response->data ?? []) as $taskResult) {
+                    if (intval($taskResult->code ?? 0) === 200) {
+                        foreach ((array) ($taskResult->results ?? []) as $sceneResult) {
+                            $scene = (string) ($sceneResult->scene ?? '');
+                            $label = (string) ($sceneResult->label ?? '');
+                            $suggestion = (string) ($sceneResult->suggestion ?? '');
+                            if ($scene === 'porn' && (in_array($label, $labelPorn, true) || $suggestion === 'block')) {
+                                return true;
+                            }
+                            if ($scene === 'terrorism' && (in_array($label, $labelTerrorism, true) || $suggestion === 'block')) {
+                                return true;
+                            }
+                        }
+                    } else {
+                        self::writeLog('task process fail:' . ($taskResult->code ?? '') . ' ' . ($taskResult->msg ?? ''));
+                    }
+                }
+            } elseif (is_object($response)) {
+                self::writeLog('detect not success. code:' . ($response->code ?? '') . ' ' . ($response->msg ?? ''));
+            }
+        } catch (Exception $e) {
+            Logger::error('AliyunGreen check failed: ' . $e->getMessage());
+        }
+        return false;
     }
 
-    public static function writeLog($text) {
-    	file_put_contents ( SYSTEM_ROOT."log.txt", date ( "Y-m-d H:i:s" ) . "  " . $text . "\r\n", FILE_APPEND );
+    public static function checkImageQcloud(string $fileUrl, array $conf): bool
+    {
+        $client = new QcloudGreen(
+            (string) ($conf['qcloud_green_id'] ?? ''),
+            (string) ($conf['qcloud_green_key'] ?? ''),
+            (string) ($conf['green_check_region'] ?? '')
+        );
+        $result = $client->ImageModeration($fileUrl);
+        if (isset($result['Suggestion'])) {
+            return $result['Suggestion'] === 'Block';
+        }
+        $code = (string) ($result['Error']['Code'] ?? '');
+        $msg = (string) ($result['Error']['Message'] ?? '');
+        self::writeLog('detect not success.[' . $code . ']' . $msg);
+        return false;
     }
 
-    public static function getFileExt($name) {
-    	$ext = '';
-    	$extension = explode('.', (string) $name);
-    	if (($length = count($extension)) > 1) {
-    		$ext = strtolower($extension[$length - 1]);
-    	}
-    	if (strlen($ext) > 6) {
-    		$ext = '';
-    	}
-    	return $ext;
+    public static function writeLog(string $text): void
+    {
+        Logger::info($text);
     }
 
-    public static function filePartMerge($hash, $chunks) {
-    	$tmp_dir = sys_get_temp_dir();
-    	$savePathTemp = $tmp_dir . '/' . $hash. '.parttmp';
-    	$tempFilePre = $tmp_dir . '/' . $hash. '.part';
-    	if(file_exists($savePathTemp)){
-    		unlink($savePathTemp);
-    	}
-    	if(!$out = fopen($savePathTemp, "wb")){
-    		exit('{"code":-1,"msg":"文件合并失败，临时文件夹无写入权限"}');
-    	}
-    	for( $index = 1; $index <= $chunks; $index++ ) {
-    		$chunk_file = $tempFilePre.$index;
-    		if (!$fp_in = @fopen($chunk_file,"rb")){
-    			fclose($out);
-    			unlink($savePathTemp);
-    			exit('{"code":-1,"msg":"文件合并失败，第'.$index.'分块读取失败"}');
-    		}
-    		while (!feof($fp_in)) {
-    			fwrite($out, fread($fp_in,1024*200));
-    		}
-    		fclose($fp_in);
-    		unlink($chunk_file);
-    	}
-    	fclose($out);
-    	return $savePathTemp;
+    public static function getFileExt(string $name): string
+    {
+        $ext = '';
+        $parts = explode('.', $name);
+        if (count($parts) > 1) {
+            $ext = strtolower($parts[count($parts) - 1]);
+        }
+        if (strlen($ext) > 6) {
+            return '';
+        }
+        return $ext;
     }
 
-    public static function getFileRange($size) {
-    	if(isset($_SERVER['HTTP_RANGE']) && !empty($_SERVER['HTTP_RANGE']) && preg_match('/^bytes=(\d+)-(\d*)$/i', $_SERVER['HTTP_RANGE'], $match)){
-    		$start = intval($match[1]);
-    		if($match[2] !== ''){
-    			$end = intval($match[2]);
-    		}else{
-    			$end = $size - 1;
-    		}
-    		if($start < 0) $start = 0;
-    		if($end >= $size) $end = $size - 1;
-    		if($end < $start || $start >= $size) return false;
-    		return [$start, $end];
-    	}
-    	return false;
+    public static function filePartMerge(string $hash, int $chunks): string
+    {
+        $tmpDir = sys_get_temp_dir();
+        $savePathTemp = $tmpDir . '/' . $hash . '.parttmp';
+        $tempFilePre = $tmpDir . '/' . $hash . '.part';
+        if (file_exists($savePathTemp)) {
+            unlink($savePathTemp);
+        }
+        $out = fopen($savePathTemp, 'wb');
+        if ($out === false) {
+            exit('{"code":-1,"msg":"文件合并失败，临时文件夹无写入权限"}');
+        }
+        for ($index = 1; $index <= $chunks; $index++) {
+            $chunkFile = $tempFilePre . $index;
+            $fpIn = @fopen($chunkFile, 'rb');
+            if ($fpIn === false) {
+                fclose($out);
+                unlink($savePathTemp);
+                exit('{"code":-1,"msg":"文件合并失败，第' . $index . '分块读取失败"}');
+            }
+            while (!feof($fpIn)) {
+                $chunk = fread($fpIn, 1024 * 200);
+                if (is_string($chunk) && $chunk !== '') {
+                    fwrite($out, $chunk);
+                }
+            }
+            fclose($fpIn);
+            unlink($chunkFile);
+        }
+        fclose($out);
+        return $savePathTemp;
     }
 
-    public static function fileOutput($hash, $type, $size, $name, $is_view = false, $is_admin = false) {
-    	global $conf, $stor;
+    public static function getFileRange(int $size): array|false
+    {
+        $rangeHeader = (string) ($_SERVER['HTTP_RANGE'] ?? '');
+        if ($rangeHeader !== '' && preg_match('/^bytes=(\d+)-(\d*)$/i', $rangeHeader, $match)) {
+            $start = intval($match[1]);
+            $end = $match[2] !== '' ? intval($match[2]) : ($size - 1);
+            if ($start < 0) {
+                $start = 0;
+            }
+            if ($end >= $size) {
+                $end = $size - 1;
+            }
+            if ($end < $start || $start >= $size) {
+                return false;
+            }
+            return [$start, $end];
+        }
+        return false;
+    }
 
-    	@set_time_limit(0);
-    	$size = intval($size);
-    	if($is_admin){
-    		header("Pragma: no-cache");
-        	header("Cache-Control: no-store, no-cache, must-revalidate");
-    	}else{
-    		header("Cache-Control: no-cache");
-    		header("Pragma: no-cache");
-    	}
+    public static function fileOutput(
+        string $hash,
+        string $type,
+        int|string $size,
+        string $name,
+        bool $isView,
+        bool $isAdmin,
+        array $conf,
+        StorageInterface $stor
+    ): bool {
 
-    	$filename = '"'.$name.'"; filename*=utf-8\'\''.rawurlencode($name);
+        @set_time_limit(0);
+        $size = intval($size);
+        if ($isAdmin) {
+            header('Pragma: no-cache');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+        } else {
+            header('Cache-Control: no-cache');
+            header('Pragma: no-cache');
+        }
 
-    	if(\lib\StorHelper::is_cloud() && $conf['downfile_type'] == 1){
-    		$redirect = $stor->getDownUrl($hash, $name, $is_view ? minetype($type) : null);
-    		if($redirect){
-    			header("Pragma: no-cache");
-    			header("Cache-Control: no-store, no-cache, must-revalidate");
-    			header("Location: ".$redirect);
-    			return true;
-    		}else{
-    			ob_clean();
-    			require_once __DIR__ . '/status_page.php';
-    			render_status_page([
-    				'code' => 502,
-    				'badge' => '502',
-    				'tone' => 'danger',
-    				'icon' => 'fa-cloud',
-    				'title' => '获取下载地址失败',
-    				'message' => (string)$stor->errmsg(),
-    			]);
-    			return false;
-    		}
-    	}else{
-    		ob_clean();
-    		if($is_view){
-    			header("Content-Type: ".minetype($type));
-    			header("Content-Disposition: inline; filename={$filename}");
-    		}else{
-    			header("Content-Description: File Transfer");
-            	header("Content-Type: application/force-download");
-            	header("Content-Disposition: attachment; filename={$filename}");
-    		}
+        $filename = '"' . $name . '"; filename*=utf-8\'\'' . rawurlencode($name);
 
-    		$range = false;
-    		if(\lib\StorHelper::is_range()){
-    			header("Accept-Ranges: bytes");
-    			$range = get_file_range($size);
-    		}
+        if (StorageFactory::isCloud($conf) && intval($conf['downfile_type'] ?? 0) === 1) {
+            $redirect = $stor->getDownUrl($hash, $name, $isView ? FileFormatter::minetype($type) : null);
+            if ($redirect) {
+                header('Pragma: no-cache');
+                header('Cache-Control: no-store, no-cache, must-revalidate');
+                header('Location: ' . $redirect);
+                return true;
+            }
+            if (ob_get_level() > 0) {
+                ob_clean();
+            }
+            StatusPage::render([
+                'code' => 502,
+                'badge' => '502',
+                'tone' => 'danger',
+                'icon' => 'fa-cloud',
+                'title' => '获取下载地址失败',
+                'message' => (string) $stor->errmsg(),
+            ]);
+        }
 
-    		if($range){
-    			header("HTTP/1.1 206 Partial Content");
-    			header("Content-Length: ".($range[1] - $range[0] + 1));
-    			header("Content-Range: bytes {$range[0]}-{$range[1]}/{$size}");
-    			$stor->downfile($hash, $range);
-    		}else{
-    			header("Content-Length: {$size}");
-    			$stor->downfile($hash, $conf['storage']=='local'?[0, $size-1]:false);
-    		}
-    		return true;
-    	}
+        if (ob_get_level() > 0) {
+            ob_clean();
+        }
+        if ($isView) {
+            header('Content-Type: ' . FileFormatter::minetype($type));
+            header("Content-Disposition: inline; filename={$filename}");
+        } else {
+            header('Content-Description: File Transfer');
+            header('Content-Type: application/force-download');
+            header("Content-Disposition: attachment; filename={$filename}");
+        }
+
+        $range = false;
+        if (StorageFactory::isRangeSupported($conf)) {
+            header('Accept-Ranges: bytes');
+            $range = self::getFileRange($size);
+        }
+
+        if (is_array($range)) {
+            header('HTTP/1.1 206 Partial Content');
+            header('Content-Length: ' . ($range[1] - $range[0] + 1));
+            header("Content-Range: bytes {$range[0]}-{$range[1]}/{$size}");
+            $stor->downfile($hash, $range);
+        } else {
+            header("Content-Length: {$size}");
+            $stor->downfile($hash, ($conf['storage'] ?? '') === 'local' ? [0, max(0, $size - 1)] : false);
+        }
+        return true;
     }
 }

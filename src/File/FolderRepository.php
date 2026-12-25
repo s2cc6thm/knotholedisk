@@ -1,0 +1,244 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RainbowDrive\File;
+
+use RainbowDrive\Database\ConnectionInterface;
+
+final class FolderRepository
+{
+    public function __construct(private ConnectionInterface $db)
+    {
+    }
+
+    public function findById(int $folderId, int $uid): array|false
+    {
+        return $this->db->getRow('SELECT * FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1', [':id' => $folderId, ':uid' => $uid]);
+    }
+
+    public function findByName(int $uid, int $parentId, string $name, int $excludeId = 0): array|false
+    {
+        $sql = 'SELECT * FROM pre_folder WHERE uid=:uid AND parent_id=:pid AND name=:name';
+        $params = [':uid' => $uid, ':pid' => $parentId, ':name' => $name];
+        if ($excludeId > 0) {
+            $sql .= ' AND folder_id!=:id';
+            $params[':id'] = $excludeId;
+        }
+        return $this->db->getRow($sql . ' LIMIT 1', $params);
+    }
+
+    public function findSharedByKey(string $shareKey): array|false
+    {
+        return $this->db->getRow('SELECT * FROM pre_folder WHERE share_key=:key LIMIT 1', [':key' => $shareKey]);
+    }
+
+    public function listByParent(int $uid, int $parentId): array
+    {
+        return $this->db->getAll(
+            'SELECT * FROM pre_folder WHERE uid=:uid AND parent_id=:pid ORDER BY sort ASC, name ASC, folder_id ASC',
+            [':uid' => $uid, ':pid' => $parentId]
+        ) ?: [];
+    }
+
+    public function search(int $uid, string $keyword): array
+    {
+        return $this->db->getAll(
+            'SELECT * FROM pre_folder WHERE uid=:uid AND name LIKE :kw ORDER BY sort ASC, folder_id DESC',
+            [':uid' => $uid, ':kw' => '%' . $keyword . '%']
+        ) ?: [];
+    }
+
+    public function listAllForLabel(int $uid): array
+    {
+        return $this->db->getAll('SELECT folder_id,parent_id,name FROM pre_folder WHERE uid=:uid ORDER BY name ASC', [':uid' => $uid]) ?: [];
+    }
+
+    public function listShared(int $uid, int $limit): array
+    {
+        return $this->db->getAll(
+            "SELECT * FROM pre_folder WHERE uid=:uid AND NULLIF(share_key,'') IS NOT NULL ORDER BY folder_id DESC LIMIT {$limit}",
+            [':uid' => $uid]
+        ) ?: [];
+    }
+
+    public function childIds(int $uid, int $parentId): array
+    {
+        $rows = $this->db->getAll('SELECT folder_id FROM pre_folder WHERE uid=:uid AND parent_id=:pid', [':uid' => $uid, ':pid' => $parentId]) ?: [];
+        $ids = [];
+        foreach ($rows as $row) {
+            $id = intval($row['folder_id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            }
+        }
+        return $ids;
+    }
+
+    public function treeIds(int $uid, int $folderId): array
+    {
+        if (!is_array($this->findById($folderId, $uid))) {
+            return [];
+        }
+        $ids = [$folderId];
+        $seen = [$folderId => true];
+        $frontier = [$folderId];
+        while ($frontier !== []) {
+            $next = [];
+            foreach ($frontier as $parentId) {
+                foreach ($this->childIds($uid, $parentId) as $childId) {
+                    if (!isset($seen[$childId])) {
+                        $seen[$childId] = true;
+                        $ids[] = $childId;
+                        $next[] = $childId;
+                    }
+                }
+            }
+            $frontier = $next;
+        }
+        return $ids;
+    }
+
+    public function path(int $uid, int $folderId): array
+    {
+        $path = [];
+        $current = $folderId;
+        $guard = 0;
+        while ($current > 0 && $guard < FileLimits::FOLDER_PATH_MAX_DEPTH) {
+            $row = $this->db->getRow('SELECT folder_id,parent_id,name FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1', [':id' => $current, ':uid' => $uid]);
+            if (!is_array($row)) {
+                break;
+            }
+            array_unshift($path, [
+                'folder_id' => intval($row['folder_id']),
+                'parent_id' => intval($row['parent_id']),
+                'name' => (string) $row['name'],
+            ]);
+            $current = intval($row['parent_id']);
+            $guard++;
+        }
+        return $path;
+    }
+
+    public function countChildren(int $uid, int $parentId): int
+    {
+        return intval($this->db->getColumn(
+            'SELECT COUNT(*) FROM pre_folder WHERE uid=:uid AND parent_id=:pid',
+            [':uid' => $uid, ':pid' => $parentId]
+        ));
+    }
+
+    public function isAncestor(int $uid, int $ancestorId, int $folderId): bool
+    {
+        $current = $folderId;
+        $guard = 0;
+        while ($current > 0 && $guard < FileLimits::FOLDER_MOVE_MAX_DEPTH) {
+            if ($current === $ancestorId) {
+                return true;
+            }
+            $row = $this->db->getRow('SELECT parent_id FROM pre_folder WHERE folder_id=:id AND uid=:uid LIMIT 1', [':id' => $current, ':uid' => $uid]);
+            if (!is_array($row)) {
+                return false;
+            }
+            $current = intval($row['parent_id']);
+            $guard++;
+        }
+        return false;
+    }
+
+    public function insert(int $uid, int $parentId, string $name, int $sort = 0): int|false
+    {
+        $ok = $this->db->exec(
+            'INSERT INTO pre_folder (uid,parent_id,name,sort,created_at,updated_at,perm_read,perm_write,perm_exec) VALUES (:uid,:pid,:name,:sort,NOW(),NOW(),1,1,1)',
+            [':uid' => $uid, ':pid' => $parentId, ':name' => $name, ':sort' => $sort]
+        );
+        if ($ok === false) {
+            return false;
+        }
+        return intval($this->db->lastInsertId());
+    }
+
+    public function updateName(int $folderId, int $uid, string $name): bool
+    {
+        return $this->db->exec(
+            'UPDATE pre_folder SET name=:name, updated_at=NOW() WHERE folder_id=:id AND uid=:uid',
+            [':name' => $name, ':id' => $folderId, ':uid' => $uid]
+        ) !== false;
+    }
+
+    public function updateSort(int $folderId, int $uid, int $sort): bool
+    {
+        return $this->db->exec(
+            'UPDATE pre_folder SET sort=:sort, updated_at=NOW() WHERE folder_id=:id AND uid=:uid',
+            [':sort' => $sort, ':id' => $folderId, ':uid' => $uid]
+        ) !== false;
+    }
+
+    public function updateParent(int $folderId, int $uid, int $parentId): bool
+    {
+        return $this->db->exec(
+            'UPDATE pre_folder SET parent_id=:target, updated_at=NOW() WHERE folder_id=:id AND uid=:uid',
+            [':target' => $parentId, ':id' => $folderId, ':uid' => $uid]
+        ) !== false;
+    }
+
+    public function updateMove(int $folderId, int $uid, string $name, int $parentId): bool
+    {
+        return $this->db->exec(
+            'UPDATE pre_folder SET name=:name, parent_id=:parent, updated_at=NOW() WHERE folder_id=:id AND uid=:uid',
+            [':name' => $name, ':parent' => $parentId, ':id' => $folderId, ':uid' => $uid]
+        ) !== false;
+    }
+
+    public function updateShareKey(int $folderId, int $uid, string $shareKey): bool
+    {
+        return $this->db->exec(
+            'UPDATE pre_folder SET share_key=:k WHERE folder_id=:id AND uid=:uid',
+            [':k' => $shareKey, ':id' => $folderId, ':uid' => $uid]
+        ) !== false;
+    }
+
+    public function updateShare(int $folderId, int $uid, array $share): bool
+    {
+        return $this->db->exec(
+            'UPDATE pre_folder SET share_key=:k, share_need_pwd=:need, share_pwd=:pwd, share_notice=:notice, updated_at=NOW() WHERE folder_id=:id AND uid=:uid',
+            [
+                ':k' => $share['share_key'] ?? null,
+                ':need' => intval($share['share_need_pwd'] ?? 0),
+                ':pwd' => $share['share_pwd'] ?? null,
+                ':notice' => $share['share_notice'] ?? null,
+                ':id' => $folderId,
+                ':uid' => $uid,
+            ]
+        ) !== false;
+    }
+
+    public function deleteByIds(int $uid, array $folderIds): bool
+    {
+        if ($folderIds === []) {
+            return true;
+        }
+        $marks = [];
+        $params = [':uid' => $uid];
+        foreach (array_values($folderIds) as $i => $folderId) {
+            $marks[] = ':id' . $i;
+            $params[':id' . $i] = intval($folderId);
+        }
+        return $this->db->exec(
+            'DELETE FROM pre_folder WHERE uid=:uid AND folder_id IN (' . implode(',', $marks) . ')',
+            $params
+        ) !== false;
+    }
+
+    public function uniqueFolderName(int $uid, int $parentId, string $name, int $excludeId = 0): string
+    {
+        $candidate = $name;
+        for ($i = 1; $i <= FileLimits::UNIQUE_NAME_MAX_ATTEMPTS; $i++) {
+            if (!$this->findByName($uid, $parentId, $candidate, $excludeId)) {
+                return $candidate;
+            }
+            $candidate = $name . '(' . $i . ')';
+        }
+        return $candidate;
+    }
+}

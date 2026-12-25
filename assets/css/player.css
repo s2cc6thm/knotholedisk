@@ -1,0 +1,11 @@
+body {
+  margin: 0;
+}
+
+.player-preview {
+  text-align: center;
+}
+
+.videoplayer {
+  width: 100%;
+}

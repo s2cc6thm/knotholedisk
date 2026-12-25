@@ -4,93 +4,37 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Tests\Unit;
 
+use RainbowDrive\Message\MessageFormatter;
+
 use PHPUnit\Framework\TestCase;
 use RainbowDrive\Api\CloudApiDrive;
 use RainbowDrive\Api\CloudApiException;
+use RainbowDrive\File\FolderRepository;
 use RainbowDrive\Message\MessageService;
-
-require_once dirname(__DIR__, 2) . '/includes/api_core.php';
+use RainbowDrive\Tests\Support\FakeConnection;
+use RainbowDrive\Tests\Support\FakeStorage;
+use RainbowDrive\WebDav\WebDavAccountRepository;
+use RainbowDrive\WebDav\WebDavAccountService;
+use RainbowDrive\WebDav\WebDavXml;
 
 final class CloudApiDriveTest extends TestCase
 {
-    private function fakeDb(): object
+    private function fakeDb(): FakeConnection
     {
-        return new class {
-            public array $calls = [];
-            public array $rows = [];
-            public array $allRows = [];
-            public mixed $columnValue = 0;
-            public int $insertId = 101;
+        return new FakeConnection();
+    }
 
-            public function getRow($sql, $params = null)
-            {
-                $this->calls[] = ['getRow', $sql, $params];
-                foreach ($this->rows as $needle => $value) {
-                    if (str_contains($sql, $needle)) {
-                        return $value;
-                    }
-                }
-                return false;
-            }
-
-            public function getAll($sql, $params = null)
-            {
-                $this->calls[] = ['getAll', $sql, $params];
-                foreach ($this->allRows as $needle => $value) {
-                    if (str_contains($sql, $needle)) {
-                        return $value;
-                    }
-                }
-                return [];
-            }
-
-            public function getColumn($sql, $params = null)
-            {
-                $this->calls[] = ['getColumn', $sql, $params];
-                return $this->columnValue;
-            }
-
-            public function exec($sql, $params = null)
-            {
-                $this->calls[] = ['exec', $sql, $params];
-                return true;
-            }
-
-            public function insert($table, $data)
-            {
-                $this->calls[] = ['insert', $table, $data];
-                return $this->insertId;
-            }
-
-            public function lastInsertId(): int
-            {
-                return $this->insertId;
-            }
-
-            public function beginTransaction(): bool
-            {
-                return true;
-            }
-
-            public function commit(): bool
-            {
-                return true;
-            }
-
-            public function rollBack(): bool
-            {
-                return true;
-            }
-        };
+    private function makeDrive(FakeConnection $db, int $uid = 7, array $conf = []): CloudApiDrive
+    {
+        $_SERVER['HTTP_HOST'] = 'drive.example.com';
+        return new CloudApiDrive($db, $uid, $conf, null, new FakeStorage());
     }
 
     public function testValidateNameRejectsEmptyAndIllegalCharacters(): void
     {
         $_SERVER['HTTP_HOST'] = 'example.com';
-        $drive = new CloudApiDrive($this->fakeDb(), 7, []);
-
+        $drive = $this->makeDrive(new FakeConnection());
         $this->assertSame('report.pdf', $drive->validateName('  report.pdf  '));
-
         $this->expectException(CloudApiException::class);
         $drive->validateName('bad/name.txt');
     }
@@ -98,8 +42,7 @@ final class CloudApiDriveTest extends TestCase
     public function testFormatFileBuildsExpectedShareAndDirectUrls(): void
     {
         $_SERVER['HTTP_HOST'] = 'drive.example.com';
-        $drive = new CloudApiDrive($this->fakeDb(), 7, ['type_image' => 'png|jpg']);
-
+        $drive = $this->makeDrive(new FakeConnection(), 7, ['type_image' => 'png|jpg']);
         $formatted = $drive->formatFile([
             'id' => 42,
             'name' => 'demo.png',
@@ -113,17 +56,16 @@ final class CloudApiDriveTest extends TestCase
             'share_expires_at' => date('Y-m-d H:i:s', time() + 3600),
             'pwd' => 'secret',
         ]);
-
         $this->assertSame(42, $formatted['file_id']);
         $this->assertTrue($formatted['has_password']);
         $this->assertFalse($formatted['share_expired']);
         $this->assertStringContainsString('share.php?key=abc1234567890def', (string) $formatted['share_link']);
         $this->assertStringContainsString('file.php?hash=0123456789abcdef0123456789abcdef', (string) $formatted['direct_link']);
+        $this->assertStringContainsString('view.php?hash=0123456789abcdef0123456789abcdef.png', (string) $formatted['view_url']);
     }
 
     public function testRecyclePurgeDeletesSoftDeletedFile(): void
     {
-        $_SERVER['HTTP_HOST'] = 'drive.example.com';
         $db = $this->fakeDb();
         $db->rows["lifecycle_status='deleted'"] = [
             'id' => 88,
@@ -132,21 +74,90 @@ final class CloudApiDriveTest extends TestCase
             'size' => 1024,
             'lifecycle_status' => 'deleted',
         ];
-        $drive = new CloudApiDrive($db, 7, []);
-
+        $drive = $this->makeDrive($db);
         $result = $drive->recyclePurge(['file_id' => 88]);
-
         $this->assertTrue($result['purged']);
         $this->assertSame(88, $result['file_id']);
         $this->assertSame('exec', $db->calls[1][0]);
         $this->assertStringContainsString('DELETE FROM pre_file', $db->calls[1][1]);
     }
 
+    public function testFileDeleteDelegatesToLifecycleService(): void
+    {
+        $db = $this->fakeDb();
+        $db->rows["lifecycle_status='active'"] = [
+            'id' => 55,
+            'uid' => 7,
+            'size' => 50,
+            'hash' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            'block' => 0,
+            'name' => 'a.txt',
+            'type' => 'txt',
+            'folder_id' => 0,
+        ];
+        $drive = $this->makeDrive($db);
+        $result = $drive->fileDelete(['file_id' => 55]);
+        $this->assertSame('deleted', $result['lifecycle_status']);
+        $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
+        $this->assertStringContainsString("lifecycle_status='deleted'", $execCalls[0][1]);
+        $this->assertSame('file.deleted', $execCalls[2][2][':action']);
+    }
+
+    public function testWebDavAccountServiceCreateRotateToggleDelete(): void
+    {
+        $db = $this->fakeDb();
+        $service = new WebDavAccountService(new WebDavAccountRepository($db), new FolderRepository($db), 7);
+        $created = $service->createAccount('Notes', 0);
+        $this->assertSame(101, $created['id']);
+        $this->assertStringStartsWith('wdav7', $created['username']);
+        $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
+        $this->assertStringContainsString('INSERT INTO pre_webdav_account', $execCalls[0][1]);
+        $this->assertTrue(password_verify($created['password'], $execCalls[0][2][':hash']));
+        $db->rows['pre_webdav_account WHERE id=:id'] = ['id' => 101, 'uid' => 7, 'enabled' => 1];
+        $rotated = $service->rotatePassword(101);
+        $this->assertSame(101, $rotated['id']);
+        $this->assertNotSame($created['password'], $rotated['password']);
+        $service->toggleAccount(101);
+        $toggleCalls = array_values(array_filter(
+            $db->calls,
+            static fn (array $c): bool => $c[0] === 'exec' && str_contains((string) $c[1], 'SET enabled=:enabled')
+        ));
+        $this->assertSame(0, $toggleCalls[0][2][':enabled']);
+        $service->deleteAccount(101);
+        $deleteCalls = array_values(array_filter(
+            $db->calls,
+            static fn (array $c): bool => $c[0] === 'exec' && str_contains((string) $c[1], 'DELETE FROM pre_webdav_account')
+        ));
+        $this->assertCount(1, $deleteCalls);
+        $this->expectException(\InvalidArgumentException::class);
+        $service->createAccount('', 0);
+    }
+
+    public function testWebDavXmlDocumentContainsFileProperties(): void
+    {
+        $hash = str_repeat('a', 32);
+        $xml = WebDavXml::document([[
+            'href' => '/webdav/demo.txt',
+            'kind' => 'file',
+            'row' => [
+                'name' => 'demo.txt',
+                'hash' => $hash,
+                'size' => 10,
+                'type' => 'txt',
+                'addtime' => '2026-01-01 00:00:00',
+                'lasttime' => null,
+            ],
+        ]]);
+        $this->assertStringContainsString('<d:href>/webdav/demo.txt</d:href>', $xml);
+        $this->assertStringContainsString('<d:getcontentlength>10</d:getcontentlength>', $xml);
+        $this->assertStringContainsString('"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"', $xml);
+        $this->assertStringContainsString('text/plain', $xml);
+    }
+
     public function testMessageServiceParameterizedSoftDeleteAndTitleCleaning(): void
     {
-        $this->assertSame('配额到期提醒', MessageService::cleanMessageTitle('系统通知：管理员回复：配额到期提醒'));
-        $this->assertSame('消息', MessageService::cleanMessageTitle('系统：'));
-
+        $this->assertSame('配额到期提醒', MessageFormatter::cleanMessageTitle('系统通知：管理员回复：配额到期提醒'));
+        $this->assertSame('消息', MessageFormatter::cleanMessageTitle('系统：'));
         $db = $this->fakeDb();
         $db->rows['WHERE id=:id'] = [
             'id' => 10,
@@ -157,7 +168,7 @@ final class CloudApiDriveTest extends TestCase
             'reply_to' => null,
             'is_deleted' => 0,
         ];
-        $res = MessageService::deleteThreadForUser($db, 10, 5);
+        $res = (new MessageService($db, []))->deleteThreadForUser(10, 5);
         $this->assertTrue($res['ok']);
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
         $this->assertCount(1, $execCalls);

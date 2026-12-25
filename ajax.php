@@ -2,20 +2,24 @@
 
 declare(strict_types=1);
 
+use RainbowDrive\Core\App;
 use RainbowDrive\Core\Auth;
 use RainbowDrive\Core\JsonResponse;
 use RainbowDrive\Core\Request;
+use RainbowDrive\Support\Http;
+use RainbowDrive\Support\Security;
 
-$nosecu = true;
-include("./includes/common.php");
+$bootOptions = ['session' => true, 'tx_protect' => false];
+require __DIR__ . '/bootstrap.php';
 
+$conf = App::conf();
 if (($conf['forcelogin'] ?? 0) == 1 && !Auth::isUser()) {
     JsonResponse::error('请先登录后上传');
 }
 
 $act = Request::str($_GET, 'act');
-if (!checkRefererHost()) {
-    JsonResponse::send(['code' => 403]);
+if (!Http::checkRefererHost()) {
+    JsonResponse::send(['code' => 403], 403);
 }
 
 $readOnlyActs = [
@@ -57,15 +61,16 @@ if (!in_array($act, $readOnlyActs, true)) {
     if (!Request::isPost()) {
         JsonResponse::error('仅支持 POST 请求');
     }
-    if (!csrf_verify()) {
+    if (!Security::csrfVerify()) {
         JsonResponse::error('CSRF TOKEN ERROR');
     }
 }
 
+define('AJAX_ACTION', true);
+
 if (in_array($act, $driveActs, true)) {
-    require SYSTEM_ROOT . 'ajax_drive.php';
+    require __DIR__ . '/actions/drive.php';
     exit;
 }
 
-define('AJAX_ACTION', true);
 require __DIR__ . '/actions/' . $actionGroups[$act];

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace RainbowDrive\Api;
 
+use RainbowDrive\Database\ConnectionInterface;
+use RainbowDrive\Storage\StorageFactory;
+use RainbowDrive\Storage\StorageInterface;
+
 class CloudApiDrive
 {
     private DriveContext $ctx;
@@ -12,13 +16,20 @@ class CloudApiDrive
     private DriveRecycleService $recycle;
     private DriveTransferService $transfer;
 
-    public function __construct($db, int $uid, array $conf, ?array $userrow = null)
-    {
-        $this->ctx = new DriveContext($db, $uid, $conf, $userrow);
-        $this->folders = new DriveFolderService($this->ctx);
-        $this->files = new DriveFileService($this->ctx, $this->folders);
-        $this->recycle = new DriveRecycleService($this->ctx);
-        $this->transfer = new DriveTransferService($this->ctx);
+    public function __construct(
+        ConnectionInterface $db,
+        int $uid,
+        array $conf,
+        ?array $userrow = null,
+        ?StorageInterface $stor = null,
+        ?string $clientIp = null
+    ) {
+        $storage = $stor ?? StorageFactory::create((string) ($conf['storage'] ?? 'local'), $conf);
+        $this->ctx = new DriveContext($db, $storage, $uid, $conf, $userrow, $clientIp);
+        $this->folders = new DriveFolderService($this->ctx, $this->ctx->files, $this->ctx->writes, $this->ctx->folders, $this->ctx->lifecycle, $this->ctx->share);
+        $this->files = new DriveFileService($this->ctx, $this->folders, $this->ctx->files, $this->ctx->writes, $this->ctx->folders, $this->ctx->lifecycle, $this->ctx->passwords, $this->ctx->share);
+        $this->recycle = new DriveRecycleService($this->ctx, $this->ctx->files, $this->ctx->folders, $this->ctx->lifecycle);
+        $this->transfer = new DriveTransferService($this->ctx, $this->ctx->files, $this->ctx->folders);
     }
 
     public function base(): string

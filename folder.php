@@ -1,19 +1,30 @@
 <?php
-$nosession = true;
-$nosecu = true;
-include("./includes/common.php");
-if(!isset($_SESSION)) session_start();
 
-function generate_share_key($DB, $folder_id) {
-    $key = md5($folder_id . time() . rand());
-    $DB->exec("UPDATE pre_folder SET share_key=:k WHERE folder_id=:id", [':k'=>$key, ':id'=>$folder_id]);
-    return $key;
-}
+declare(strict_types=1);
 
-$shareKey = isset($_GET['key']) ? trim($_GET['key']) : '';
-$inputPwd = isset($_GET['pwd']) ? trim($_GET['pwd']) : null;
-if($shareKey === ''){
-    render_status_page([
+use RainbowDrive\Core\App;
+use RainbowDrive\Core\Auth;
+use RainbowDrive\File\FileFormatter;
+use RainbowDrive\File\FilePasswordService;
+use RainbowDrive\File\FileRepository;
+use RainbowDrive\File\FileShareService;
+use RainbowDrive\File\FileWriteRepository;
+use RainbowDrive\File\FolderRepository;
+use RainbowDrive\Security\HtmlSanitizer;
+use RainbowDrive\Support\StatusPage;
+use RainbowDrive\Support\View;
+
+$bootOptions = ['session' => true, 'tx_protect' => false];
+require __DIR__ . '/bootstrap.php';
+
+$db = App::db();
+$conf = App::conf();
+$uid = Auth::id();
+$isLoggedIn = Auth::isUser();
+$shareKey = isset($_GET['key']) && is_scalar($_GET['key']) ? trim((string) $_GET['key']) : '';
+$inputPwd = isset($_GET['pwd']) && is_scalar($_GET['pwd']) ? trim((string) $_GET['pwd']) : null;
+if ($shareKey === '') {
+    StatusPage::render([
         'code' => 400,
         'badge' => '400',
         'tone' => 'warning',
@@ -23,9 +34,10 @@ if($shareKey === ''){
     ]);
 }
 
-$folderRow = $DB->getRow("SELECT * FROM pre_folder WHERE share_key=:k LIMIT 1", [':k'=>$shareKey]);
-if(!$folderRow){
-    render_status_page([
+$folders = new FolderRepository($db);
+$folderRow = $folders->findSharedByKey($shareKey);
+if (!is_array($folderRow)) {
+    StatusPage::render([
         'code' => 404,
         'badge' => '404',
         'tone' => 'primary',
@@ -35,254 +47,70 @@ if(!$folderRow){
     ]);
 }
 
-$isOwner = $islogin2 && intval($uid) === intval($folderRow['uid']);
-if(intval($folderRow['share_need_pwd']) === 1 && !$isOwner){
-    if($inputPwd === null || $inputPwd !== (string)$folderRow['share_pwd']){
-        ?>
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>请输入访问密码 - <?php echo $conf['title']; ?></title>
-    <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
-    <link href="./assets/css/folder-share.css" rel="stylesheet">
-    <link rel="stylesheet" href="<?php echo asset_url('css/folder.css', 'assets/'); ?>">
-</head>
-<body class="pwd-body">
-    <div class="pwd-card">
-        <div class="pwd-icon">
-            <i class="fa fa-lock"></i>
-        </div>
-        <h1 class="pwd-title">访问受限</h1>
-        <p class="pwd-subtitle">该文件夹已加密，请输入访问密码</p>
-        <div class="pwd-error" id="error-msg">
-            <i class="fa fa-exclamation-circle"></i> 密码错误，请重试
-        </div>
-        <form method="get" action="" onsubmit="return handleSubmit()">
-            <input type="hidden" name="key" value="<?php echo htmlspecialchars($shareKey); ?>">
-            <div class="pwd-input-group">
-                <input type="password" name="pwd" class="pwd-input" placeholder="请输入访问密码" required autofocus>
-            </div>
-            <button type="submit" class="pwd-btn">
-                <i class="fa fa-unlock"></i> 进入文件夹
-            </button>
-        </form>
-        <div class="pwd-back">
-            <a href="javascript:history.back();"><i class="fa fa-arrow-left"></i> 返回上一页</a>
-        </div>
-    </div>
-    <script>
-        function handleSubmit() {
-            return true;
-        }
-        <?php if($inputPwd !== null && $inputPwd !== (string)$folderRow['share_pwd']): ?>
-        document.getElementById('error-msg').classList.add('show');
-        <?php endif; ?>
-    </script>
-</body>
-</html>
-        <?php
+$isOwner = $isLoggedIn && $uid === intval($folderRow['uid']);
+$needPwd = intval($folderRow['share_need_pwd'] ?? 0) === 1 && !$isOwner;
+$pageCss = ['folder.css', 'pages/folder.css', 'pages/folder-responsive.css'];
+if ($needPwd) {
+    $storedPwd = (string) ($folderRow['share_pwd'] ?? '');
+    $pwdValid = $inputPwd !== null && $storedPwd !== '' && FilePasswordService::verify($inputPwd, $storedPwd);
+    if (!$pwdValid) {
+        View::page('pages/folder', [
+            'title' => '请输入访问密码 - ' . (string) ($conf['title'] ?? ''),
+            'pageCss' => $pageCss,
+            'pageJs' => ['password-gate.js'],
+            'locked' => true,
+            'shareKey' => $shareKey,
+            'pwdError' => $inputPwd !== null,
+        ]);
         exit;
     }
 }
 
-$childrenFolders = $DB->getAll("SELECT folder_id,name,share_key,updated_at FROM pre_folder WHERE uid=:uid AND parent_id=:pid ORDER BY sort ASC, folder_id DESC", [':uid'=>$folderRow['uid'], ':pid'=>$folderRow['folder_id']]);
-$files = $DB->getAll("SELECT id,name,size,type,hash,addtime FROM pre_file WHERE uid=:uid AND folder_id=:pid ORDER BY id DESC", [':uid'=>$folderRow['uid'], ':pid'=>$folderRow['folder_id']]);
-
-$totalFolders = count($childrenFolders);
-$totalFiles = count($files);
-
-function getFileIcon($filename) {
-    $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-    $icons = [
-        'folder' => 'fa-folder',
-        'image' => ['jpg','jpeg','png','gif','bmp','webp','svg','ico'],
-        'video' => ['mp4','avi','mkv','mov','wmv','flv','webm'],
-        'audio' => ['mp3','wav','flac','aac','ogg','wma','m4a'],
-        'document' => ['doc','docx','pdf','txt','rtf'],
-        'spreadsheet' => ['xls','xlsx','csv'],
-        'presentation' => ['ppt','pptx'],
-        'archive' => ['zip','rar','7z','tar','gz','bz2'],
-        'code' => ['php','js','html','css','py','java','cpp','c','go','rs','json','xml','sql'],
-        'executable' => ['exe','msi','dmg','pkg','deb','rpm']
+$ownerUid = intval($folderRow['uid']);
+$folderId = intval($folderRow['folder_id']);
+$shareService = new FileShareService($folders, new FileWriteRepository($db));
+$folderItems = [];
+foreach ($folders->listByParent($ownerUid, $folderId) as $child) {
+    $child = $shareService->ensureFolderShareKey($child);
+    $folderItems[] = [
+        'name' => (string) ($child['name'] ?? ''),
+        'url' => './folder.php?key=' . rawurlencode((string) ($child['share_key'] ?? '')),
+        'updated_at' => (string) ($child['updated_at'] ?? ''),
     ];
-    
-    foreach($icons as $type => $exts) {
-        if($type === 'folder') continue;
-        if(in_array($ext, $exts)) {
-            return $type;
-        }
+}
+$fileItems = [];
+$fileRows = (new FileRepository($db))->listActiveInFolder($ownerUid, $folderId);
+foreach ($fileRows as $file) {
+    $name = (string) ($file['name'] ?? '');
+    $type = strtolower((string) ($file['type'] ?? ''));
+    if ($type === '') {
+        $type = strtolower((string) pathinfo($name, PATHINFO_EXTENSION));
     }
-    return 'file';
-}
-
-function getFileIconClass($type) {
-    $classes = [
-        'folder' => 'icon-folder',
-        'image' => 'icon-image',
-        'video' => 'icon-video',
-        'audio' => 'icon-audio',
-        'document' => 'icon-document',
-        'spreadsheet' => 'icon-spreadsheet',
-        'presentation' => 'icon-presentation',
-        'archive' => 'icon-archive',
-        'code' => 'icon-code',
-        'executable' => 'icon-executable',
-        'file' => 'icon-file'
+    $meta = FileFormatter::fileTypeMeta($type);
+    $fileItems[] = [
+        'name' => $name,
+        'href' => './file.php?hash=' . rawurlencode((string) ($file['hash'] ?? '')),
+        'size_text' => FileFormatter::sizeFormat(intval($file['size'] ?? 0)),
+        'addtime' => (string) ($file['addtime'] ?? ''),
+        'tone' => (string) ($meta['tone'] ?? 'file'),
+        'icon' => (string) ($meta['icon'] ?? 'fa-file-o'),
     ];
-    return $classes[$type] ?? 'icon-file';
 }
-?>
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title><?php echo htmlspecialchars($folderRow['name']); ?> - <?php echo $conf['title']; ?></title>
-    <meta name="description" content="<?php echo $conf['title']; ?> - 文件夹分享">
-    <link href="https://s4.zstatic.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
-    <link href="./assets/css/folder-share.css" rel="stylesheet">
-</head>
-<body>
-    <div class="floating-shapes">
-        <div class="floating-shape"></div>
-        <div class="floating-shape"></div>
-        <div class="floating-shape"></div>
-        <div class="floating-shape"></div>
-    </div>
+$notice = (string) ($folderRow['share_notice'] ?? '');
+$noticeHtml = $notice !== '' ? HtmlSanitizer::sanitize($notice) : '';
 
-    <header class="header-section">
-        <div class="container">
-            <div class="folder-icon-wrapper">
-                <i class="fa fa-folder-open"></i>
-            </div>
-            <h1 class="folder-title"><?php echo htmlspecialchars($folderRow['name']); ?></h1>
-            <div class="folder-meta">
-                <span><i class="fa fa-calendar-o"></i> <?php echo htmlspecialchars($folderRow['updated_at']); ?> 更新</span>
-            </div>
-        </div>
-    </header>
-
-    <main class="content-section">
-        <div class="container">
-            <div class="stats-cards">
-                <div class="stat-card folders">
-                    <i class="fa fa-folder"></i>
-                    <div class="stat-value"><?php echo $totalFolders; ?></div>
-                    <div class="stat-label">子文件夹</div>
-                </div>
-                <div class="stat-card files">
-                    <i class="fa fa-file"></i>
-                    <div class="stat-value"><?php echo $totalFiles; ?></div>
-                    <div class="stat-label">文件</div>
-                </div>
-            </div>
-
-            <?php if(!empty($folderRow['share_notice'])){ ?>
-            <div class="glass-card notice-card">
-                <div class="file-list-header">
-                    <i class="fa fa-bullhorn"></i>
-                    公告
-                </div>
-                <div class="notice-content">
-                    <?php echo \lib\HtmlSanitizer::sanitize((string) $folderRow['share_notice']); ?>
-                </div>
-            </div>
-            <?php } ?>
-
-            <div class="glass-card file-list-card">
-                <div class="file-list-header">
-                    <i class="fa fa-files-o"></i>
-                    文件列表
-                </div>
-                <div class="card-body" style="padding: 0;">
-                    <?php if($totalFolders === 0 && $totalFiles === 0){ ?>
-                    <div class="empty-state">
-                        <i class="fa fa-folder-open-o"></i>
-                        <p>该文件夹为空</p>
-                    </div>
-                    <?php } else { ?>
-                    <ul class="file-list">
-                        <?php foreach((array)$childrenFolders as $f){ 
-                            $subKey = !empty($f['share_key']) ? $f['share_key'] : generate_share_key($DB, $f['folder_id']);
-                            $subFolderUrl = './folder.php?key='.urlencode($subKey);
-                            $iconMap = ['fa-folder'];
-                            $faIcon = 'fa-folder';
-                        ?>
-                        <li class="file-item is-folder">
-                            <div class="file-icon icon-folder">
-                                <i class="fa fa-folder"></i>
-                            </div>
-                            <div class="file-info">
-                                <div class="file-name">
-                                    <a href="<?php echo $subFolderUrl; ?>"><?php echo htmlspecialchars($f['name']); ?></a>
-                                </div>
-                                <div class="file-meta">
-                                    <span><i class="fa fa-folder-o"></i> 文件夹</span>
-                                    <span><i class="fa fa-clock-o"></i> <?php echo htmlspecialchars($f['updated_at']); ?></span>
-                                </div>
-                            </div>
-                            <div class="file-action">
-                                <a href="<?php echo $subFolderUrl; ?>" class="btn btn-primary">
-                                    <i class="fa fa-arrow-right"></i>
-                                    <span>进入</span>
-                                </a>
-                            </div>
-                        </li>
-                        <?php } ?>
-                        <?php foreach((array)$files as $f){ 
-                            $fileType = getFileIcon($f['name']);
-                            $iconClass = getFileIconClass($fileType);
-                            $iconMap = [
-                                'image' => 'fa-file-image-o',
-                                'video' => 'fa-file-video-o',
-                                'audio' => 'fa-file-audio-o',
-                                'document' => 'fa-file-text-o',
-                                'spreadsheet' => 'fa-file-excel-o',
-                                'presentation' => 'fa-file-powerpoint-o',
-                                'archive' => 'fa-file-zip-o',
-                                'code' => 'fa-file-code-o',
-                                'executable' => 'fa-cog',
-                                'file' => 'fa-file-o'
-                            ];
-                            $faIcon = $iconMap[$fileType] ?? 'fa-file-o';
-                        ?>
-                        <li class="file-item">
-                            <div class="file-icon <?php echo $iconClass; ?>">
-                                <i class="fa <?php echo $faIcon; ?>"></i>
-                            </div>
-                            <div class="file-info">
-                                <div class="file-name">
-                                    <a href="<?php echo './file.php?hash='.urlencode($f['hash']); ?>" target="_blank">
-                                        <?php echo htmlspecialchars($f['name']); ?>
-                                    </a>
-                                </div>
-                                <div class="file-meta">
-                                    <span><i class="fa fa-database"></i> <?php echo size_format($f['size']); ?></span>
-                                    <span><i class="fa fa-clock-o"></i> <?php echo htmlspecialchars($f['addtime']); ?></span>
-                                </div>
-                            </div>
-                            <div class="file-action">
-                                <a href="<?php echo './file.php?hash='.urlencode($f['hash']); ?>" target="_blank" class="btn btn-success">
-                                    <i class="fa fa-download"></i>
-                                    <span>下载</span>
-                                </a>
-                            </div>
-                        </li>
-                        <?php } ?>
-                    </ul>
-                    <?php } ?>
-                </div>
-            </div>
-        </div>
-    </main>
-
-    <footer class="footer-section">
-        <div class="container">
-            <p>由 <a href="./"><?php echo $conf['title']; ?></a> 提供分享服务</p>
-        </div>
-    </footer>
-</body>
-</html>
+View::page('pages/folder', [
+    'title' => (string) ($folderRow['name'] ?? '文件夹分享') . ' - ' . (string) ($conf['title'] ?? ''),
+    'pageCss' => $pageCss,
+    'locked' => false,
+    'shareKey' => $shareKey,
+    'folder' => [
+        'name' => (string) ($folderRow['name'] ?? ''),
+        'updated_at' => (string) ($folderRow['updated_at'] ?? ''),
+    ],
+    'noticeHtml' => $noticeHtml,
+    'folders' => $folderItems,
+    'files' => $fileItems,
+    'totalFolders' => count($folderItems),
+    'totalFiles' => count($fileItems),
+]);

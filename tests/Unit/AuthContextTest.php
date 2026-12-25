@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RainbowDrive\Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+use RainbowDrive\Core\AuthContext;
+use RainbowDrive\Support\Security;
+use RainbowDrive\Tests\Support\FakeConnection;
+
+final class AuthContextTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        $_COOKIE = [];
+        $_SESSION = [];
+    }
+
+    private function fakeDb(?array $userRow): FakeConnection
+    {
+        $db = new FakeConnection();
+        if ($userRow !== null) {
+            $db->rows['FROM pre_user'] = $userRow;
+        }
+        return $db;
+    }
+
+    private function userToken(int $uid, string $username, string $password, string $passwordHash, int $expire): string
+    {
+        $secret = hash('sha256', $passwordHash . "\t" . SYS_KEY);
+        $signature = hash_hmac('sha256', $username . "\t" . $password, $secret);
+        return Security::authcode($uid . "\t" . $signature . "\t" . $expire, 'ENCODE', SYS_KEY);
+    }
+
+    public function testInvalidSignatureDoesNotLeakUserIdOrRow(): void
+    {
+        $row = [
+            'uid' => 42,
+            'username' => 'alice',
+            'password' => 'hashed-pass',
+            'enable' => 1,
+            'ban_until' => null,
+        ];
+        $db = $this->fakeDb($row);
+        $_COOKIE['user_token'] = Security::authcode("42\twrong-sid\t" . (time() + 3600), 'ENCODE', SYS_KEY);
+
+        $ctx = AuthContext::detect($db, [], 'salt');
+
+        $this->assertFalse($ctx->isUser());
+        $this->assertTrue($ctx->isGuest());
+        $this->assertSame(0, $ctx->userId());
+        $this->assertNull($ctx->userRow());
+        $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
+        $this->assertCount(0, $execCalls);
+    }
+
+    public function testExpiredUserTokenIsRejected(): void
+    {
+        $row = [
+            'uid' => 42,
+            'username' => 'alice',
+            'password' => 'hashed-pass',
+            'enable' => 1,
+            'ban_until' => null,
+        ];
+        $_COOKIE['user_token'] = $this->userToken(42, 'alice', 'hashed-pass', 'salt', time() - 60);
+
+        $ctx = AuthContext::detect($this->fakeDb($row), [], 'salt');
+
+        $this->assertFalse($ctx->isUser());
+        $this->assertSame(0, $ctx->userId());
+        $this->assertNull($ctx->userRow());
+    }
+
+    public function testValidTokenAutoUnbansExpiredSuspension(): void
+    {
+        $row = [
+            'uid' => 42,
+            'username' => 'alice',
+            'password' => 'hashed-pass',
+            'enable' => 0,
+            'ban_until' => date('Y-m-d H:i:s', time() - 120),
+        ];
+        $db = $this->fakeDb($row);
+        $_COOKIE['user_token'] = $this->userToken(42, 'alice', 'hashed-pass', 'salt', time() + 3600);
+
+        $ctx = AuthContext::detect($db, [], 'salt');
+
+        $this->assertTrue($ctx->isUser());
+        $this->assertSame(42, $ctx->userId());
+        $this->assertNotNull($ctx->userRow());
+        $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
+        $this->assertCount(1, $execCalls);
+        $this->assertStringContainsString('SET enable=1, ban_until=NULL', $execCalls[0][1]);
+    }
+
+    public function testAdminTokenRequiresMatchingIdentityAndSignature(): void
+    {
+        $conf = ['admin_user' => 'admin', 'admin_pwd' => 'stored-admin-hash'];
+        $secret = hash('sha256', 'salt' . "\t" . SYS_KEY);
+        $signature = hash_hmac('sha256', "admin\tstored-admin-hash", $secret);
+        $_COOKIE['admin_token'] = Security::authcode("admin\t{$signature}\t" . (time() + 3600), 'ENCODE', SYS_KEY);
+
+        $ctx = AuthContext::detect($this->fakeDb(null), $conf, 'salt');
+
+        $this->assertTrue($ctx->isAdmin());
+        $this->assertSame('admin', $ctx->adminUser());
+    }
+}

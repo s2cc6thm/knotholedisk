@@ -1,78 +1,83 @@
-var trafficCtx = document.getElementById('trafficChart').getContext('2d');
-var trafficChart = new Chart(trafficCtx, {
-    type: 'line',
-    data: {
-        labels: window.TRAFFIC_CHART_DATA.labels,
-        datasets: [{
-            label: '上传流量 (MB)',
-            data: window.TRAFFIC_CHART_DATA.upload,
-            borderColor: '#0d9488',
-            backgroundColor: 'rgba(13, 148, 136, 0.1)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4
-        }, {
-            label: '下载流量 (MB)',
-            data: window.TRAFFIC_CHART_DATA.download,
-            borderColor: '#3b82f6',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-            legend: {
-                position: 'top',
-                labels: {
-                    usePointStyle: true,
-                    padding: 20
-                }
-            }
+(function (window, document) {
+    'use strict';
+    const trafficCtx = document.getElementById('trafficChart').getContext('2d');
+    const trafficChart = new Chart(trafficCtx, {
+        type: 'line',
+        data: {
+            labels: window.TRAFFIC_CHART_DATA.labels,
+            datasets: [{
+                label: '上传流量 (MB)',
+                data: window.TRAFFIC_CHART_DATA.upload,
+                borderColor: '#0d9488',
+                backgroundColor: 'rgba(13, 148, 136, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+            }, {
+                label: '下载流量 (MB)',
+                data: window.TRAFFIC_CHART_DATA.download,
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+            }]
         },
-        scales: {
-            y: {
-                beginAtZero: true,
-                grid: {
-                    color: 'rgba(0, 0, 0, 0.05)'
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: {
+                        usePointStyle: true,
+                        padding: 20
+                    }
                 }
             },
-            x: {
-                grid: {
-                    display: false
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    grid: {
+                        color: 'rgba(0, 0, 0, 0.05)'
+                    }
+                },
+                x: {
+                    grid: {
+                        display: false
+                    }
                 }
             }
         }
-    }
-});
-
-
-var pieCtx = document.getElementById('pieChart').getContext('2d');
-var pieChart = new Chart(pieCtx, {
-    type: 'doughnut',
-    data: {
-        labels: ['上传流量 (MB)', '下载/预览流量 (MB)'],
-        datasets: [{
-            data: window.TRAFFIC_CHART_DATA.total,
-            backgroundColor: ['#0d9488', '#3b82f6'],
-            borderWidth: 0
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '60%',
-        plugins: {
-            legend: {
-                position: 'bottom',
-                labels: {
-                    usePointStyle: true,
-                    padding: 20
+    });
+    const pieCtx = document.getElementById('pieChart').getContext('2d');
+    const pieChart = new Chart(pieCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['上传流量 (MB)', '下载/预览流量 (MB)'],
+            datasets: [{
+                data: window.TRAFFIC_CHART_DATA.total,
+                backgroundColor: ['#0d9488', '#3b82f6'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        usePointStyle: true,
+                        padding: 20
+                    }
                 }
             }
         }
-    }
-});
+    });
+    window.trafficCtx = trafficCtx;
+    window.trafficChart = trafficChart;
+    window.pieCtx = pieCtx;
+    window.pieChart = pieChart;
+})(window, document);

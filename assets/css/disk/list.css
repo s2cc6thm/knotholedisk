@@ -1,0 +1,215 @@
+#drive-ui-v2 .disk-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: #ffffff;
+}
+
+#drive-ui-v2 .disk-table thead th {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ol-line);
+  background: #fbfcfe;
+  color: var(--ol-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+#drive-ui-v2 .disk-table tbody td {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--ol-line-2);
+  color: var(--ol-text);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+#drive-ui-v2 .disk-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+#drive-ui-v2 .disk-table tbody tr:hover {
+  background: var(--cb-light-bg, #f8fbfd);
+}
+
+#drive-ui-v2 .disk-table {
+  table-layout: fixed;
+}
+
+#drive-ui-v2 .disk-table tbody td:first-child, #drive-ui-v2 .disk-table thead th:first-child {
+  width: 46px;
+  padding-right: 0;
+  padding-left: 16px;
+  text-align: left;
+}
+
+#drive-ui-v2 .disk-table tbody td:nth-child(3), #drive-ui-v2 .disk-table thead th:nth-child(3) {
+  width: 110px;
+}
+
+#drive-ui-v2 .disk-table tbody td:nth-child(4), #drive-ui-v2 .disk-table thead th:nth-child(4) {
+  width: 180px;
+}
+
+#drive-ui-v2 .disk-table tbody td:last-child, #drive-ui-v2 .disk-table thead th:last-child {
+  width: 108px;
+  text-align: right;
+  padding-right: 18px;
+}
+
+#drive-ui-v2 .disk-table tbody tr {
+  cursor: pointer;
+}
+
+#drive-ui-v2 .file-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+#drive-ui-v2 .disk-table .file-icon, #drive-ui-v2 .disk-table .folder-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 15px;
+  overflow: hidden;
+}
+
+#drive-ui-v2 .disk-table .folder-icon {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+#drive-ui-v2 .disk-table .file-icon.image-preview {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px !important;
+  background: #f1f5f9 !important;
+}
+
+#drive-ui-v2 .disk-table .file-icon.image-preview img {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px !important;
+  object-fit: cover;
+}
+
+#drive-ui-v2 .disk-table .name-text {
+  display: block;
+  max-width: 560px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ol-text);
+}
+
+.drive-hidden-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cb-danger-soft, #fdecec);
+  color: var(--cb-danger-ink, #b91c1c);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+#drive-ui-v2 .file-size, #drive-ui-v2 .file-time {
+  color: var(--ol-text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+#drive-ui-v2 .disk-table .btn-manage-modern {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #f0f2f5;
+  color: #3e444a;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+#drive-ui-v2 .disk-table .btn-manage-modern:hover {
+  background: #c0e0f1;
+  color: #014f77;
+}
+
+#drive-ui-v2 .disk-table tbody tr:has(.empty-state) td {
+  width: 100% !important;
+}
+
+#drive-ui-v2 .empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 52px 20px;
+  text-align: center;
+  color: var(--ol-text-3);
+}
+
+#drive-ui-v2 .empty-state i {
+  display: block;
+  margin-bottom: 10px;
+  color: #cbd5e1;
+  font-size: 30px;
+}
+
+#drive-ui-v2 .empty-state p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ol-text-2);
+}
+
+#drive-ui-v2 .empty-state span {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ol-text-3);
+}
+
+#drive-ui-v2 .quota-alert {
+  display: none;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 14px;
+  padding: 11px 14px;
+  border: 1px solid #fbe2c4;
+  border-radius: 12px;
+  background: #fff7ea;
+  color: #9a6212;
+  font-size: 12.5px;
+}
+
+#drive-ui-v2 .item-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--brand);
+  cursor: pointer;
+}

@@ -1,0 +1,34 @@
+.btn-action.view:hover {
+  background: #0f7a4d;
+  color: #ffffff;
+}
+
+.btn-action.delete {
+  background: #fdecec;
+  color: #b91c1c;
+}
+
+.btn-action.delete:hover {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+.btn-action.disable {
+  background: #fff4e0;
+  color: #a96406;
+}
+
+.btn-action.disable:hover {
+  background: #a96406;
+  color: #ffffff;
+}
+
+.btn-action.enable {
+  background: #e7f8ef;
+  color: #0f7a4d;
+}
+
+.btn-action.enable:hover {
+  background: #0f7a4d;
+  color: #ffffff;
+}

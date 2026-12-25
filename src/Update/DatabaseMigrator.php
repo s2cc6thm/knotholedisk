@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace RainbowDrive\Update;
 
 use PDO;
+use RainbowDrive\Database\ConnectionInterface;
 use RuntimeException;
 use Throwable;
 
 final class DatabaseMigrator
 {
-    private object $db;
+    public const PROGRESS_RUNNING = 'running';
+    public const PROGRESS_DONE = 'done';
+    public const PROGRESS_ERROR = 'error';
+
+    private PDO|ConnectionInterface $db;
     private string $migrationsDir;
     private string $driver;
 
-    public function __construct(object $db, string $migrationsDir)
+    public function __construct(PDO|ConnectionInterface $db, string $migrationsDir)
     {
         $this->db = $db;
         $this->migrationsDir = rtrim($migrationsDir, '/\\');
@@ -41,7 +46,7 @@ final class DatabaseMigrator
 
         $result = $this->execSql($sql);
         if ($result === false) {
-            throw new RuntimeException('create_migrations_table_failed:' . $this->lastError());
+            throw new RuntimeException(UpdateError::CREATE_MIGRATIONS_TABLE_FAILED . ':' . $this->lastError());
         }
     }
 
@@ -119,29 +124,29 @@ final class DatabaseMigrator
             $path = $migration['path'];
 
             if ($onProgress !== null) {
-                $onProgress('running', $version, null);
+                $onProgress(self::PROGRESS_RUNNING, $version, null);
             }
 
             try {
                 $handler = require $path;
                 if (!is_callable($handler)) {
-                    throw new RuntimeException('migration_must_return_callable');
+                    throw new RuntimeException(UpdateError::MIGRATION_MUST_RETURN_CALLABLE);
                 }
 
                 $handler($this->db);
 
                 if (!$this->recordExecuted($version)) {
-                    throw new RuntimeException('record_migration_failed:' . $this->lastError());
+                    throw new RuntimeException(UpdateError::RECORD_MIGRATION_FAILED . ':' . $this->lastError());
                 }
 
                 $executed[] = $version;
                 if ($onProgress !== null) {
-                    $onProgress('done', $version, null);
+                    $onProgress(self::PROGRESS_DONE, $version, null);
                 }
             } catch (Throwable $e) {
                 $message = $e->getMessage() !== '' ? $e->getMessage() : $e::class;
                 if ($onProgress !== null) {
-                    $onProgress('error', $version, $message);
+                    $onProgress(self::PROGRESS_ERROR, $version, $message);
                 }
 
                 return [
@@ -179,7 +184,7 @@ final class DatabaseMigrator
                 'ok' => false,
                 'executed' => $result['executed'],
                 'failed' => null,
-                'error' => 'update_version_failed:' . $this->lastError(),
+                'error' => UpdateError::UPDATE_VERSION_FAILED . ':' . $this->lastError(),
             ];
         }
 
@@ -236,7 +241,7 @@ final class DatabaseMigrator
         return trim((string) $rows[0]['v']);
     }
 
-    private function detectDriver(object $db): string
+    private function detectDriver(PDO|ConnectionInterface $db): string
     {
         if ($db instanceof PDO) {
             return (string) $db->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -268,8 +273,7 @@ final class DatabaseMigrator
             if (!$stmt) {
                 return [];
             }
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            return is_array($rows) ? $rows : [];
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
 
         $rows = $this->db->getAll($sql);
@@ -283,10 +287,6 @@ final class DatabaseMigrator
             return isset($info[2]) ? (string) $info[2] : 'pdo_error';
         }
 
-        if (method_exists($this->db, 'error')) {
-            return (string) ($this->db->error() ?? 'db_error');
-        }
-
-        return 'db_error';
+        return (string) ($this->db->error() ?? 'db_error');
     }
 }

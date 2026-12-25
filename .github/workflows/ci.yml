@@ -30,16 +30,20 @@ jobs:
         run: |
           find . \
             -path ./vendor -prune -o \
-            -path ./includes/vendor -prune -o \
+            -path ./includes/OSS -prune -o \
             -path ./includes/Qcloud -prune -o \
             -path ./includes/Obs -prune -o \
-            -path ./includes/OSS -prune -o \
             -path ./includes/Qiniu -prune -o \
             -path ./includes/Upyun -prune -o \
+            -path ./includes/vendor -prune -o \
             -name '*.php' -print0 | xargs -0 -n1 php -l
 
+      - name: JavaScript syntax check
+        run: |
+          find assets/js -name '*.js' -print0 | xargs -0 -n1 node --check
+
       - name: PHPStan
-        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
       - name: PHPUnit
         run: vendor/bin/phpunit --colors=never

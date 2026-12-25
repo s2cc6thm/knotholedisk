@@ -13,7 +13,7 @@ final class ManifestSigner
     public static function generateKeyPair(): array
     {
         if (!extension_loaded('sodium')) {
-            throw new RuntimeException('sodium_extension_missing');
+            throw new RuntimeException(UpdateError::SODIUM_EXTENSION_MISSING);
         }
 
         $keypair = sodium_crypto_sign_keypair();
@@ -41,12 +41,12 @@ final class ManifestSigner
     public static function sign(array $manifest, string $privateKeyBase64): array
     {
         if (!extension_loaded('sodium')) {
-            throw new RuntimeException('sodium_extension_missing');
+            throw new RuntimeException(UpdateError::SODIUM_EXTENSION_MISSING);
         }
 
         $secretKey = base64_decode(trim($privateKeyBase64), true);
         if (!is_string($secretKey) || strlen($secretKey) !== SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) {
-            throw new RuntimeException('invalid_private_key');
+            throw new RuntimeException(UpdateError::INVALID_PRIVATE_KEY);
         }
 
         $canonical = self::canonicalPayload($manifest);
@@ -64,54 +64,54 @@ final class ManifestSigner
     public static function verify(array $manifest, string $publicKeyBase64, ?string &$error = null): bool
     {
         if (!extension_loaded('sodium')) {
-            $error = 'sodium_extension_missing';
+            $error = UpdateError::SODIUM_EXTENSION_MISSING;
             return false;
         }
 
         $trimmedKey = trim($publicKeyBase64);
         if ($trimmedKey === '') {
-            $error = 'manifest_public_key_not_configured';
+            $error = UpdateError::MANIFEST_PUBLIC_KEY_NOT_CONFIGURED;
             return false;
         }
 
         $publicKey = base64_decode($trimmedKey, true);
         if (!is_string($publicKey) || strlen($publicKey) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
-            $error = 'invalid_manifest_public_key';
+            $error = UpdateError::INVALID_MANIFEST_PUBLIC_KEY;
             return false;
         }
 
         $sigBlock = $manifest['signature'] ?? null;
         if (!is_array($sigBlock)) {
-            $error = 'missing_manifest_signature';
+            $error = UpdateError::MISSING_MANIFEST_SIGNATURE;
             return false;
         }
 
         if (($sigBlock['algorithm'] ?? '') !== self::ALGORITHM) {
-            $error = 'unsupported_signature_algorithm';
+            $error = UpdateError::UNSUPPORTED_SIGNATURE_ALGORITHM;
             return false;
         }
 
         $sigValue = $sigBlock['value'] ?? '';
         if (!is_string($sigValue) || trim($sigValue) === '') {
-            $error = 'missing_manifest_signature';
+            $error = UpdateError::MISSING_MANIFEST_SIGNATURE;
             return false;
         }
 
         $sigBinary = base64_decode(trim($sigValue), true);
         if (!is_string($sigBinary) || strlen($sigBinary) !== SODIUM_CRYPTO_SIGN_BYTES) {
-            $error = 'invalid_signature_encoding';
+            $error = UpdateError::INVALID_SIGNATURE_ENCODING;
             return false;
         }
 
         try {
             $canonical = self::canonicalPayload($manifest);
-        } catch (\Throwable $e) {
-            $error = 'manifest_canonicalize_failed';
+        } catch (\Throwable) {
+            $error = UpdateError::MANIFEST_CANONICALIZE_FAILED;
             return false;
         }
 
         if (!sodium_crypto_sign_verify_detached($sigBinary, $canonical, $publicKey)) {
-            $error = 'invalid_manifest_signature';
+            $error = UpdateError::INVALID_MANIFEST_SIGNATURE;
             return false;
         }
 

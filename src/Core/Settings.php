@@ -5,46 +5,27 @@ declare(strict_types=1);
 namespace RainbowDrive\Core;
 
 use Exception;
+use RainbowDrive\Database\ConnectionInterface;
 
 final class Settings
 {
-    private static ?array $runtimeCache = null;
+    private ?array $cache = null;
 
-    public static function getAllSetting(?object $db = null): array
+    public function __construct(private ConnectionInterface $db)
     {
-        if ($db === null && is_array(self::$runtimeCache)) {
-            return self::$runtimeCache;
+    }
+
+    public function all(): array
+    {
+        if (is_array($this->cache)) {
+            return $this->cache;
         }
-
-        $DB = self::resolveDb($db);
         $conf = [];
-
         try {
-            $result = $DB->getAll("SELECT * FROM pre_config");
-            if (!$result && method_exists($DB, 'error') && $DB->error()) {
-                global $dbconfig;
-                if (is_array($dbconfig) && !empty($dbconfig['dbname'])) {
-                    try {
-                        $pdo = new \PDO(
-                            "mysql:host={$dbconfig['host']};port={$dbconfig['port']};dbname={$dbconfig['dbname']}",
-                            $dbconfig['user'],
-                            $dbconfig['pwd']
-                        );
-                        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-                        $stmt = $pdo->query("SELECT * FROM pre_config");
-                        $result = $stmt ? $stmt->fetchAll(\PDO::FETCH_ASSOC) : [];
-                    } catch (Exception $e) {
-                        $conf['_error'] = '数据库查询失败: ' . $e->getMessage();
-                    }
-                }
-            }
-
+            $result = $this->db->getAll('SELECT * FROM pre_config');
             if (is_array($result)) {
                 foreach ($result as $row) {
-                    if (isset($row['k']) && isset($row['v'])) {
-                        if ($row['k'] === 'cache') {
-                            continue;
-                        }
+                    if (isset($row['k'], $row['v']) && $row['k'] !== 'cache') {
                         $conf[$row['k']] = $row['v'];
                     }
                 }
@@ -52,34 +33,30 @@ final class Settings
         } catch (Exception $e) {
             $conf['_error'] = '获取配置失败: ' . $e->getMessage();
         }
-
-        if ($db === null) {
-            self::$runtimeCache = $conf;
-        }
+        $this->cache = $conf;
         return $conf;
     }
 
-    public static function saveSetting($k, $v, ?object $db = null)
+    public function get(string $key, mixed $default = null): mixed
     {
-        $DB = self::resolveDb($db);
-        $result = $DB->exec("REPLACE INTO pre_config SET v=:v,k=:k", [':v' => $v, ':k' => $k]);
-        if ($result !== false && $db === null && is_array(self::$runtimeCache) && $k !== 'cache') {
-            self::$runtimeCache[(string) $k] = $v;
-        }
-        return $result;
+        $all = $this->all();
+        return array_key_exists($key, $all) ? $all[$key] : $default;
     }
 
-    public static function resetCache(): void
+    public function set(string $key, mixed $value): bool
     {
-        self::$runtimeCache = null;
+        $result = $this->db->exec('REPLACE INTO pre_config SET v=:v,k=:k', [':v' => $value, ':k' => $key]);
+        if ($result !== false && $key !== 'cache') {
+            if (is_array($this->cache)) {
+                $this->cache[$key] = $value;
+            }
+            App::setSettingValue($key, $value);
+        }
+        return $result !== false;
     }
 
-    private static function resolveDb(?object $db): object
+    public function forget(): void
     {
-        if ($db !== null) {
-            return $db;
-        }
-        global $DB;
-        return $DB;
+        $this->cache = null;
     }
 }
