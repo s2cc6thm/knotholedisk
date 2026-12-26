@@ -69,7 +69,7 @@ final class ApiManifest
                     ['share_expired', 'bool', '分享是否已过期'],
                     ['share_count', 'int', '分享页访问次数'],
                     ['share_link', 'string|null', '普通分享链接'],
-                    ['direct_link', 'string', '文件直链页面'],
+                    ['direct_link', 'string|null', '开启直链后的文件直链页面'],
                     ['download_url', 'string', '下载地址'],
                     ['view_url', 'string|null', '在线预览地址'],
                 ],

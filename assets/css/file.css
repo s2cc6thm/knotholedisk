@@ -852,11 +852,19 @@ html.cb-dark .file-tab.active {
   color: var(--cb-danger);
 }
 
+.file-text-preview-state[hidden],
+.file-text-preview-content[hidden] {
+  display: none !important;
+}
+
 .file-text-preview-content {
   margin: 0;
   padding: 18px 20px;
   max-height: 560px;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   background-color: var(--cb-surface);
   color: var(--cb-heading);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

@@ -37,7 +37,10 @@ final class UploadRequestInput
             csrfToken: is_scalar($token) ? (string) $token : null,
             precheck: UploadPrecheckInput::fromValues($post),
             part: UploadPartInput::fromValues($post, $files),
-            complete: new UploadCompleteInput(is_scalar($post['hash'] ?? null) ? trim((string) $post['hash']) : '')
+            complete: new UploadCompleteInput(
+                is_scalar($post['hash'] ?? null) ? trim((string) $post['hash']) : '',
+                is_scalar($post['upload_id'] ?? null) ? trim((string) $post['upload_id']) : ''
+            )
         );
     }
 }

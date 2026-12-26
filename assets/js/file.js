@@ -316,7 +316,7 @@
             ? '<option value="keep">保持至 ' + KD.escapeHtml(expiryText) + '</option>'
             : '';
         const shareLink = KD.escapeHtml(data.share_link || '开启普通链接并保存后生成');
-        const directLink = KD.escapeHtml(data.direct_link || '');
+        const directLink = KD.escapeHtml(data.direct_link || '开启直链并保存后生成');
         const shareNotice = KD.escapeHtml(data.share_notice || '');
 
         return '<div class="share-setting-box">' +
@@ -678,6 +678,7 @@
             content.textContent = text;
             content.hidden = false;
             state.hidden = true;
+            state.remove();
         }).catch(function (error) {
             const message = error && error.message ? error.message : '文本内容加载失败，请下载后查看';
             setTextPreviewState(container, message, true);

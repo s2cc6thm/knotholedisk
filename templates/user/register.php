@@ -12,16 +12,9 @@ return static function (array $data): void {
     $brandIcon = (string) ($nav['brandIcon'] ?? '');
     $brandMain = (string) ($nav['brandMain'] ?? '');
     $brandAccent = (string) ($nav['brandAccent'] ?? '');
-    $siteTitleRaw = (string) ($nav['siteTitleRaw'] ?? '');
     $siteHome = (string) ($nav['siteHome'] ?? '../');
 ?>
 <div class="auth-page">
-    <aside class="auth-visual">
-        <div class="auth-visual-bottom">
-            <p class="auth-slogan">Data Driven, Intelligent Future.</p>
-            <p class="auth-meta"><?= View::e($siteTitleRaw) ?> | Copyright &copy; <?= date('Y') ?></p>
-        </div>
-    </aside>
     <main class="auth-main">
         <div class="auth-panel">
             <a class="auth-brand-row" href="<?= View::e($siteHome) ?>">

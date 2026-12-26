@@ -103,7 +103,7 @@ final class UploadFilePersister
         }
         $this->recordOwnershipAndQuota($id, $uploadSession->size);
         $this->policy->applyContentSafety($id, $uploadSession->hash, $uploadSession->ext);
-        $this->sessions->clear($uploadSession->hash);
+        $this->sessions->clear($uploadSession->uploadId !== '' ? $uploadSession->uploadId : $uploadSession->hash);
 
         return [
             'code' => 1,

@@ -96,9 +96,10 @@ final class UploadServiceTest extends TestCase
         ]));
 
         $this->assertSame(0, $res['code']);
+        $uploadId = (string) $res['upload_id'];
         $saved = $session->get('upload_sessions');
         $this->assertIsArray($saved);
-        $this->assertSame('A&B "2026" \'report\'.txt', $saved[$hash]['name']);
+        $this->assertSame('A&B "2026" \'report\'.txt', $saved[$uploadId]['name']);
     }
 
     public function testUploadPartValidatesSizeAndMd5BeforeWritingToStorage(): void
@@ -108,11 +109,12 @@ final class UploadServiceTest extends TestCase
         $service = $this->makeService([], true, 5, null, null, $stor, $session);
         $expectedHash = md5('expected-content');
 
-        $service->preUpload(UploadPrecheckInput::fromValues([
+        $draft = $service->preUpload(UploadPrecheckInput::fromValues([
             'name' => 'doc.txt',
             'hash' => $expectedHash,
             'size' => strlen('expected-content'),
         ]));
+        $uploadId = (string) $draft['upload_id'];
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'kd_upload_test_');
         $this->assertIsString($tmpFile);
@@ -120,7 +122,7 @@ final class UploadServiceTest extends TestCase
 
         try {
             $this->expectExceptionMessage('文件MD5校验失败');
-            $service->uploadPart(UploadPartInput::fromValues(['hash' => $expectedHash, 'chunk' => 1], ['file' => ['tmp_name' => $tmpFile]]));
+            $service->uploadPart(UploadPartInput::fromValues(['hash' => $expectedHash, 'chunk' => 1, 'upload_id' => $uploadId], ['file' => ['tmp_name' => $tmpFile]]));
         } finally {
             @unlink($tmpFile);
             $this->assertEmpty($stor->uploaded, 'Storage must not receive an orphan blob when MD5 verification fails.');

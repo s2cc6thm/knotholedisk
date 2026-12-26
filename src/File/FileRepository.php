@@ -247,7 +247,7 @@ final class FileRepository
     public function listShared(int $uid, int $limit): array
     {
         return $this->hydrateAll($this->db->getAll(
-            "SELECT * FROM kd_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND (NULLIF(share_key,'') IS NOT NULL OR COALESCE(direct_share_enabled,0)=1 OR COALESCE(normal_share_enabled,0)=1) ORDER BY id DESC LIMIT {$limit}",
+            "SELECT * FROM kd_file WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND (COALESCE(direct_share_enabled,0)=1 OR COALESCE(normal_share_enabled,0)=1) ORDER BY id DESC LIMIT {$limit}",
             [':uid' => $uid]
         ));
     }

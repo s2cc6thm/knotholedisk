@@ -101,6 +101,7 @@
                     this.updateUI();
                     return;
                 }
+                fileItem.uploadId = preRes.upload_id || '';
 
                 await this.uploadChunks(fileItem, preRes);
 
@@ -108,7 +109,7 @@
                 this.updateUI();
 
                 try {
-                    const compRes = await this.completeUpload(fileItem.hash);
+                    const compRes = await this.completeUpload(fileItem.hash, fileItem.uploadId);
                     fileItem.status = 'completed';
                     fileItem.progress = 100;
                     fileItem.message = 'Success';
@@ -144,7 +145,7 @@
                 const end = Math.min(start + chunkSize, fileItem.file.size);
                 const blob = fileItem.file.slice(start, end);
                 try {
-                    await this.uploadPart(blob, chunk, fileItem.hash, (e) => {
+                    await this.uploadPart(blob, chunk, fileItem.hash, fileItem.uploadId, (e) => {
                         const totalLoaded = loaded + e.loaded;
                         const percent = Math.min(100, Math.round((totalLoaded / fileItem.file.size) * 100));
                         fileItem.progress = percent;
@@ -219,13 +220,14 @@
                 });
         }
 
-        uploadPart(blob, chunk, hash, onProgress) {
+        uploadPart(blob, chunk, hash, uploadId, onProgress) {
             return new Promise((resolve, reject) => {
                 const formData = new FormData();
                 formData.append('act', 'upload_part');
                 formData.append('file', blob);
                 formData.append('hash', hash);
                 formData.append('chunk', chunk);
+                if (uploadId) formData.append('upload_id', uploadId);
                 formData.append('csrf_token', this.csrf_token);
 
                 const xhr = new XMLHttpRequest();
@@ -250,11 +252,12 @@
             });
         }
 
-        completeUpload(hash) {
+        completeUpload(hash, uploadId) {
             return new Promise((resolve, reject) => {
                 const formData = new FormData();
                 formData.append('act', 'complete_upload');
                 formData.append('hash', hash);
+                if (uploadId) formData.append('upload_id', uploadId);
                 formData.append('csrf_token', this.csrf_token);
 
                 const tryComplete = (retryCount) => {
@@ -269,11 +272,7 @@
                                 resolve(res);
                                 return;
                             }
-                            if (retryCount < 2 && res.msg && res.msg.includes('参数校验失败')) {
-                                setTimeout(() => tryComplete(retryCount + 1), 500);
-                            } else {
-                                reject(new Error(res.msg));
-                            }
+                            reject(new Error(res.msg || '上传完成失败'));
                         })
                         .catch(err => {
                             if (retryCount < 2) {

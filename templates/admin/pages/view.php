@@ -147,7 +147,11 @@ return static function (array $data): void {
 
                 <div class="info-section">
                     <h3><i class="fa fa-link"></i> 文件链接</h3>
+                    <?php if ((string) ($data['directLink'] ?? '') === '' && (string) ($data['pageLink'] ?? '') === ''): ?>
+                    <p class="link-empty">该文件尚未开启直链或普通分享链接。</p>
+                    <?php else: ?>
                     <div class="link-list">
+                        <?php if ((string) ($data['directLink'] ?? '') !== ''): ?>
                         <div class="link-item">
                             <span class="link-label">文件直链</span>
                             <div class="link-input-group">
@@ -157,6 +161,8 @@ return static function (array $data): void {
                                 </button>
                             </div>
                         </div>
+                        <?php endif; ?>
+                        <?php if ((string) ($data['pageLink'] ?? '') !== ''): ?>
                         <div class="link-item">
                             <span class="link-label">分享链接</span>
                             <div class="link-input-group">
@@ -166,7 +172,9 @@ return static function (array $data): void {
                                 </button>
                             </div>
                         </div>
+                        <?php endif; ?>
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
 

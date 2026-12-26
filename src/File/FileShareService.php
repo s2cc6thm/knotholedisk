@@ -23,12 +23,14 @@ final class FileShareService
     public function buildFileShareInfo(FileRecord $record, string $base): FileShareInfo
     {
         $expired = FileSharePolicy::isExpired($record);
-        $shareLink = ($record->shareKey !== null && $record->normalShareEnabled === 1 && !$expired)
-            ? $base . 'share.php?key=' . rawurlencode($record->shareKey)
+        $normalActive = FileSharePolicy::isNormalEnabled($record);
+        $shareKey = $normalActive ? $record->shareKey : null;
+        $shareLink = ($normalActive && $shareKey !== null)
+            ? $base . 'share.php?key=' . rawurlencode($shareKey)
             : null;
 
         return new FileShareInfo(
-            shareKey: $record->shareKey,
+            shareKey: $shareKey,
             shareType: $record->shareType,
             shareNotice: $record->shareNotice,
             directShareEnabled: $record->directShareEnabled,
@@ -64,7 +66,14 @@ final class FileShareService
         } elseif ($input->expiry !== self::EXPIRY_KEEP) {
             ApiHelper::fail('expiry 仅支持 permanent、7d、30d', ApiCode::INVALID_PARAM->value);
         }
-        $shareKey = $file->shareKey ?? ($normal === 1 ? bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES)) : null);
+        if ($direct === 0 && $normal === 0) {
+            $expiresAt = null;
+        }
+        $shareKey = $normal === 1
+            ? ($file->normalShareEnabled === 1 && $file->shareKey !== null
+                ? $file->shareKey
+                : bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES)))
+            : null;
         $ok = $this->writes->updateShare($file->id, $file->uid, [
             'share_key' => $shareKey,
             'share_type' => $shareType,

@@ -15,7 +15,6 @@
         const rowState = row.getAttribute('data-state') || '';
         const matchesState = state === 'all' ||
           (state === 'active' && rowState === 'active') ||
-          (state === 'off' && rowState === 'off') ||
           (state === 'expired' && rowState === 'expired');
         row.hidden = !(matchesName && matchesState);
         if (!row.hidden) {

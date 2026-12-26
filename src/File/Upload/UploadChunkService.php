@@ -28,6 +28,7 @@ final class UploadChunkService
 
     public function initiateTransfer(UploadSession $draft, string $uniqueName): array
     {
+        $uploadId = bin2hex(random_bytes(16));
         $limitSize = (int) ($this->conf['upload_size'] ?? 0);
         if (StorageFactory::isCloud($this->conf) && (int) ($this->conf['uploadfile_type'] ?? 0) === 1) {
             $param = $this->stor->getUploadParam($draft->hash, $uniqueName, $limitSize * FileLimits::MEGABYTE_BYTES);
@@ -35,7 +36,7 @@ final class UploadChunkService
                 Logger::error('Storage upload param failed: ' . $this->stor->errmsg());
                 throw new BusinessException('获取上传参数失败，请稍后重试');
             }
-            $this->sessions->save(new UploadSession(
+            $this->sessions->save((new UploadSession(
                 name: $uniqueName,
                 hash: $draft->hash,
                 size: $draft->size,
@@ -44,18 +45,19 @@ final class UploadChunkService
                 pwd: $draft->pwd,
                 folderId: $draft->folderId,
                 chunks: 1
-            ));
+            ))->withUploadId($uploadId));
             return [
                 'code' => ApiCode::OK->value,
                 'third' => true,
                 'hash' => $draft->hash,
+                'upload_id' => $uploadId,
                 'url' => $param['url'],
                 'post' => $param['post'],
             ];
         }
 
         $chunks = max(1, (int) ceil($draft->size / FileLimits::UPLOAD_CHUNK_BYTES));
-        $this->sessions->save(new UploadSession(
+        $this->sessions->save((new UploadSession(
             name: $uniqueName,
             hash: $draft->hash,
             size: $draft->size,
@@ -64,11 +66,12 @@ final class UploadChunkService
             pwd: $draft->pwd,
             folderId: $draft->folderId,
             chunks: $chunks
-        ));
+        ))->withUploadId($uploadId));
         return [
             'code' => ApiCode::OK->value,
             'third' => false,
             'hash' => $draft->hash,
+            'upload_id' => $uploadId,
             'chunksize' => FileLimits::UPLOAD_CHUNK_BYTES,
             'chunks' => $chunks,
         ];
@@ -80,21 +83,27 @@ final class UploadChunkService
             throw new BusinessException('请选择文件');
         }
         $chunk = $input->chunk;
-        $hash = trim($input->hash);
-        $uploadSession = $this->sessions->load($hash);
-        if ($uploadSession === null) {
+        $requestHash = trim($input->hash);
+        $key = trim($input->uploadId) !== '' ? trim($input->uploadId) : $requestHash;
+        $uploadSession = $this->sessions->load($key);
+        if ($uploadSession === null
+            || ($requestHash !== '' && strtolower($requestHash) !== strtolower($uploadSession->hash))
+        ) {
             throw new BusinessException('参数校验失败，请刷新页面重试');
         }
+        $hash = $uploadSession->hash;
         UploadPayloadValidator::assertValidHash($hash);
 
         $tempFile = $input->file->tmpName;
         if ($uploadSession->chunks > 1) {
-            $partFile = sys_get_temp_dir() . '/' . $hash . '.part' . $chunk;
+            $partFile = sys_get_temp_dir() . '/'
+                . ($uploadSession->uploadId !== '' ? $uploadSession->uploadId . '_' : '')
+                . $hash . '.part' . $chunk;
             if (!move_uploaded_file($tempFile, $partFile)) {
                 throw new BusinessException("文件第{$chunk}分块上传失败");
             }
             if ($uploadSession->chunks === $chunk) {
-                $savePathTemp = FileDelivery::filePartMerge($hash, $uploadSession->chunks);
+                $savePathTemp = FileDelivery::filePartMerge($hash, $uploadSession->chunks, $uploadSession->uploadId);
                 if (!$this->stor->savefile($hash, $savePathTemp, FileFormatter::minetype($uploadSession->ext))) {
                     Logger::error('Storage save failed: ' . $this->stor->errmsg());
                     throw new BusinessException('文件保存失败，请稍后重试');

@@ -136,7 +136,8 @@ final class UploadServiceSplitTest extends TestCase
         $this->assertFalse($single['third']);
         $this->assertSame(1, $single['chunks']);
         $this->assertSame(FileLimits::UPLOAD_CHUNK_BYTES, $single['chunksize']);
-        $this->assertSame(1, $sessions->load($hash)?->chunks);
+        $this->assertSame(32, strlen((string) $single['upload_id']));
+        $this->assertSame(1, $sessions->load((string) $single['upload_id'])?->chunks);
 
         $multiHash = str_repeat('e', 32);
         $multi = $service->initiateTransfer(
@@ -144,9 +145,10 @@ final class UploadServiceSplitTest extends TestCase
             'big.bin'
         );
         $this->assertSame(3, $multi['chunks']);
-        $this->assertSame(3, $sessions->load($multiHash)?->chunks);
-        $sessions->clear($hash);
-        $sessions->clear($multiHash);
+        $this->assertSame(32, strlen((string) $multi['upload_id']));
+        $this->assertSame(3, $sessions->load((string) $multi['upload_id'])?->chunks);
+        $sessions->clear((string) $single['upload_id']);
+        $sessions->clear((string) $multi['upload_id']);
     }
 
     public function testChunkServiceCloudDirectUploadFailureIsReported(): void
@@ -321,17 +323,45 @@ final class UploadServiceSplitTest extends TestCase
             'size' => 64,
         ]));
         $this->assertSame(0, $draft['code']);
+        $uploadId = (string) $draft['upload_id'];
+        $this->assertSame(32, strlen($uploadId));
 
-        $done = $service->completeUpload(new UploadCompleteInput($hash));
+        $done = $service->completeUpload(new UploadCompleteInput($hash, $uploadId));
         $this->assertSame(1, $done['code']);
         $this->assertSame('roundtrip.txt', $done['name']);
         $this->assertSame(101, $done['id']);
-        $this->assertNull((new UploadSessionStore(5, $store))->load($hash));
+        $this->assertNull((new UploadSessionStore(5, $store))->load($uploadId));
 
         $this->assertBusinessError(
             fn () => $service->completeUpload(new UploadCompleteInput(str_repeat('b', 32))),
             '参数校验失败，请刷新页面重试'
         );
+    }
+
+    public function testUploadServiceKeepsSameHashTransfersIndependent(): void
+    {
+        $db = new FakeConnection();
+        $store = new ArraySessionStore();
+        $service = new UploadService($db, new FakeStorage(), [], 5, '127.0.0.1', true, null, $store, 'https://site.example/');
+        $hash = str_repeat('9', 32);
+
+        $first = $service->preUpload(UploadPrecheckInput::fromValues([
+            'name' => 'first.txt',
+            'hash' => $hash,
+            'size' => 64,
+        ]));
+        $second = $service->preUpload(UploadPrecheckInput::fromValues([
+            'name' => 'second.txt',
+            'hash' => $hash,
+            'size' => 64,
+        ]));
+        $this->assertNotSame($first['upload_id'], $second['upload_id']);
+
+        $doneFirst = $service->completeUpload(new UploadCompleteInput($hash, (string) $first['upload_id']));
+        $doneSecond = $service->completeUpload(new UploadCompleteInput($hash, (string) $second['upload_id']));
+        $this->assertSame(1, $doneFirst['code']);
+        $this->assertSame(1, $doneSecond['code']);
+        $this->assertNotSame($doneFirst['name'], $doneSecond['name']);
     }
 
     private function makePolicy(FakeConnection $db, array $conf, int $uid = 5, bool $loggedIn = true): UploadPolicy

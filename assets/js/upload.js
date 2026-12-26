@@ -516,7 +516,11 @@
     };
 
     KD.uploadPage = uploadPage;
-    document.addEventListener('DOMContentLoaded', function () {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+            uploadPage.init();
+        });
+    } else {
         uploadPage.init();
-    });
+    }
 })(window, document);

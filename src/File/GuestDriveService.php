@@ -147,7 +147,7 @@ final class GuestDriveService
             'share_expires_at' => $info->shareExpiresAt,
             'share_expired' => $info->shareExpired,
             'share_link' => $info->shareLink,
-            'direct_link' => $siteBase . 'file.php?hash=' . rawurlencode($row->hash),
+            'direct_link' => FileSharePolicy::isDirectEnabled($row) ? $siteBase . 'file.php?hash=' . rawurlencode($row->hash) : null,
         ];
     }
 }

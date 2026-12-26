@@ -55,8 +55,7 @@ return static function (array $data): void {
         </div>
         <select id="shareFilter" class="share-filter" aria-label="筛选分享状态">
             <option value="all">全部分享</option>
-            <option value="active">有启用链接</option>
-            <option value="off">链接已关闭</option>
+            <option value="active">分享中</option>
             <option value="expired">已失效</option>
         </select>
     </div>
@@ -113,7 +112,6 @@ return static function (array $data): void {
                 <div class="share-channel-tags">
                     <?php if ($directOn): ?><span class="share-channel-tag"><i class="fa fa-bolt" aria-hidden="true"></i>直链</span><?php endif; ?>
                     <?php if ($normalOn): ?><span class="share-channel-tag"><i class="fa fa-link" aria-hidden="true"></i>普通链接</span><?php endif; ?>
-                    <?php if (!$directOn && !$normalOn): ?><span class="share-channel-tag is-empty">暂无开启通道</span><?php endif; ?>
                 </div>
             </div>
         </article>

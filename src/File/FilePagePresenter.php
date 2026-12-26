@@ -39,10 +39,10 @@ final class FilePagePresenter
         $query = 'v=' . $lastTime;
         $downurlAll = $siteUrl . $downurl . '&' . $query;
         $viewurlAll = $siteUrl . $viewurl . '&' . $query;
-        $shareLink = $row->shareKey !== null ? $siteUrl . 'share.php?key=' . $row->shareKey : '';
         $directShareEnabled = FileSharePolicy::isDirectEnabled($row);
         $normalShareEnabled = FileSharePolicy::isNormalEnabled($row);
-        $thisUrl = $normalShareEnabled ? $shareLink : $downurlAll;
+        $shareLink = ($normalShareEnabled && $row->shareKey !== null) ? $siteUrl . 'share.php?key=' . $row->shareKey : '';
+        $thisUrl = $normalShareEnabled ? $shareLink : ($directShareEnabled ? $downurlAll : '');
         $viewType = FileFormatter::getViewType($type, $conf);
         $typeIcon = FileFormatter::typeToIcon($type, $conf);
         $textPreview = null;
@@ -57,6 +57,12 @@ final class FilePagePresenter
         }
 
         [$viewer, $htmlCode, $htmlCode2, $ubbCode, $officeUrl] = $this->buildViewer($viewType, $type, $name, $hashValue, $downurlAll, $viewurlAll, $siteUrl);
+        if (!$directShareEnabled) {
+            $htmlCode = '';
+            $htmlCode2 = '';
+            $ubbCode = '';
+            $officeUrl = '';
+        }
         $playerEnabled = $viewType === FileViewType::AUDIO->value || ($viewType === FileViewType::VIDEO->value && $block === 0);
         [$cdnJs, $cdnCss, $pageJs, $plug] = $this->buildAssets($viewType, $type, $block, $playerEnabled);
         $playerConfig = $playerEnabled

@@ -215,12 +215,6 @@ html.cb-dark .share-row-head .ol-row-icon {
   color: var(--cb-success);
 }
 
-.share-status-pill.is-off {
-  background: var(--cb-light-bg);
-  color: var(--cb-muted);
-  border: 1px solid var(--cb-border);
-}
-
 .share-status-pill.is-expired {
   background: var(--cb-danger-soft);
   color: var(--cb-danger-ink);
@@ -382,13 +376,6 @@ html.cb-dark .share-row-head .ol-row-icon {
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
-}
-
-.share-channel-tag.is-empty {
-  background: transparent;
-  padding: 0;
-  color: var(--cb-subtle);
-  font-weight: 500;
 }
 
 .share-empty {

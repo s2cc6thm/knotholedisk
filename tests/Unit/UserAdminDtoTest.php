@@ -169,9 +169,10 @@ final class UserAdminDtoTest extends TestCase
         $this->assertSame(0, $precheck->isPwd);
         $this->assertSame(0, $precheck->folderId);
 
-        $part = UploadPartInput::fromRequest($this->request([], ['hash' => ' h ', 'chunk' => '2']));
+        $part = UploadPartInput::fromRequest($this->request([], ['hash' => ' h ', 'chunk' => '2', 'upload_id' => ' u ']));
         $this->assertSame('h', $part->hash);
         $this->assertSame(2, $part->chunk);
+        $this->assertSame('u', $part->uploadId);
         $this->assertNull($part->file);
     }
 

@@ -31,7 +31,7 @@ final class UserPanelRepository
     public function shares(int $uid): array
     {
         $rows = $this->db->getAll(
-            "SELECT * FROM kd_file WHERE uid=:uid AND lifecycle_status=:active AND (NULLIF(share_key,'') IS NOT NULL OR COALESCE(direct_share_enabled,0)=1 OR COALESCE(normal_share_enabled,0)=1) ORDER BY id DESC",
+            "SELECT * FROM kd_file WHERE uid=:uid AND lifecycle_status=:active AND (COALESCE(direct_share_enabled,0)=1 OR COALESCE(normal_share_enabled,0)=1) ORDER BY id DESC",
             [':uid' => $uid, ':active' => FileLifecycle::ACTIVE->value]
         );
         $records = [];

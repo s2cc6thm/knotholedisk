@@ -6,9 +6,9 @@ namespace KnotholeDisk\Admin;
 
 use KnotholeDisk\Database\ConnectionInterface;
 use KnotholeDisk\File\FileFormatter;
-use KnotholeDisk\File\FileLimits;
 use KnotholeDisk\File\FileRecord;
 use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileSharePolicy;
 
 final class FileAdminViewService
 {
@@ -33,15 +33,8 @@ final class FileAdminViewService
         if ($row === null) {
             return null;
         }
-        $shareKey = $row->shareKey;
-        if ($shareKey === null) {
-            $shareKey = bin2hex(random_bytes(FileLimits::SHARE_KEY_BYTES));
-            $this->db->exec(
-                'UPDATE kd_file SET share_key=:k WHERE id=:id',
-                [':k' => $shareKey, ':id' => $row->id]
-            );
-            $row = FileRecord::fromRow(array_merge($row->toRow(), ['share_key' => $shareKey]));
-        }
+        $directEnabled = FileSharePolicy::isDirectEnabled($row);
+        $normalEnabled = FileSharePolicy::isNormalEnabled($row);
         $uploader = null;
         if ($row->uid > 0) {
             $owner = $this->findUser($row->uid);
@@ -61,8 +54,10 @@ final class FileAdminViewService
             'viewType' => FileFormatter::getViewType($row->type, $this->conf),
             'mime' => FileFormatter::minetype($row->type),
             'typeDisplay' => strtoupper($row->type !== '' ? $row->type : '未知'),
-            'directLink' => $baseUrl . 'down.php?hash=' . $row->hash,
-            'pageLink' => $baseUrl . 'share.php?key=' . rawurlencode($shareKey),
+            'directLink' => $directEnabled ? $baseUrl . 'down.php?hash=' . $row->hash : '',
+            'pageLink' => $normalEnabled && $row->shareKey !== null
+                ? $baseUrl . 'share.php?key=' . rawurlencode($row->shareKey)
+                : '',
         ];
     }
 

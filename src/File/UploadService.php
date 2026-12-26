@@ -124,8 +124,11 @@ final class UploadService
     public function completeUpload(UploadCompleteInput $input): array
     {
         $hash = trim($input->hash);
-        $uploadSession = $this->sessions->load($hash);
-        if ($uploadSession === null) {
+        $key = trim($input->uploadId) !== '' ? trim($input->uploadId) : $hash;
+        $uploadSession = $this->sessions->load($key);
+        if ($uploadSession === null
+            || ($hash !== '' && strtolower($hash) !== strtolower($uploadSession->hash))
+        ) {
             throw new BusinessException('参数校验失败，请刷新页面重试');
         }
         return $this->persister->finalizeUpload($uploadSession);

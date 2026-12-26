@@ -48,12 +48,11 @@ final class UserContentService
         $totalDownloads = 0;
         $totalViews = 0;
         foreach ($this->repo->shares($uid) as $record) {
-            $directOn = FileSharePolicy::isDirectEnabled($record);
-            $normalOn = FileSharePolicy::isNormalEnabled($record);
+            $directOn = $record->directShareEnabled === 1;
+            $normalOn = $record->normalShareEnabled === 1 && $record->shareKey !== null;
             $expired = FileSharePolicy::isExpired($record);
-            $hasActiveLink = $directOn || $normalOn;
-            $rowState = $expired ? 'expired' : ($hasActiveLink ? 'active' : 'off');
-            $stateLabel = $expired ? '已失效' : ($hasActiveLink ? '分享中' : '已关闭');
+            $rowState = $expired ? 'expired' : 'active';
+            $stateLabel = $expired ? '已失效' : '分享中';
             $item = $record->toRow();
             $item['direct_on'] = $directOn;
             $item['normal_on'] = $normalOn;
@@ -65,7 +64,7 @@ final class UserContentService
                 : ($record->shareExpiresAt !== null ? '有效至 ' . $record->shareExpiresAt : '长期有效');
             $item['searchable_name'] = function_exists('mb_strtolower') ? mb_strtolower($record->name, 'UTF-8') : strtolower($record->name);
             $files[] = $item;
-            $activeShares += ($directOn ? 1 : 0) + ($normalOn ? 1 : 0);
+            $activeShares += (!$expired && $directOn ? 1 : 0) + (!$expired && $normalOn ? 1 : 0);
             $totalDownloads += $record->count;
             $totalViews += $record->shareCount;
         }

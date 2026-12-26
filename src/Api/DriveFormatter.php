@@ -6,6 +6,7 @@ namespace KnotholeDisk\Api;
 
 use KnotholeDisk\File\FileFormatter;
 use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileSharePolicy;
 use KnotholeDisk\File\FileShareService;
 use KnotholeDisk\File\FolderRecord;
 
@@ -50,7 +51,7 @@ final class DriveFormatter
             'share_expired' => $share->shareExpired,
             'share_count' => $share->shareCount,
             'share_link' => $share->shareLink,
-            'direct_link' => $base . 'file.php?hash=' . rawurlencode($record->hash),
+            'direct_link' => FileSharePolicy::isDirectEnabled($record) ? $base . 'file.php?hash=' . rawurlencode($record->hash) : null,
             'download_url' => $base . 'down.php?hash=' . rawurlencode($record->hash),
             'view_url' => FileFormatter::isView($record->type, $this->conf)
                 ? $base . 'view.php?hash=' . rawurlencode($record->hash) . '.' . rawurlencode($record->type)

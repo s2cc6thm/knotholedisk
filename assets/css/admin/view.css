@@ -281,6 +281,16 @@ body {
   gap: 12px;
 }
 
+.link-empty {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--border-radius-sm);
+  background: var(--gray-50);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .link-item {
   display: flex;
   flex-direction: column;

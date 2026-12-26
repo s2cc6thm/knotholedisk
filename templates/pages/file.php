@@ -183,12 +183,20 @@ return static function (array $data): void {
                     <div class="tab-content-pane" id="tab-code">
                         <?php if ($isQuotaExceeded): ?>
                         <div class="quota-error"><i class="fa fa-exclamation-triangle"></i><p><?= View::e($quotaMessage) ?>，代码调用已失效。</p></div>
+                        <?php elseif (!$directShareEnabled): ?>
+                        <div class="link-share-empty">
+                            <div class="link-share-empty-icon"><i class="fa fa-code"></i></div>
+                            <p class="link-share-empty-title">文件直链未开启</p>
+                            <p class="link-share-empty-desc">开启文件直链后，可在此处获取播放器代码、HTML 代码与 UBB 代码。</p>
+                        </div>
                         <?php else: ?>
-                        <div class="link-input-group<?= $fileType < 2 ? ' hide' : '' ?>">
+                        <?php if ($htmlCode2 !== ''): ?>
+                        <div class="link-input-group">
                             <label for="code1">播放器代码</label>
                             <input type="text" id="code1" readonly value="<?= View::e($htmlCode2) ?>">
                             <button type="button" class="cb-btn cb-btn-alt-primary btn-copy" data-clipboard-text="<?= View::e($htmlCode2) ?>"><i class="fa fa-copy"></i><span>复制</span></button>
                         </div>
+                        <?php endif; ?>
                         <div class="link-input-group">
                             <label for="code2">HTML 代码</label>
                             <input type="text" id="code2" readonly value="<?= View::e($htmlCode) ?>">
@@ -240,6 +248,7 @@ return static function (array $data): void {
                 </div>
             </section>
 
+            <?php if ((string) ($data['thisUrl'] ?? '') !== ''): ?>
             <section class="cb-block hidden-xs">
                 <div class="cb-block-head">
                     <h3 class="cb-block-title"><i class="fa fa-qrcode fv-side-title-icon"></i><span>手机扫码下载</span></h3>
@@ -252,6 +261,7 @@ return static function (array $data): void {
                     </div>
                 </div>
             </section>
+            <?php endif; ?>
         </aside>
     </div>
 </div>
