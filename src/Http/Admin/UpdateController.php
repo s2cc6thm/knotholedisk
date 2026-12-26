@@ -43,6 +43,9 @@ final class UpdateController extends Controller
             $shared = [
                 'title' => $title,
                 'conf' => $conf,
+                'currentPage' => 'set',
+                'currentMode' => 'update',
+                'settingsActive' => 'active',
                 'pageCss' => ['admin/settings.css'],
                 'pageJs' => [],
                 'cdnCss' => [],

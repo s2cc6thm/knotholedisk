@@ -79,6 +79,7 @@ return static function (array $data): void {
   </main>
   <script type="application/json" data-global="CB_VERIFY"><?= $verifyPayload ?></script>
   <script src="<?= View::e(Asset::url('js/admin/common.js', '../assets/')) ?>"></script>
+  <script src="<?= View::e(Asset::url('js/csrf-setup.js', '../assets/')) ?>"></script>
   <script src="<?= View::e(Asset::url('js/verify.js', '../assets/')) ?>"></script>
   <script src="<?= View::e(Asset::url('js/admin/login.js', '../assets/')) ?>"></script>
 </body>

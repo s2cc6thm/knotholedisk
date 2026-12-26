@@ -67,7 +67,7 @@ return static function (array $data): void {
                                 <div class="social-status"><?= $qqBound ? '<span class="social-status-bound"><i class="fa fa-check-circle"></i> 已绑定</span>' : '未绑定' ?></div>
                             </div>
                         </div>
-                        <button type="button" class="cb-btn cb-btn-sm <?= $qqBound ? 'cb-btn-alt-secondary' : 'cb-btn-alt-primary' ?> social-btn" data-social-action="<?= $qqBound ? 'unbind' : 'bind' ?>" data-social-type="qq"><?= $qqBound ? '解绑' : '绑定' ?></button>
+                        <button type="button" class="cb-btn cb-btn-sm <?= $qqBound ? 'cb-btn-alt-secondary' : 'cb-btn-alt-primary' ?>" data-social-action="<?= $qqBound ? 'unbind' : 'bind' ?>" data-social-type="qq"><?= $qqBound ? '解绑' : '绑定' ?></button>
                     </div>
                     <?php endif; ?>
                     <?php if ($wxEnabled): ?>
@@ -79,7 +79,7 @@ return static function (array $data): void {
                                 <div class="social-status"><?= $wxBound ? '<span class="social-status-bound"><i class="fa fa-check-circle"></i> 已绑定</span>' : '未绑定' ?></div>
                             </div>
                         </div>
-                        <button type="button" class="cb-btn cb-btn-sm <?= $wxBound ? 'cb-btn-alt-secondary' : 'cb-btn-alt-primary' ?> social-btn" data-social-action="<?= $wxBound ? 'unbind' : 'bind' ?>" data-social-type="wx"><?= $wxBound ? '解绑' : '绑定' ?></button>
+                        <button type="button" class="cb-btn cb-btn-sm <?= $wxBound ? 'cb-btn-alt-secondary' : 'cb-btn-alt-primary' ?>" data-social-action="<?= $wxBound ? 'unbind' : 'bind' ?>" data-social-type="wx"><?= $wxBound ? '解绑' : '绑定' ?></button>
                     </div>
                     <?php endif; ?>
                     <?php if (!$qqEnabled && !$wxEnabled): ?>
@@ -110,7 +110,7 @@ return static function (array $data): void {
                 <div class="form-group">
                     <label>验证码</label>
                     <div class="input-group">
-                        <input type="text" name="code" class="code-input" placeholder="请输入验证码" required maxlength="6">
+                        <input type="text" name="code" placeholder="请输入验证码" required maxlength="6">
                         <button type="button" class="cb-btn cb-btn-alt-primary btn-send-code" id="btnSendUnbindCode">获取验证码</button>
                     </div>
                 </div>
@@ -131,7 +131,7 @@ return static function (array $data): void {
                 <div class="form-group">
                     <label>验证码</label>
                     <div class="input-group">
-                        <input type="text" name="code" class="code-input" placeholder="请输入验证码" required maxlength="6">
+                        <input type="text" name="code" placeholder="请输入验证码" required maxlength="6">
                         <button type="button" class="cb-btn cb-btn-alt-primary btn-send-code" id="btnSendBindCode">获取验证码</button>
                     </div>
                 </div>

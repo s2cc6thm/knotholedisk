@@ -19,18 +19,22 @@ final class PaymentController extends Controller
         $request = $this->ctx->request;
         $service = $this->ctx->services()->admin()->paymentAdmin();
         $flash = '';
+        $flashType = 'info';
         if ($request->isPost()) {
             if (!$this->ctx->csrf()->verifyRequest()) {
                 $flash = '请求已失效，请刷新页面后重试';
+                $flashType = 'error';
             } else {
                 $result = $service->handlePost(AdminPaymentConfigInput::fromRequest($request));
                 $flash = (string) $result['msg'];
+                $flashType = !empty($result['ok']) ? 'success' : 'error';
                 $service = $this->ctx->services()->admin()->paymentAdmin();
             }
         }
         $data = array_merge($service->pageData(), [
             'title' => '支付配置',
             'flash' => $flash,
+            'flashType' => $flashType,
             'csrf' => $this->ctx->csrf()->token(),
         ]);
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/payment', $data));

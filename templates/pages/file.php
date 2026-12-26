@@ -31,6 +31,7 @@ return static function (array $data): void {
     $viewer = is_array($data['viewer'] ?? null) ? $data['viewer'] : [];
     $name = (string) ($row['name'] ?? '');
     $fileType = (int) ($viewer['fileType'] ?? 0);
+    $viewType = (string) ($viewer['viewType'] ?? '');
     $block = (int) ($row['block'] ?? 0);
     $isMine = !empty($data['isMine']);
     $isOwner = !empty($data['isOwner']);
@@ -45,11 +46,16 @@ return static function (array $data): void {
     $htmlCode2 = (string) ($data['htmlCode2'] ?? '');
     $ubbCode = (string) ($data['ubbCode'] ?? '');
     $playerConfig = is_array($data['playerConfig'] ?? null) ? $data['playerConfig'] : null;
+    $textPreview = is_array($data['textPreview'] ?? null) ? $data['textPreview'] : null;
+    $isLoggedIn = !empty($data['isLoggedIn']);
     $ggFile = (string) ($data['ggFile'] ?? '');
     $detailConfig = [
         'managerReturnUrl' => (string) ($data['managerReturnUrl'] ?? 'guest.php'),
         'payPrice' => (string) ($data['payPrice'] ?? '0.00'),
         'qrText' => (string) ($data['thisUrl'] ?? ''),
+        'isLoggedIn' => $isLoggedIn,
+        'loginUrl' => '../user/login.php',
+        'textPreview' => $textPreview,
     ];
 ?>
 <section class="cb-page-hero cb-hero-bubbles">
@@ -109,6 +115,16 @@ return static function (array $data): void {
                         <div class="file-preview-icon"><i class="fa <?= View::e($row['type_icon'] ?? 'fa-file-o') ?>"></i></div>
                         <div class="file-preview-name"><?= View::e($name) ?></div>
                         <p class="fv-pending-tip">视频文件需审核通过后才能在线播放和下载，请等待审核通过。</p>
+                    </div>
+                    <?php elseif ($fileType === 4 || $viewType === 'text'): ?>
+                    <?php $previewText = is_array($textPreview) ? $textPreview : []; ?>
+                    <div class="file-text-preview" id="file-text-preview" data-text-preview-url="<?= View::e((string) ($previewText['url'] ?? '')) ?>" data-text-preview-max-bytes="<?= (int) ($previewText['maxBytes'] ?? 0) ?>">
+                        <?php if (empty($previewText['available'])): ?>
+                        <div class="file-text-preview-state is-error"><i class="fa fa-exclamation-triangle"></i><span>文件较大（<?= View::e((string) ($previewText['sizeText'] ?? ($row['size_text'] ?? ''))) ?>），暂不支持在线预览，请下载后查看。</span></div>
+                        <?php else: ?>
+                        <div class="file-text-preview-state" data-text-preview-state><i class="fa fa-refresh fa-spin"></i><span>正在加载文本内容...</span></div>
+                        <pre class="file-text-preview-content" data-text-preview-content hidden></pre>
+                        <?php endif; ?>
                     </div>
                     <?php else: ?>
                     <div class="file-preview-area">

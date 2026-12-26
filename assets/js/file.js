@@ -102,6 +102,15 @@
         return detailConfig;
     }
 
+    function requireLogin() {
+        const config = readDetailConfig();
+        if (config.isLoggedIn === false) {
+            window.location.href = config.loginUrl || '../user/login.php';
+            return true;
+        }
+        return false;
+    }
+
     function failLoading(loadIndex, message) {
         layer.close(loadIndex);
         KD.notifyError(message);
@@ -169,6 +178,9 @@
     }
 
     function setFilePrice() {
+        if (requireLogin()) {
+            return;
+        }
         const config = readDetailConfig();
         const currentPrice = config.payPrice !== undefined && config.payPrice !== null ? String(config.payPrice) : '';
         openPriceModal(currentPrice);
@@ -440,6 +452,9 @@
     }
 
     function moveFile(id) {
+        if (requireLogin()) {
+            return;
+        }
         openFolderSelector(function (targetId) {
             postFileAction('move', {
                 target_folder_id: targetId,
@@ -460,6 +475,9 @@
     }
 
     function copyFile(id) {
+        if (requireLogin()) {
+            return;
+        }
         openFolderSelector(function (targetId) {
             postFileAction('batch_copy', {
                 file_ids: [id],
@@ -608,10 +626,69 @@
         });
     }
 
+    function setTextPreviewState(container, message, isError) {
+        const state = container.querySelector('[data-text-preview-state]');
+        if (!state) {
+            return;
+        }
+        state.hidden = false;
+        state.classList.toggle('is-error', Boolean(isError));
+        const icon = state.querySelector('i');
+        const label = state.querySelector('span');
+        if (icon) {
+            icon.className = isError ? 'fa fa-exclamation-triangle' : 'fa fa-refresh fa-spin';
+        }
+        if (label) {
+            label.textContent = message;
+        }
+    }
+
+    function initTextPreview() {
+        const container = document.getElementById('file-text-preview');
+        if (!container) {
+            return;
+        }
+        const url = container.getAttribute('data-text-preview-url') || '';
+        const content = container.querySelector('[data-text-preview-content]');
+        const state = container.querySelector('[data-text-preview-state]');
+        if (!url || !content || !state) {
+            return;
+        }
+        const maxBytes = parseInt(container.getAttribute('data-text-preview-max-bytes') || '0', 10) || 0;
+        fetch(url, {
+            credentials: 'same-origin',
+            headers: { Accept: 'text/plain' }
+        }).then(function (response) {
+            if (!response.ok) {
+                if (response.status === 413) {
+                    throw new Error('文件较大，暂不支持在线预览，请下载后查看');
+                }
+                throw new Error('文本内容加载失败（' + response.status + '），请下载后查看');
+            }
+            const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
+            if (contentType !== '' && contentType.indexOf('text/plain') !== 0) {
+                throw new Error('该文件暂不支持在线预览，请下载后查看');
+            }
+            const contentLength = parseInt(response.headers.get('Content-Length') || '0', 10) || 0;
+            if (maxBytes > 0 && contentLength > maxBytes) {
+                throw new Error('文件较大，暂不支持在线预览，请下载后查看');
+            }
+            return response.text();
+        }).then(function (text) {
+            content.textContent = text;
+            content.hidden = false;
+            state.hidden = true;
+        }).catch(function (error) {
+            const message = error && error.message ? error.message : '文本内容加载失败，请下载后查看';
+            setTextPreviewState(container, message, true);
+        });
+    }
+
     function init() {
         const config = readConfig();
         initQr(config);
         bindActions();
+        initTextPreview();
     }
 
     if (document.readyState === 'loading') {

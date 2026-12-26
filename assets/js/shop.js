@@ -3,6 +3,7 @@
   document.addEventListener('submit', function (event) {
     const form = event.target instanceof Element ? event.target.closest('.shop-buy-form') : null;
     if (!form) return;
+    if (!form.querySelector('input[name=payment_choice]')) return;
     const choice = form.querySelector('input[name=payment_choice]:checked');
     if (!choice) {
       event.preventDefault();

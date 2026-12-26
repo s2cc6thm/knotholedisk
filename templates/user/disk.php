@@ -102,8 +102,8 @@ return static function (array $data): void {
     <div class="drive-folder-selector-pane">
         <div class="drive-folder-selector-bar">
             当前位置: <span id="fs-current-path">/</span>
-            <button class="btn btn-xs btn-default pull-right" data-drive-command="selector-root">根目录</button>
-            <button class="btn btn-xs btn-default pull-right drive-folder-selector-prev" data-drive-command="selector-parent">上一级</button>
+            <button type="button" class="btn btn-xs btn-default pull-right" data-folder-nav="root">根目录</button>
+            <button type="button" class="btn btn-xs btn-default pull-right drive-folder-selector-prev" data-folder-nav="parent">上一级</button>
         </div>
         <div id="fs-tree" class="folder-tree-container"></div>
     </div>

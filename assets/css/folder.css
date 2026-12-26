@@ -90,7 +90,7 @@
 }
 
 .pwd-back a {
-  color: var(--primary);
+  color: var(--cb-primary, #0284c7);
   text-decoration: none;
   font-weight: 500;
 }
@@ -103,7 +103,7 @@
   background: #fee2e2;
   color: #dc2626;
   padding: 14px;
-  border-radius: var(--radius);
+  border-radius: var(--cb-radius, 8px);
   margin-bottom: 20px;
   font-size: 14px;
   display: none;
@@ -390,6 +390,26 @@
 .folder-share-page .file-icon.is-code {
   background-color: #e0d0fb;
   color: #6b21a8;
+}
+
+.folder-share-page .file-icon.is-android {
+  background-color: #d9e8c3;
+  color: #3d6208;
+}
+
+.folder-share-page .file-icon.is-apple {
+  background-color: #f0f2f5;
+  color: #454c53;
+}
+
+.folder-share-page .file-icon.is-windows {
+  background-color: #c0e0f1;
+  color: #014f77;
+}
+
+.folder-share-page .file-icon.is-linux {
+  background-color: #fef3c7;
+  color: #b45309;
 }
 
 .folder-share-page .file-info {

@@ -45,7 +45,7 @@ return static function (array $data): void {
                 <?php foreach ($list as $o): ?>
                     <tr>
                         <td><code><?= View::e($o['orderNo']) ?></code><small><?= View::e($o['createdAt']) ?></small></td>
-                        <td>@<?= View::e($o['username']) ?></td>
+                        <td><?= $o['username'] !== '' ? '@' . View::e($o['username']) : '—' ?></td>
                         <td><?= View::e($o['productTitle']) ?><br><b>¥<?= View::e($o['amountText']) ?></b></td>
                         <td><?= View::e($o['paymentTypeLabel']) ?><br><?= View::e($o['paymentMethodLabel']) ?></td>
                         <td>

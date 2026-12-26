@@ -74,7 +74,7 @@ final class CardAdminService
                 'total' => intval($this->db->getColumn('SELECT count(*) FROM kd_card')),
                 'unused' => intval($this->db->getColumn('SELECT count(*) FROM kd_card WHERE status=0')),
                 'used' => intval($this->db->getColumn('SELECT count(*) FROM kd_card WHERE status=1')),
-                'today' => intval($this->db->getColumn('SELECT count(*) FROM kd_card WHERE created_at>:today', [':today' => $today])),
+                'today' => intval($this->db->getColumn('SELECT count(*) FROM kd_card WHERE created_at>=:today', [':today' => $today])),
             ],
         ];
     }

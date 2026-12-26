@@ -23,9 +23,9 @@ return static function (array $data): void {
     foreach ($folderOptions as $option) {
         $folderLabels[intval($option['folder_id'])] = (string) $option['label'];
     }
-    View::render('user/partials/center-nav', ['active' => 'webdav']);
 ?>
 <div class="webdav-page">
+    <?php View::render('user/partials/center-nav', ['active' => 'webdav']); ?>
     <section class="webdav-header">
         <div class="webdav-header-top">
             <a class="webdav-back" href="user_center.php"><i class="fa fa-angle-left" aria-hidden="true"></i><span>返回个人中心</span></a>

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\SitePath;
 use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
@@ -15,7 +16,7 @@ return static function (array $data): void {
     $hiddenFields = is_array($data['hiddenFields'] ?? null) ? $data['hiddenFields'] : [];
     $showError = !empty($data['showError']);
     $errorText = (string) ($data['errorText'] ?? '密码错误，请重试');
-    $assetPrefix = (string) ($data['assetPrefix'] ?? 'assets/');
+    $assetPrefix = (string) ($data['assetPrefix'] ?? SitePath::assetPrefix());
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN">

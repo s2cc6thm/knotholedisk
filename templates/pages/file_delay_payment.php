@@ -40,7 +40,7 @@ return static function (array $data): void {
 
         <div class="delay-amount">¥<?= number_format((float) ($order['amount'] ?? 0), 2) ?></div>
         <p>付款时请备注：<?= $isLoggedIn ? '<b>' . View::e($username) . '</b>' : '订单号 <b>' . View::e($order['order_no'] ?? '') . '</b>' ?></p>
-        <img class="delay-qr" src="<?= View::e($qr) ?>" alt="收款二维码">
+        <img class="delay-qr" src="../<?= View::e($qr) ?>" alt="收款二维码">
         <div class="delay-order">
             <span>订单号</span><code><?= View::e($order['order_no'] ?? '') ?></code>
             <span>文件</span><b><?= View::e($order['name'] ?? '') ?></b>

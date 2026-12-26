@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KnotholeDisk\Admin;
 
+use RuntimeException;
 use Throwable;
 use KnotholeDisk\Admin\Input\AdminPaymentConfigInput;
 use KnotholeDisk\Billing\ShopHelper;
@@ -46,41 +47,61 @@ final class PaymentAdminService
 
     public function handlePost(AdminPaymentConfigInput $input): array
     {
+        $uploadedFiles = [];
         try {
-            $this->shop->saveSetting('epay_enabled', $input->epayEnabled ? '1' : '0');
-            $this->shop->saveSetting('delay_enabled', $input->delayEnabled ? '1' : '0');
-            $this->shop->saveSetting('epay_api', trim($input->epayApi));
-            $this->shop->saveSetting('epay_pid', trim($input->epayPid));
-            $this->shop->saveSetting('epay_key', trim($input->epayKey));
-            $this->shop->saveSetting('delay_admin_email', trim($input->delayAdminEmail));
             $methods = [
                 'qqpay' => [$input->qqpayQr, $input->clearQqpay],
                 'wxpay' => [$input->wxpayQr, $input->clearWxpay],
                 'alipay' => [$input->alipayQr, $input->clearAlipay],
             ];
+            $pending = [];
             foreach ($methods as $method => [$file, $clear]) {
-                $saved = $this->uploadQr($file, 'delay_' . $method . '_qr');
-                if ($saved !== null) {
-                    $this->shop->saveSetting('delay_' . $method . '_qr', $saved);
-                }
-                if ($clear) {
-                    $this->shop->saveSetting('delay_' . $method . '_qr', '');
+                if ($file !== null && $file->isPresent()) {
+                    $pending[$method] = [$file, $this->validateQr($file)];
                 }
             }
+            $savedQr = [];
+            foreach ($pending as $method => [$file, $ext]) {
+                $savedQr[$method] = $this->storeQr($file, 'delay_' . $method . '_qr', $ext, $uploadedFiles);
+            }
+            $writes = [
+                ['epay_enabled', $input->epayEnabled ? '1' : '0'],
+                ['delay_enabled', $input->delayEnabled ? '1' : '0'],
+                ['epay_api', trim($input->epayApi)],
+                ['epay_pid', trim($input->epayPid)],
+                ['epay_key', trim($input->epayKey)],
+                ['delay_admin_email', trim($input->delayAdminEmail)],
+            ];
+            foreach ($methods as $method => [$file, $clear]) {
+                if (isset($savedQr[$method])) {
+                    $writes[] = ['delay_' . $method . '_qr', $savedQr[$method]];
+                }
+                if ($clear) {
+                    $writes[] = ['delay_' . $method . '_qr', ''];
+                }
+            }
+            $this->db->transaction(function () use ($writes): void {
+                foreach ($writes as [$key, $value]) {
+                    if (!$this->shop->saveSetting($key, $value)) {
+                        throw new RuntimeException('支付配置保存失败');
+                    }
+                }
+            });
             return ['ok' => true, 'msg' => '支付配置已保存。'];
         } catch (BusinessException $e) {
+            $this->cleanupUploadedQr($uploadedFiles);
+            $this->shop = new ShopHelper($this->db, $this->conf);
             return ['ok' => false, 'msg' => $e->getMessage()];
         } catch (Throwable $e) {
+            $this->cleanupUploadedQr($uploadedFiles);
+            $this->shop = new ShopHelper($this->db, $this->conf);
             Logger::error('Payment settings save failed: ' . $e->getMessage());
             return ['ok' => false, 'msg' => '支付配置保存失败，请稍后重试'];
         }
     }
 
-    private function uploadQr(?UploadedFile $file, string $field): ?string
+    private function validateQr(UploadedFile $file): string
     {
-        if ($file === null || !$file->isPresent()) {
-            return null;
-        }
         if ($file->error !== UPLOAD_ERR_OK || $file->size > 2 * 1024 * 1024) {
             throw new BusinessException('收款二维码上传失败或文件超过 2MB');
         }
@@ -88,14 +109,30 @@ final class PaymentAdminService
         if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true)) {
             throw new BusinessException('二维码仅支持 PNG、JPG、WEBP 图片');
         }
+        return $ext;
+    }
+
+    private function storeQr(UploadedFile $file, string $field, string $ext, array &$uploadedFiles): string
+    {
         $dir = ROOT . 'file/shop_qr/';
         if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
             throw new BusinessException('无法创建二维码目录');
         }
         $name = $field . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        if (!move_uploaded_file($file->tmpName, $dir . $name)) {
+        $target = $dir . $name;
+        if (!move_uploaded_file($file->tmpName, $target)) {
             throw new BusinessException('二维码保存失败');
         }
+        $uploadedFiles[] = $target;
         return 'file/shop_qr/' . $name;
+    }
+
+    private function cleanupUploadedQr(array $uploadedFiles): void
+    {
+        foreach ($uploadedFiles as $path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
     }
 }

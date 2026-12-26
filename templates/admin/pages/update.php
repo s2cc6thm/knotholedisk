@@ -33,7 +33,7 @@ return static function (array $data): void {
             <div class="alert alert-danger"><i class="fa fa-exclamation-circle"></i> 您的服务器未启用 ZipArchive 扩展，无法使用在线更新功能。</div>
         </div>
     </div>
-    <?php return; endif; ?>
+    <?php else: ?>
     <?php if ($pendingMigrations !== []): ?>
     <div class="card">
         <div class="card-header">
@@ -143,6 +143,7 @@ return static function (array $data): void {
             <div class="changelog-content"><?= $changelogHtml ?></div>
         </div>
     </div>
+    <?php endif; ?>
     <?php endif; ?>
     <?php endif; ?>
 </div>

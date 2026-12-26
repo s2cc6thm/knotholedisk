@@ -19,7 +19,13 @@
         if (heroChip) {
             heroChip.classList.toggle('ol-chip--brand', count > 0);
         }
-        const navCount = document.querySelector('.cb-nav a[href*="user/inbox.php"] .cb-nav-count');
+        const navLink = document.querySelector('.cb-nav a[href*="user/inbox.php"]');
+        let navCount = navLink ? navLink.querySelector('.cb-nav-count') : null;
+        if (navLink && !navCount && count > 0) {
+            navCount = document.createElement('span');
+            navCount.className = 'cb-nav-count';
+            navLink.appendChild(navCount);
+        }
         if (navCount) {
             navCount.textContent = String(count);
             navCount.style.display = count > 0 ? '' : 'none';

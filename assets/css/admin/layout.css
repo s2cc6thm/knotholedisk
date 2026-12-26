@@ -436,6 +436,10 @@ body.sidebar-collapsed .sidebar-item.active > .sidebar-link i:first-child {
   gap: 12px;
 }
 
+.page-title-text {
+  min-width: 0;
+}
+
 .page-title h1, .page-title h2 {
   margin: 0;
   font-size: 24px;
@@ -647,35 +651,6 @@ body.sidebar-collapsed .sidebar-item.active > .sidebar-link i:first-child {
   font-weight: 700;
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-}
-
-.stat-card:hover .stat-icon::after {
-  width: 100%;
-  height: 100%;
-}
-
-.stat-card:hover .stat-icon.blue {
-  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);
-}
-
-.stat-card:hover .stat-icon.green {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
-}
-
-.stat-card:hover .stat-icon.orange {
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
-}
-
-.stat-card:hover .stat-icon.red {
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.35);
 }
 
 .card {
@@ -1044,22 +1019,6 @@ textarea.form-control {
   color: #ffffff;
 }
 
-@media (max-width: 1400px) {
-  .stat-card {
-    padding: 18px;
-    gap: 14px;
-  }
-
-  .stat-icon {
-    width: 52px;
-    height: 52px;
-    font-size: 22px;
-  }
-}
-
-@media (max-width: 1200px) {
-}
-
 @media (max-width: 991px) {
   body.admin-logged-in {
     margin-left: 0;
@@ -1121,16 +1080,6 @@ textarea.form-control {
     font-size: 18px;
   }
 
-  .stat-card {
-    padding: 16px;
-    gap: 12px;
-  }
-
-  .stat-icon {
-    width: 48px;
-    height: 48px;
-    font-size: 20px;
-  }
 
   .filter-form {
     flex-direction: column;
@@ -1165,14 +1114,6 @@ textarea.form-control {
     width: 100%;
   }
 
-  .stat-card {
-    padding: 14px 12px;
-    gap: 10px;
-  }
-
-  .stat-card::before {
-    width: 3px;
-  }
 
   .filter-section {
     padding: 16px;
@@ -1282,16 +1223,6 @@ textarea.form-control {
     font-size: 16px;
   }
 
-  .stat-card {
-    padding: 16px;
-    gap: 14px;
-  }
-
-  .stat-icon {
-    width: 48px;
-    height: 48px;
-    font-size: 20px;
-  }
 
   .filter-section {
     padding: 14px;
@@ -1739,35 +1670,6 @@ textarea.form-control {
 
 .panel-footer .fa-arrow-right {
   color: var(--primary-color);
-}
-
-.panel.stat-card {
-  transition: all var(--transition);
-}
-
-.panel.stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-lg);
-}
-
-.panel.stat-card .panel-heading {
-  border-bottom: none;
-  padding: 24px 20px;
-}
-
-.panel.stat-card .stat-num {
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1;
-  margin-bottom: 8px;
-}
-
-.panel.stat-card .stat-label {
-  font-size: 14px;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 
 .list-group {

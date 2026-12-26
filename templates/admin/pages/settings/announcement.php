@@ -9,6 +9,7 @@ return static function (array $data): void {
     $announcements = is_array($data['announcements'] ?? null) ? $data['announcements'] : [];
     $editItem = is_array($data['editItem'] ?? null) ? $data['editItem'] : null;
     $isEdit = $editItem !== null;
+    $csrf = (string) ($data['csrf'] ?? '');
     $startTimeValue = $isEdit && !empty($editItem['start_time']) ? date('Y-m-d\TH:i', (int) strtotime((string) $editItem['start_time'])) : '';
     $endTimeValue = $isEdit && !empty($editItem['end_time']) ? date('Y-m-d\TH:i', (int) strtotime((string) $editItem['end_time'])) : '';
 ?>
@@ -82,6 +83,7 @@ return static function (array $data): void {
                 </div>
                 <?php else: ?>
                 <form action="./set.php?mode=announcement" method="post" class="settings-form">
+                    <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>"/>
                     <input type="hidden" name="do" value="<?= View::e($action) ?>"/>
                     <?php if ($isEdit): ?>
                     <input type="hidden" name="id" value="<?= intval($editItem['id'] ?? 0) ?>"/>

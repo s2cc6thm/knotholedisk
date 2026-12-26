@@ -11,8 +11,8 @@ return static function (array $data): void {
     $edit = is_array($data['edit'] ?? null) ? $data['edit'] : null;
     $products = is_array($data['products'] ?? null) ? $data['products'] : [];
     $editType = (string) ($edit['product_type'] ?? '');
-    $storageValue = $edit !== null && isset($edit['storage_quota']) ? (string) (intval($edit['storage_quota']) / 1048576) : '';
-    $trafficValue = $edit !== null && isset($edit['traffic_quota']) ? (string) (intval($edit['traffic_quota']) / 1048576) : '';
+    $storageValue = $edit !== null && isset($edit['storage_quota']) ? (string) round(intval($edit['storage_quota']) / 1048576, 2) : '';
+    $trafficValue = $edit !== null && isset($edit['traffic_quota']) ? (string) round(intval($edit['traffic_quota']) / 1048576, 2) : '';
 ?>
 <div class="container">
     <div class="page-header-section">
@@ -51,7 +51,7 @@ return static function (array $data): void {
     </section>
     <div class="table-section">
         <div class="table-container">
-            <table class="data-table order-table table-compact">
+            <table class="data-table order-table data-table-compact">
                 <thead>
                     <tr>
                         <th>套餐</th>
@@ -68,7 +68,20 @@ return static function (array $data): void {
                 <?php foreach ($products as $p): ?>
                     <tr>
                         <td><?= View::e($p['title'] ?? '') ?></td>
-                        <td><?= View::e(ShopFormatter::quotaText(intval($p['storage_quota'] ?? 0))) ?> <?= View::e(ShopFormatter::quotaText(intval($p['traffic_quota'] ?? 0))) ?></td>
+                        <td>
+                            <?php
+                            $quotaParts = [];
+                            $storageQuota = intval($p['storage_quota'] ?? 0);
+                            $trafficQuota = intval($p['traffic_quota'] ?? 0);
+                            if ($storageQuota > 0) {
+                                $quotaParts[] = '存储 ' . ShopFormatter::quotaText($storageQuota);
+                            }
+                            if ($trafficQuota > 0) {
+                                $quotaParts[] = '流量 ' . ShopFormatter::quotaText($trafficQuota);
+                            }
+                            echo View::e($quotaParts === [] ? '—' : implode(' / ', $quotaParts));
+                            ?>
+                        </td>
                         <td>¥<?= number_format((float) ($p['price'] ?? 0), 2) ?></td>
                         <td><span class="order-status <?= !empty($p['status']) ? 'paid' : 'cancelled' ?>"><?= !empty($p['status']) ? '上架' : '下架' ?></span></td>
                         <td>

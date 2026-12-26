@@ -23,7 +23,7 @@ final class SettingsAdminService
         'filesearch', 'userlogin', 'quicklogin', 'login_apiurl', 'login_appid', 'login_appkey', 'login_qq', 'login_wx', 'forcelogin', 'verify_provider',
         'turnstile_sitekey', 'turnstile_secretkey', 'geetest_captcha_id', 'geetest_captcha_key', 'dingxiang_app_id', 'dingxiang_app_secret', 'dingxiang_api_server', 'message_rate_limit', 'user_storage_quota', 'user_traffic_quota',
         'traffic_quota_reset_interval', 'traffic_log_enabled', 'traffic_alert_enabled', 'traffic_alert_threshold', 'traffic_anomaly_detection', 'traffic_anomaly_window', 'traffic_anomaly_count', 'traffic_anomaly_avg_size', 'guest_ban_duration', 'user_anomaly_ban_enabled',
-        'user_anomaly_ban_duration', 'green_check', 'apiurl', 'aliyun_ak', 'aliyun_sk', 'green_check_region', 'green_check_porn', 'green_label_porn', 'green_check_terrorism', 'green_label_terrorism',
+        'user_anomaly_ban_duration', 'green_check', 'apiurl', 'aliyun_ak', 'aliyun_sk', 'green_check_region_aliyun', 'green_check_region_qcloud', 'green_check_porn', 'green_label_porn', 'green_check_terrorism', 'green_label_terrorism',
         'qcloud_green_id', 'qcloud_green_key', 'api_open', 'api_referer', 'ip_type', 'trusted_proxy_ips', 'storage', 'uploadfile_type', 'downfile_type', 'downfile_protocol',
         'downfile_domain', 'filepath', 'upload_limit', 'upload_size', 'type_image', 'type_video', 'type_audio', 'type_block', 'name_block',
         'videoreview', 'oss_ak', 'oss_sk', 'oss_endpoint', 'oss_bucket', 'qcloud_id', 'qcloud_key', 'qcloud_region', 'qcloud_bucket', 'obs_ak',

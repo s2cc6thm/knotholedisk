@@ -50,7 +50,7 @@ return static function (array $data): void {
                             <div class="form-row">
                                 <div class="form-group">
                                     <label class="form-label">图片检测接入区域</label>
-                                    <select class="form-control" name="green_check_region" default="<?= View::e((string) ($conf['green_check_region'] ?? '')) ?>">
+                                    <select class="form-control" name="green_check_region_aliyun" default="<?= View::e((string) ($conf['green_check_region_aliyun'] ?? '')) ?>">
                                         <option value="cn-beijing">华北2（北京）</option>
                                         <option value="cn-shanghai">华东2（上海）</option>
                                         <option value="cn-shenzhen">华南1（深圳）</option>
@@ -128,7 +128,7 @@ return static function (array $data): void {
                             <div class="form-row">
                                 <div class="form-group">
                                     <label class="form-label">图片检测接入区域</label>
-                                    <select class="form-control" name="green_check_region" default="<?= View::e((string) ($conf['green_check_region'] ?? '')) ?>">
+                                    <select class="form-control" name="green_check_region_qcloud" default="<?= View::e((string) ($conf['green_check_region_qcloud'] ?? '')) ?>">
                                         <option value="ap-beijing">华北地区(北京)</option>
                                         <option value="ap-shanghai">华东地区(上海)</option>
                                         <option value="ap-guangzhou">华南地区(广州)</option>

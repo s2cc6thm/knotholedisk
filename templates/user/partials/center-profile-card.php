@@ -31,14 +31,14 @@ return static function (array $data): void {
                     <input type="text" name="nickname" value="<?= View::e($nickname) ?>" required>
                 </div>
                 <?php if ($emailEnabled): ?>
-                <div class="form-card form-card-full">
+                <div class="form-card">
                     <label>邮箱</label>
                     <input type="email" value="<?= View::e($email) ?>" placeholder="尚未绑定邮箱" readonly>
                     <div class="help-text">请在“账号安全”中的“邮箱绑定”标签通过验证码绑定或解绑邮箱</div>
                 </div>
                 <?php endif; ?>
                 <div class="form-actions">
-                    <button type="submit" class="cb-btn cb-btn-alt-primary btn-save"><i class="fa fa-check"></i><span>保存修改</span></button>
+                    <button type="submit" class="cb-btn cb-btn-alt-primary btn-submit"><i class="fa fa-check"></i><span>保存修改</span></button>
                 </div>
             </div>
         </form>

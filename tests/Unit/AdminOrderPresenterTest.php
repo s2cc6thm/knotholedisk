@@ -46,11 +46,11 @@ final class AdminOrderPresenterTest extends TestCase
         ]);
 
         $this->assertSame(
-            ['全部', '待审核', '待支付', '已完成', '未通过'],
+            ['全部', '待审核', '待支付', '已完成', '未通过', '已取消'],
             $this->filterLabels($view['filters'])
         );
         $this->assertSame(
-            ['orders.php', '?status=pending_review', '?status=pending_payment', '?status=paid', '?status=rejected'],
+            ['orders.php', '?status=pending_review', '?status=pending_payment', '?status=paid', '?status=rejected', '?status=cancelled'],
             $this->filterHrefs($view['filters'])
         );
         $this->assertFalse($view['filters'][0]['active']);
@@ -166,7 +166,7 @@ final class AdminOrderPresenterTest extends TestCase
         $this->assertSame('访客', $first['buyerDisplayName']);
         $this->assertNull($first['email']);
         $this->assertSame('9.90', $first['amountText']);
-        $this->assertSame('delay / alipay', $first['paymentLabel']);
+        $this->assertSame('人工审核 / 支付宝', $first['paymentLabel']);
         $this->assertSame('pending_review', $first['statusKey']);
         $this->assertSame('待审核', $first['statusLabel']);
         $this->assertSame('凭证模糊', $first['rejectReason']);
@@ -190,7 +190,7 @@ final class AdminOrderPresenterTest extends TestCase
         $this->assertSame('小明', $second['buyerDisplayName']);
         $this->assertSame('xm@example.com', $second['email']);
         $this->assertSame('15.00', $second['amountText']);
-        $this->assertSame('epay / wxpay', $second['paymentLabel']);
+        $this->assertSame('易支付 / 微信支付', $second['paymentLabel']);
         $this->assertNull($second['rejectReason']);
         $this->assertNull($second['reviewerText']);
         $this->assertNull($second['actions']);
@@ -199,7 +199,7 @@ final class AdminOrderPresenterTest extends TestCase
         $this->assertSame('bob', $third['buyerDisplayName']);
         $this->assertNull($third['email']);
         $this->assertSame('0.00', $third['amountText']);
-        $this->assertSame('delay', $third['paymentLabel']);
+        $this->assertSame('人工审核', $third['paymentLabel']);
         $this->assertSame('已完成', $third['statusLabel']);
         $this->assertSame('admin · ', $third['reviewerText']);
         $this->assertNull($third['actions']);

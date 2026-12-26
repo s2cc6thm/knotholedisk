@@ -9,11 +9,21 @@ return static function (array $data): void {
     $name = (string) ($row['name'] ?? '');
     $isPaid = !empty($data['isPaid']);
     $isHidden = (int) ($row['hide'] ?? 0) === 1;
+    $isLoggedIn = !empty($data['isLoggedIn']);
     $fileId = (int) ($row['id'] ?? 0);
 ?>
 <div class="tab-content-pane" id="tab-manager">
     <input type="hidden" id="hash" name="hash" value="<?= View::e($row['hash'] ?? '') ?>">
     <input type="hidden" id="csrf_token" name="csrf_token" value="<?= View::e($data['csrfToken'] ?? '') ?>">
+    <?php if (!$isLoggedIn): ?>
+    <div class="manage-login-tip" role="note">
+        <div class="manage-login-tip-text">
+            <i class="fa fa-info-circle"></i>
+            <span>当前为访客模式，移动、复制和付费查看需登录后使用。</span>
+        </div>
+        <a href="../user/login.php" class="cb-btn cb-btn-alt-primary cb-btn-sm">去登录</a>
+    </div>
+    <?php endif; ?>
     <div class="manage-actions">
         <div class="manage-action-item">
             <div class="manage-action-info">
@@ -33,7 +43,7 @@ return static function (array $data): void {
                     <p>移动文件到其他文件夹</p>
                 </div>
             </div>
-            <button type="button" class="cb-btn cb-btn-alt-primary cb-btn-sm" data-file-move="<?= $fileId ?>">移动</button>
+            <button type="button" class="cb-btn cb-btn-alt-primary cb-btn-sm" data-file-move="<?= $fileId ?>"<?= $isLoggedIn ? '' : ' disabled data-requires-login="1" title="登录后可用"' ?>>移动</button>
         </div>
         <div class="manage-action-item">
             <div class="manage-action-info">
@@ -43,7 +53,7 @@ return static function (array $data): void {
                     <p>复制文件到其他文件夹</p>
                 </div>
             </div>
-            <button type="button" class="cb-btn cb-btn-alt-primary cb-btn-sm" data-file-copy="<?= $fileId ?>">复制</button>
+            <button type="button" class="cb-btn cb-btn-alt-primary cb-btn-sm" data-file-copy="<?= $fileId ?>"<?= $isLoggedIn ? '' : ' disabled data-requires-login="1" title="登录后可用"' ?>>复制</button>
         </div>
         <div class="manage-action-item">
             <div class="manage-action-info">
@@ -83,7 +93,7 @@ return static function (array $data): void {
                     <p>当前：<?= $isPaid ? '¥' . number_format((float) ($data['payPrice'] ?? 0), 2) . '，查看和下载需支付' : '免费' ?></p>
                 </div>
             </div>
-            <button type="button" class="cb-btn cb-btn-alt-primary cb-btn-sm" data-file-price="1">设置</button>
+            <button type="button" class="cb-btn cb-btn-alt-primary cb-btn-sm" data-file-price="1"<?= $isLoggedIn ? '' : ' disabled data-requires-login="1" title="登录后可用"' ?>>设置</button>
         </div>
         <div class="manage-action-item">
             <div class="manage-action-info">

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KnotholeDisk\Http\Web;
 
 use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\SitePath;
 use KnotholeDisk\Support\View;
 use KnotholeDisk\User\TrafficAccessType;
 
@@ -46,6 +47,7 @@ final class DownloadController extends AbstractFileStreamController
             'action' => '',
             'hiddenFields' => ['hash' => $hash],
             'showError' => $pwd !== null,
+            'assetPrefix' => SitePath::assetPrefix(),
         ]));
     }
 

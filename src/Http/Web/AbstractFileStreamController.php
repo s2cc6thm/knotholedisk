@@ -88,6 +88,9 @@ abstract class AbstractFileStreamController extends Controller
         if ($this->isView() && !FileFormatter::isView($row->type, $conf)) {
             return Response::text('File type not supported for preview', 415);
         }
+        if ($this->isView() && $row->size > FileFormatter::MAX_TEXT_PREVIEW_BYTES && FileFormatter::isTextPreviewable($row->type)) {
+            return Response::text('文件过大，暂不支持在线预览，请下载后查看', 413);
+        }
 
         $headers = $this->baseHeaders();
         if ($request->method === 'OPTIONS') {
@@ -95,9 +98,12 @@ abstract class AbstractFileStreamController extends Controller
         }
         if ($request->method === 'HEAD') {
             $head = array_merge($headers, [
-                'Content-Type' => FileFormatter::minetype($row->type),
+                'Content-Type' => FileFormatter::previewMime($row->type),
                 'Content-Length' => (string) $row->size,
             ]);
+            if ($this->isView() && FileFormatter::isTextPreviewable($row->type)) {
+                $head['X-Content-Type-Options'] = 'nosniff';
+            }
             if (StorageFactory::isRangeSupported($conf)) {
                 $head['Accept-Ranges'] = 'bytes';
             }
@@ -141,7 +147,7 @@ abstract class AbstractFileStreamController extends Controller
 
         ($this->ctx->services()->file()->fileWrites())->incrementDownload($row->id);
         try {
-            return FileDelivery::output(
+            $response = FileDelivery::output(
                 $storedHash,
                 $row->type,
                 $row->size,
@@ -152,6 +158,12 @@ abstract class AbstractFileStreamController extends Controller
                 $stor,
                 $rangeHeader
             );
+            if ($this->isView() && FileFormatter::isTextPreviewable($row->type)) {
+                $response = $response
+                    ->withHeader('Content-Type', FileFormatter::previewMime($row->type))
+                    ->withHeader('X-Content-Type-Options', 'nosniff');
+            }
+            return $response;
         } catch (Throwable $e) {
             $guard->refundIfCharged($ownerUid, $trafficSize, $charged, $logId);
             throw $e;

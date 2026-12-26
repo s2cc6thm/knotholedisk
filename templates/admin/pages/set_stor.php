@@ -66,7 +66,7 @@ return static function (array $data): void {
                         <div class="form-group">
                             <label class="form-label">文件下载域名</label>
                             <div class="input-group domain-input-group">
-                                <select class="form-control protocol-select" name="downfile_protocol" default="<?= View::e((string) ($conf['downfile_protocol'] ?? '')) ?>">
+                                <select class="form-control" name="downfile_protocol" default="<?= View::e((string) ($conf['downfile_protocol'] ?? '')) ?>">
                                     <option value="0">http://</option>
                                     <option value="1">https://</option>
                                 </select>

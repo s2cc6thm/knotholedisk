@@ -156,7 +156,7 @@
 
         $('#btnSendBindCode').on('click', sendBindCode);
         $('#btnSendUnbindCode').on('click', sendUnbindCode);
-        $('.social-btn').on('click', function () {
+        $('[data-social-action]').on('click', function () {
             const action = String($(this).data('social-action') || '');
             const type = String($(this).data('social-type') || '');
             if (action === 'bind') {

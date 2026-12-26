@@ -25,7 +25,8 @@ INSERT INTO `kd_config` VALUES ('type_image', 'png|jpg|jpeg|gif|bmp|webp|ico|svg
 INSERT INTO `kd_config` VALUES ('type_audio', 'mp3|wav|ogg|m4a|flac|aac');
 INSERT INTO `kd_config` VALUES ('type_video', 'mp4|webm|flv|f4v|mov|3gp|3gpp|avi|mpg|mpeg|wmv|mkv|ts|dat|asf|mts|m2ts|m3u8|m4v');
 INSERT INTO `kd_config` VALUES ('green_check', '0');
-INSERT INTO `kd_config` VALUES ('green_check_region', 'cn-beijing');
+INSERT INTO `kd_config` VALUES ('green_check_region_aliyun', 'cn-beijing');
+INSERT INTO `kd_config` VALUES ('green_check_region_qcloud', 'ap-beijing');
 INSERT INTO `kd_config` VALUES ('green_check_porn', '0');
 INSERT INTO `kd_config` VALUES ('green_check_terrorism', '0');
 INSERT INTO `kd_config` VALUES ('green_label_porn', 'sexy,porn');

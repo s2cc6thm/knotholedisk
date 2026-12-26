@@ -56,7 +56,7 @@ final class UserAdminService
             $rows[] = UserRecord::fromRow($row)->toArray();
         }
         $today = date('Y-m-d');
-        $statsRow = $this->db->getRow('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN enable=1 THEN 1 ELSE 0 END), 0) AS normal, COALESCE(SUM(CASE WHEN enable=0 THEN 1 ELSE 0 END), 0) AS banned, COALESCE(SUM(CASE WHEN addtime>:today THEN 1 ELSE 0 END), 0) AS today FROM kd_user', [':today' => $today]);
+        $statsRow = $this->db->getRow('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN enable=1 THEN 1 ELSE 0 END), 0) AS normal, COALESCE(SUM(CASE WHEN enable=0 THEN 1 ELSE 0 END), 0) AS banned, COALESCE(SUM(CASE WHEN addtime>=:today THEN 1 ELSE 0 END), 0) AS today FROM kd_user', [':today' => $today]);
         return [
             'kw' => $kw,
             'enable' => $enable,

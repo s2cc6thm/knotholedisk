@@ -45,6 +45,16 @@ final class FilePagePresenter
         $thisUrl = $normalShareEnabled ? $shareLink : $downurlAll;
         $viewType = FileFormatter::getViewType($type, $conf);
         $typeIcon = FileFormatter::typeToIcon($type, $conf);
+        $textPreview = null;
+        if ($viewType === FileViewType::TEXT->value) {
+            $textPreview = [
+                'url' => $viewurl . '&' . $query,
+                'size' => $row->size,
+                'sizeText' => FileFormatter::sizeFormat($row->size),
+                'maxBytes' => FileFormatter::MAX_TEXT_PREVIEW_BYTES,
+                'available' => $row->size <= FileFormatter::MAX_TEXT_PREVIEW_BYTES,
+            ];
+        }
 
         [$viewer, $htmlCode, $htmlCode2, $ubbCode, $officeUrl] = $this->buildViewer($viewType, $type, $name, $hashValue, $downurlAll, $viewurlAll, $siteUrl);
         $playerEnabled = $viewType === FileViewType::AUDIO->value || ($viewType === FileViewType::VIDEO->value && $block === 0);
@@ -92,6 +102,8 @@ final class FilePagePresenter
             'normalShareEnabled' => $normalShareEnabled,
             'isMine' => $isShareOwner,
             'isOwner' => $isOwner,
+            'isLoggedIn' => $isLoggedIn,
+            'textPreview' => $textPreview,
             'isQuotaExceeded' => $isOwner ? false : !$quotaOwner->isAllowed(),
             'isQuotaExceededPublic' => !$quotaOwner->isAllowed(),
             'quotaMessage' => $quotaOwner->message,
@@ -143,6 +155,12 @@ final class FilePagePresenter
             $htmlCode = '<video id="movies" src="' . $viewurlAll . '" autobuffer="true" controls="" width="100%"></video>';
             $htmlCode2 = '<iframe src="' . $siteUrl . 'player.php?hash=' . $hashValue . '" width="800" height="500" scrolling="no" frameborder="0"></iframe>';
             $ubbCode = '[movie=320*180]' . $viewurlAll . '[/movie]';
+        } elseif ($viewType === FileViewType::TEXT->value) {
+            $fileType = 4;
+            $viewerTitle = '文本预览';
+            $viewerIcon = 'fa-file-text-o';
+            $htmlCode = '<a href="' . $downurlAll . '" target="_blank">' . $name . '</a>';
+            $ubbCode = '[url=' . $downurlAll . ']' . $name . '[/url]';
         } else {
             $htmlCode = '<a href="' . $downurlAll . '" target="_blank">' . $name . '</a>';
             $ubbCode = '[url=' . $downurlAll . ']' . $name . '[/url]';

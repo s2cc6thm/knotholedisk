@@ -50,7 +50,7 @@ final class FileDelivery
         $client = new AliyunGreen(
             (string) ($conf['aliyun_ak'] ?? ''),
             (string) ($conf['aliyun_sk'] ?? ''),
-            (string) ($conf['green_check_region'] ?? '')
+            (string) ($conf['green_check_region_aliyun'] ?? '')
         );
         $task = ['dataId' => uniqid('', true), 'url' => $fileUrl];
         $request = ['tasks' => [$task], 'scenes' => $scenes];
@@ -89,7 +89,7 @@ final class FileDelivery
         $client = new QcloudGreen(
             (string) ($conf['qcloud_green_id'] ?? ''),
             (string) ($conf['qcloud_green_key'] ?? ''),
-            (string) ($conf['green_check_region'] ?? '')
+            (string) ($conf['green_check_region_qcloud'] ?? '')
         );
         $result = $client->ImageModeration($fileUrl);
         if (isset($result['Suggestion'])) {

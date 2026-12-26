@@ -28,6 +28,18 @@ final class FileFormatter
         'tar' => 'application/x-tar',
         '7z' => 'application/x-7z-compressed',
         'txt' => 'text/plain',
+        'text' => 'text/plain',
+        'log' => 'text/plain',
+        'md' => 'text/markdown',
+        'markdown' => 'text/markdown',
+        'json' => 'application/json',
+        'csv' => 'text/csv',
+        'tsv' => 'text/tab-separated-values',
+        'yaml' => 'text/plain',
+        'yml' => 'text/plain',
+        'conf' => 'text/plain',
+        'config' => 'text/plain',
+        'ini' => 'text/plain',
         'php' => 'text/x-php',
         'html' => 'text/html',
         'htm' => 'text/html',
@@ -78,6 +90,13 @@ final class FileFormatter
         '3gpp' => 'video/3gpp',
         'webm' => 'video/webm',
         'm3u8' => 'application/vnd.apple.mpegurl',
+    ];
+
+    public const MAX_TEXT_PREVIEW_BYTES = 1048576;
+
+    private const TEXT_PREVIEW_EXTENSIONS = [
+        'txt', 'text', 'log', 'md', 'markdown', 'json', 'csv', 'tsv',
+        'yaml', 'yml', 'conf', 'config', 'ini', 'xml',
     ];
 
     private const TONE_GROUPS = [
@@ -182,6 +201,16 @@ final class FileFormatter
         return self::fileTypeMeta($ext)['icon'];
     }
 
+    public static function isTextPreviewable(string $type): bool
+    {
+        return in_array(strtolower(trim($type)), self::TEXT_PREVIEW_EXTENSIONS, true);
+    }
+
+    public static function previewMime(string $type): string
+    {
+        return self::isTextPreviewable($type) ? 'text/plain; charset=utf-8' : self::minetype($type);
+    }
+
     public static function isView(string $type, array $conf): bool
     {
         $ext = strtolower(trim($type));
@@ -191,7 +220,8 @@ final class FileFormatter
         $config = $conf;
         return in_array($ext, self::splitTypes((string) ($config['type_image'] ?? '')), true)
             || in_array($ext, self::splitTypes((string) ($config['type_audio'] ?? '')), true)
-            || in_array($ext, self::splitTypes((string) ($config['type_video'] ?? '')), true);
+            || in_array($ext, self::splitTypes((string) ($config['type_video'] ?? '')), true)
+            || self::isTextPreviewable($ext);
     }
 
     public static function getViewType(string $type, array $conf): string|false
@@ -209,6 +239,9 @@ final class FileFormatter
         }
         if (in_array($ext, self::splitTypes((string) ($config['type_video'] ?? '')), true)) {
             return FileViewType::VIDEO->value;
+        }
+        if (self::isTextPreviewable($ext)) {
+            return FileViewType::TEXT->value;
         }
         if (in_array($ext, ['doc', 'docx', 'xps', 'rtf', 'wps', 'xls', 'xlsx', 'ppt', 'pptx'], true)) {
             return FileViewType::OFFICE->value;

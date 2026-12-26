@@ -44,7 +44,7 @@ return static function (array $data): void {
 <?php if ($announcements !== []): ?>
 <?php $announcementCount = count($announcements); ?>
 <section class="cb-block center-dashboard-announcements" id="dashboardAnnouncementCarousel" aria-label="用户中心公告" data-announcement-carousel>
-    <div class="cb-block-head center-announcements-heading">
+    <div class="cb-block-head">
         <span class="cb-block-title"><i class="fa fa-bullhorn center-heading-icon"></i> 用户中心公告</span>
         <div class="center-announcement-controls">
             <button type="button" class="center-announcement-nav" data-announcement-prev aria-label="上一条公告"><i class="fa fa-angle-left"></i></button>

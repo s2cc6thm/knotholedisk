@@ -13,6 +13,8 @@ return static function (array $data): void {
     $walletBalance = (float) ($data['walletBalance'] ?? 0);
     $csrfToken = (string) ($data['csrfToken'] ?? '');
     $fileHash = (string) ($file['hash'] ?? '');
+    $hasMethods = $isLoggedIn || $epay || $delay !== [];
+    $firstDelayKey = $delay !== [] ? array_key_first($delay) : null;
 ?>
 <div class="shop-page">
     <section class="shop-hero">
@@ -27,6 +29,9 @@ return static function (array $data): void {
         <form method="post" action="file_create.php" class="shop-buy-form">
             <input type="hidden" name="hash" value="<?= View::e($fileHash) ?>">
             <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
+            <?php if (!$hasMethods): ?>
+            <p class="shop-muted">管理员暂未配置可用支付方式。</p>
+            <?php else: ?>
             <div class="shop-payment-options">
                 <?php if ($isLoggedIn): ?>
                 <label><input type="radio" name="choice" value="wallet" checked><span><i class="fa fa-credit-card"></i> 钱包余额（¥<?= number_format($walletBalance, 2) ?>）</span></label>
@@ -37,10 +42,11 @@ return static function (array $data): void {
                 <?php endforeach; ?>
                 <?php endif; ?>
                 <?php foreach ($delay as $key => $label): ?>
-                <label><input type="radio" name="choice" value="delay_<?= View::e((string) $key) ?>"><span>人工审核·<?= View::e($label) ?></span></label>
+                <label><input type="radio" name="choice" value="delay_<?= View::e((string) $key) ?>"<?= !$isLoggedIn && !$epay && $key === $firstDelayKey ? ' checked' : '' ?>><span>人工审核·<?= View::e($label) ?></span></label>
                 <?php endforeach; ?>
             </div>
             <button class="shop-buy-btn">立即支付</button>
+            <?php endif; ?>
         </form>
     </div>
 </div>

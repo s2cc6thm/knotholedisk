@@ -41,9 +41,11 @@ final class FilePayController extends Controller
         $shop = $this->ctx->services()->billing()->shopHelper();
         $labels = ShopFormatter::paymentLabels();
         $delay = [];
-        foreach ($labels as $key => $label) {
-            if ((string) $shop->setting('delay_' . $key . '_qr') !== '') {
-                $delay[$key] = $label;
+        if ((string) $shop->setting('delay_enabled') === '1') {
+            foreach ($labels as $key => $label) {
+                if ((string) $shop->setting('delay_' . $key . '_qr') !== '') {
+                    $delay[$key] = $label;
+                }
             }
         }
         $epay = (string) $shop->setting('epay_enabled') === '1'
@@ -55,8 +57,7 @@ final class FilePayController extends Controller
         return Response::html(View::htmlPageForContext($this->ctx, 'pages/file_pay', [
             'title' => '付费解锁文件 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => ['shop.css'],
-            'pageJs' => ['shop.js'],
-            'file' => $file,
+            'file' => $file->toRow(),
             'labels' => $labels,
             'delay' => $delay,
             'epay' => $epay,

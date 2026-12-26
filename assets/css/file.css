@@ -656,30 +656,6 @@ html.cb-dark .file-tab.active {
   gap: 6px;
 }
 
-.file-modal-body {
-  padding: 20px;
-}
-
-.file-modal-label {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--cb-text, #3e444a);
-}
-
-.file-modal-help {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--cb-muted, #6c757d);
-}
-
-.fs-tree-loading {
-  text-align: center;
-  padding: 10px;
-}
-
 .share-setting-box {
   padding: 20px;
   max-height: calc(100vh - 160px);
@@ -824,4 +800,82 @@ html.cb-dark .file-tab.active {
   border-color: #0284c7;
   outline: 0;
   box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
+}
+
+.manage-login-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--cb-border);
+  border-radius: var(--cb-radius);
+  background-color: var(--cb-primary-soft);
+  color: var(--cb-primary-dark);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.manage-login-tip-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.manage-login-tip .cb-btn {
+  flex-shrink: 0;
+}
+
+.file-text-preview {
+  border: 1px solid var(--cb-border);
+  border-radius: var(--cb-radius);
+  background-color: var(--cb-light-bg);
+  overflow: hidden;
+}
+
+.file-text-preview-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 240px;
+  padding: 32px 24px;
+  color: var(--cb-muted);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.file-text-preview-state.is-error {
+  color: var(--cb-danger);
+}
+
+.file-text-preview-content {
+  margin: 0;
+  padding: 18px 20px;
+  max-height: 560px;
+  overflow: auto;
+  background-color: var(--cb-surface);
+  color: var(--cb-heading);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 4;
+}
+
+@media (max-width: 639.98px) {
+  .manage-login-tip {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .file-text-preview-content {
+    padding: 14px;
+    max-height: 420px;
+    font-size: 12.5px;
+  }
 }

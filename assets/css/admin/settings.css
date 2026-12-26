@@ -358,6 +358,7 @@
   background: var(--bg-card);
   border-radius: var(--border-radius);
   border: 1px solid var(--border-color);
+  overflow-x: auto;
 }
 
 :where(.settings-content) .status-info-box h5 {
@@ -940,13 +941,7 @@
   display: flex;
 }
 
-.protocol-select {
-  width: 120px !important;
-  border-radius: var(--border-radius) 0 0 var(--border-radius) !important;
-  border-right: none !important;
-}
-
-.domain-input-group .form-control:not(.protocol-select) {
+.domain-input-group input.form-control {
   border-radius: 0 var(--border-radius) var(--border-radius) 0 !important;
   flex: 1;
 }
@@ -1193,14 +1188,7 @@
     flex-direction: column;
   }
 
-  .protocol-select {
-    width: 100% !important;
-    border-radius: var(--border-radius) var(--border-radius) 0 0 !important;
-    border-right: 1px solid var(--border-color) !important;
-    border-bottom: none !important;
-  }
-
-  .domain-input-group .form-control:not(.protocol-select) {
+  .domain-input-group input.form-control {
     border-radius: 0 0 var(--border-radius) var(--border-radius) !important;
   }
 }
@@ -1504,6 +1492,11 @@
   padding: 15px;
   border-radius: 10px;
   margin-bottom: 20px;
+}
+
+:where(.main-content) .status-info {
+  flex: 1;
+  min-width: 0;
 }
 
 :where(.main-content) .status-card.enabled {

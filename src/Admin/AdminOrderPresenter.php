@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KnotholeDisk\Admin;
 
+use KnotholeDisk\Billing\PaymentType;
 use KnotholeDisk\Billing\ShopFormatter;
 
 final class AdminOrderPresenter
@@ -13,6 +14,7 @@ final class AdminOrderPresenter
         'pending_payment' => '待支付',
         'paid' => '已完成',
         'rejected' => '未通过',
+        'cancelled' => '已取消',
     ];
 
     private const FILE_ORDER_FILTER_LABELS = [
@@ -62,6 +64,24 @@ final class AdminOrderPresenter
         return ['filters' => $this->filters('withdrawals.php', self::WITHDRAWAL_FILTER_LABELS, $status), 'rows' => $items];
     }
 
+    private function paymentTypeLabel(string $paymentType): string
+    {
+        return match ($paymentType) {
+            PaymentType::DELAY->value => '人工审核',
+            PaymentType::WALLET->value => '钱包支付',
+            PaymentType::EPAY->value => '易支付',
+            default => $paymentType !== '' ? $paymentType : '—',
+        };
+    }
+
+    private function paymentMethodLabel(string $paymentType, string $paymentMethod): string
+    {
+        if ($paymentType === PaymentType::WALLET->value) {
+            return '钱包余额';
+        }
+        return (string) (ShopFormatter::paymentLabels()[$paymentMethod] ?? '');
+    }
+
     private function filters(string $baseHref, array $labels, string $status): array
     {
         $filters = [['label' => '全部', 'href' => $baseHref, 'active' => $status === '']];
@@ -74,8 +94,11 @@ final class AdminOrderPresenter
     private function orderRow(array $row): array
     {
         $status = (string) ($row['status'] ?? '');
+        $paymentType = (string) ($row['payment_type'] ?? '');
         $paymentMethod = (string) ($row['payment_method'] ?? '');
         $rejectReason = $row['reject_reason'] ?? '';
+        $paymentTypeLabel = $this->paymentTypeLabel($paymentType);
+        $paymentMethodLabel = $this->paymentMethodLabel($paymentType, $paymentMethod);
         return [
             'id' => (int) ($row['id'] ?? 0),
             'orderNo' => (string) ($row['order_no'] ?? ''),
@@ -83,8 +106,8 @@ final class AdminOrderPresenter
             'username' => (string) ($row['username'] ?? ''),
             'productTitle' => (string) ($row['product_title'] ?? ''),
             'amountText' => number_format((float) ($row['amount'] ?? 0), 2),
-            'paymentTypeLabel' => (string) ($row['payment_type'] ?? '') === 'delay' ? '人工审核' : '易支付',
-            'paymentMethodLabel' => (string) (ShopFormatter::paymentLabels()[$paymentMethod] ?? ''),
+            'paymentTypeLabel' => $paymentTypeLabel,
+            'paymentMethodLabel' => $paymentMethodLabel,
             'statusKey' => $status,
             'statusLabel' => ShopFormatter::orderStatusLabel($status),
             'rejectReason' => !empty($rejectReason) ? (string) $rejectReason : null,
@@ -113,6 +136,8 @@ final class AdminOrderPresenter
         $email = $row['email'] ?? '';
         $reviewedBy = $row['reviewed_by'] ?? '';
         $rejectReason = $row['reject_reason'] ?? '';
+        $paymentMethodLabel = $this->paymentMethodLabel($paymentType, $paymentMethod);
+        $paymentLabel = $this->paymentTypeLabel($paymentType) . ($paymentMethodLabel !== '' ? ' / ' . $paymentMethodLabel : '');
         $actions = $status === 'pending_review' && $paymentType === 'delay'
             ? $this->reviewActions(
                 (int) ($row['id'] ?? 0),
@@ -134,7 +159,7 @@ final class AdminOrderPresenter
             'buyerDisplayName' => $nickname ?: ($username ?: '访客'),
             'email' => !empty($email) ? (string) $email : null,
             'amountText' => number_format((float) ($row['amount'] ?? 0), 2),
-            'paymentLabel' => $paymentType . ($paymentMethod !== '' ? ' / ' . $paymentMethod : ''),
+            'paymentLabel' => $paymentLabel,
             'statusKey' => $status,
             'statusLabel' => ShopFormatter::orderStatusLabel($status),
             'rejectReason' => !empty($rejectReason) ? (string) $rejectReason : null,

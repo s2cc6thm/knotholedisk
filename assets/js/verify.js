@@ -2,6 +2,13 @@
     'use strict';
 
     const KD = window.KD = window.KD || {};
+    const clearNode = typeof KD.clearNode === 'function'
+        ? KD.clearNode
+        : function (node) {
+            while (node.firstChild) {
+                node.removeChild(node.firstChild);
+            }
+        };
 
     const scriptPromises = {};
 
@@ -151,7 +158,7 @@
                         instance.destroy();
                     }
                 } catch (e) {}
-                KD.clearNode(holder);
+                clearNode(holder);
             };
             if (typeof instance.onReady === 'function') {
                 instance.onReady(function () {
@@ -223,7 +230,7 @@
                     instance.hide();
                 }
             } catch (e) {}
-            KD.clearNode(holder);
+            clearNode(holder);
         };
         if (instance && typeof instance.on === 'function') {
             instance.on('ready', function () {
@@ -245,7 +252,7 @@
     }
 
     window.KD.verify = {
-        clearNode: KD.clearNode,
+        clearNode: clearNode,
         isEnabled: isEnabled,
         loadScript: loadScript,
         render: render

@@ -56,9 +56,7 @@
         'create-folder': function () { KD.disk.createFolderFromDialog(); },
         'transfer': function () { KD.disk.openTransferFromDialog(); },
         'close-add-dialog': function () { KD.disk.closeAddFileDialog(); },
-        'close-manage-dialog': function () { KD.disk.closeManageDialog(); },
-        'selector-root': function () { KD.folderSelector.loadSelectorFolder(0); },
-        'selector-parent': function () { KD.folderSelector.loadSelectorFolder(KD.disk.state.fsCurrentParentId || 0); }
+        'close-manage-dialog': function () { KD.disk.closeManageDialog(); }
     };
 
     document.addEventListener('click', function (event) {

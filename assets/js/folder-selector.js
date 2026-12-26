@@ -4,14 +4,6 @@
     const KD = window.KD = window.KD || {};
     let activeLayer = null;
 
-    function getEndpoint() {
-        return KD.folderSelectorEndpoint || 'ajax.php';
-    }
-
-    function getButtonClass() {
-        return KD.folderSelectorButtonClass || 'cb-btn cb-btn-alt-secondary cb-btn-sm';
-    }
-
     function renderTree(folderId, folders, buttonClass) {
         const currentId = KD.escapeAttr(folderId);
         let html = '<div class="folder-tree-item" data-folder-id="' + currentId + '">' +
@@ -29,14 +21,6 @@
             });
         }
         return html;
-    }
-
-    function setParentId(parentId) {
-        if (KD.disk && typeof KD.disk.setSelectorParentId === 'function') {
-            KD.disk.setSelectorParentId(parentId);
-            return;
-        }
-        KD.folderSelectorParentId = parentId;
     }
 
     function layerContent() {
@@ -58,26 +42,6 @@
         return { pathStr: pathStr, parentId: parentId };
     }
 
-    function loadSelectorFolder(folderId, endpoint, buttonClass) {
-        const targetEndpoint = endpoint || getEndpoint();
-        const targetButtonClass = buttonClass || getButtonClass();
-        const $container = layerContent();
-        const $tree = $container.find('#fs-tree');
-        $tree.html('<div class="fs-tree-loading"><i class="fa fa-spinner fa-spin"></i> 加载中...</div>');
-        KD.getJson(targetEndpoint, { act: 'list', parent_id: folderId }).done(function (res) {
-            if (Number(res.code) !== 0) {
-                $tree.html('<div class="text-danger">加载失败</div>');
-                return;
-            }
-            const parsed = parsePath(res);
-            setParentId(parsed.parentId);
-            $container.find('#fs-current-path').text(parsed.pathStr);
-            $tree.html(renderTree(folderId, res.folders, targetButtonClass));
-        }).fail(function () {
-            $tree.html('<div class="text-danger">加载失败</div>');
-        });
-    }
-
     function selectItem(folderId, element) {
         layerContent().find('.folder-tree-item').removeClass('selected');
         $(element).addClass('selected');
@@ -86,8 +50,6 @@
     function open(options, callback) {
         const endpoint = options.endpoint || 'ajax.php';
         const buttonClass = options.buttonClass || 'cb-btn cb-btn-alt-secondary cb-btn-sm';
-        KD.folderSelectorEndpoint = endpoint;
-        KD.folderSelectorButtonClass = buttonClass;
         let selectedFolderId = null;
         let currentParentId = 0;
 
@@ -100,7 +62,6 @@
                 }
                 const parsed = parsePath(res);
                 currentParentId = parsed.parentId;
-                setParentId(currentParentId);
                 $scope.find('#fs-current-path').text(parsed.pathStr);
                 $scope.find('#fs-tree').html(renderTree(folderId, res.folders, buttonClass));
             }).fail(function () {
@@ -155,7 +116,6 @@
 
     KD.folderSelector = {
         open: open,
-        loadSelectorFolder: loadSelectorFolder,
         selectItem: selectItem
     };
 })(window, document, window.jQuery);

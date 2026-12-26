@@ -6,6 +6,7 @@ namespace KnotholeDisk\Http\Web;
 
 use KnotholeDisk\File\FileFormatter;
 use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\SitePath;
 use KnotholeDisk\Support\View;
 use KnotholeDisk\User\TrafficAccessType;
 
@@ -62,6 +63,7 @@ final class ViewController extends AbstractFileStreamController
             'action' => '',
             'hiddenFields' => ['hash' => $hash],
             'showError' => $pwd !== null,
+            'assetPrefix' => SitePath::assetPrefix(),
         ]);
         return Response::html($html, 403);
     }

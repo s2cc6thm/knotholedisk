@@ -75,6 +75,9 @@
         overlay.classList.remove('show');
     }
     document.addEventListener('click', function (event) {
+        if (event.target instanceof Element && event.target.closest('form[data-confirm]')) {
+            return;
+        }
         const target = event.target instanceof Element ? event.target.closest('[data-confirm]') : null;
         if (!target) {
             return;

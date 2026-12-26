@@ -444,6 +444,25 @@
   color: #999;
 }
 
+.disk-table tbody tr.loading-row td {
+  padding: 0;
+  border-bottom: none;
+}
+
+@keyframes newItemHighlight {
+  0% {
+    background-color: #dbf7f4;
+  }
+
+  100% {
+    background-color: transparent;
+  }
+}
+
+#drive-ui-v2 .disk-table tbody tr.new-item-highlight {
+  animation: newItemHighlight 1.6s ease-out;
+}
+
 .empty-state i {
   font-size: 60px;
   color: #ddd;

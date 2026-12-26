@@ -6,6 +6,7 @@ use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $flash = (string) ($data['flash'] ?? '');
+    $flashType = (string) ($data['flashType'] ?? 'info');
     $csrf = (string) ($data['csrf'] ?? '');
     $settings = is_array($data['paySettings'] ?? null) ? $data['paySettings'] : [];
     $methods = is_array($data['paymentMethods'] ?? null) ? $data['paymentMethods'] : [];
@@ -17,7 +18,7 @@ return static function (array $data): void {
             <h1>支付配置</h1>
         </div>
     </div>
-    <?php if ($flash !== ''): ?><div class="alert alert-info"><?= View::e($flash) ?></div><?php endif; ?>
+    <?php if ($flash !== ''): ?><div class="alert <?= $flashType === 'error' ? 'alert-danger' : ($flashType === 'success' ? 'alert-success' : 'alert-info') ?>"><?= View::e($flash) ?></div><?php endif; ?>
     <form method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
         <section class="admin-panel payment-block">

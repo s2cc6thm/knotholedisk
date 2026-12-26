@@ -113,7 +113,6 @@ final class FileDelayPaymentController extends Controller
         return Response::html(View::htmlPageForContext($this->ctx, 'pages/file_delay_payment', [
             'title' => '人工支付 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => ['shop.css'],
-            'bodyClassExtra' => 'delay-payment-page',
             'order' => $order->toArray(),
             'labels' => $labels,
             'method' => $method,

@@ -796,3 +796,43 @@
     background: #e0f2fe;
     color: #014f77;
 }
+
+.folder-tree-item.selected {
+    background: #e0f2fe;
+    color: #014f77;
+    font-weight: 600;
+}
+
+.folder-tree-container {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.fs-tree-loading {
+    text-align: center;
+    padding: 10px;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.file-modal-body {
+    padding: 20px;
+}
+
+.file-modal-label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cb-text, #3e444a);
+}
+
+.file-modal-help {
+    margin: 8px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--cb-muted, #6c757d);
+}

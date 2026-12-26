@@ -38,18 +38,11 @@
 
     const state = {
         currentFolderId: 0,
-        currentRightClickItem: null,
-        fsCurrentFolderId: 0,
-        fsCurrentParentId: 0,
-        fsSelectedFolderId: null
+        currentRightClickItem: null
     };
 
     function setCurrentFolderId(id) {
         state.currentFolderId = id;
-    }
-
-    function setSelectorParentId(id) {
-        state.fsCurrentParentId = id;
     }
 
     function getCsrfToken() {
@@ -123,7 +116,6 @@
     KD.disk = {
         state: state,
         setCurrentFolderId: setCurrentFolderId,
-        setSelectorParentId: setSelectorParentId,
         getCsrfToken: getCsrfToken,
         escapeHtml: KD.escapeHtml,
         escapeAttr: KD.escapeAttr,
