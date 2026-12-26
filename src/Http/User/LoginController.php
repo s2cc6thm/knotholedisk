@@ -107,7 +107,7 @@ final class LoginController extends Controller
             'quickRegister' => $quickRegister,
             'verifyConfig' => Security::humanVerifyClientConfig(),
             'pageCss' => ['auth-split.css', 'verify.css'],
-            'pageJs' => ['user/page-data.js', 'verify/providers.js', 'verify/widget.js', 'login.js'],
+            'pageJs' => ['page-data.js', 'verify.js', 'login.js'],
             'cdnJs' => ['layer_js'],
         ]));
     }

@@ -14,19 +14,18 @@ final class HomeController extends Controller
     {
         $request = $this->ctx->request;
         if ($request->queryString('m') === 'mine') {
-            return Response::redirect('tour/index.php');
+            return Response::redirect('guest.php');
         }
 
         $conf = $this->ctx->conf;
         $summary = ($this->ctx->services()->file()->fileStats())->publicSummary();
-        $announcement = trim((string) ($conf['gonggao'] ?? ''));
+        $announcement = trim((string) ($conf['home_notice'] ?? ''));
 
         $pageCss = ['index.css'];
         $pageJs = ['index.js'];
         if ($announcement !== '') {
             $pageCss[] = 'announcement.css';
             $pageJs[] = 'announcement.js';
-            $pageJs[] = 'announcement-boot.js';
         }
 
         return Response::html(View::htmlPageForContext($this->ctx, 'pages/index', [

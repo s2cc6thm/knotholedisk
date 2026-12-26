@@ -102,8 +102,8 @@ final class FilePagePresenter
             'ubbCode' => $ubbCode,
             'officeUrl' => $officeUrl,
             'playerConfig' => $playerConfig,
-            'managerReturnUrl' => $isLoggedIn ? 'user/disk.php' : 'tour/index.php',
-            'ggFile' => (string) ($conf['gg_file'] ?? ''),
+            'managerReturnUrl' => $isLoggedIn ? 'user/disk.php' : 'guest.php',
+            'ggFile' => (string) ($conf['file_notice'] ?? ''),
         ];
     }
 
@@ -176,16 +176,12 @@ final class FilePagePresenter
                 $cdnJs[] = 'flv_js';
             }
         }
-        $pageJs = ['qrcode.min.js', 'file-tabs.js'];
-        if ($viewType === FileViewType::VIDEO->value && $block === 0) {
-            $pageJs[] = 'ckplayer.min.js';
-        }
+        $pageJs = ['qrcode.min.js'];
         if ($playerEnabled) {
             $pageJs[] = 'player.js';
         }
         $pageJs[] = 'folder-selector.js';
         $pageJs[] = 'file.js';
-        $pageJs[] = 'pages/file-detail.js';
         return [$cdnJs, $cdnCss, $pageJs, $plug];
     }
 }

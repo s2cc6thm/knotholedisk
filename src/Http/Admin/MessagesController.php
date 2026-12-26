@@ -70,8 +70,8 @@ final class MessagesController extends Controller
         $conversations = $service->conversations();
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/messages', [
             'title' => '用户消息',
-            'pageCss' => ['admin-messages.css'],
-            'pageJs' => ['messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/app.js', 'admin-messages/core.js'],
+            'pageCss' => ['admin/messages.css'],
+            'pageJs' => ['messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/app.js', 'admin/messages.js'],
             'csrf' => $csrf,
             'flash' => $flash,
             'listItems' => $service->listPayload($conversations),

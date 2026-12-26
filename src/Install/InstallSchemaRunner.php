@@ -82,8 +82,7 @@ final class InstallSchemaRunner
             ['admin_pwd', password_hash('123456', PASSWORD_BCRYPT, ['cost' => 12])],
             ['syskey', bin2hex(random_bytes(16))],
             ['recycle_cron_token', bin2hex(random_bytes(32))],
-            ['version', defined('DB_VERSION') ? (string) DB_VERSION : ''],
-            ['build', date('Y-m-d')],
+            ['version', '1.0.0'],
         ] as $row) {
             try {
                 $stmt ??= $pdo->prepare('INSERT INTO kd_config (k, v) VALUES (:k, :v)');

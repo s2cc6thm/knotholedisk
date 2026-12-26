@@ -58,8 +58,7 @@ final class IpbanController extends Controller
         $data = $service->pageData(AdminIpBanQuery::fromRequest($request));
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/ipban', array_merge($data, [
             'title' => 'IP封禁管理',
-            'pageCss' => ['admin-pages/common.css'],
-            'pageJs' => ['admin-ipban.js'],
+            'pageJs' => ['admin/ipban.js'],
             'csrf' => $csrf,
         ])));
     }

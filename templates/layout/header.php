@@ -40,19 +40,9 @@ return static function (array $data): void {
   <?php foreach ($cdnCss as $cdnKey): ?>
   <link href="<?= View::e(Asset::cdn((string) $cdnKey)) ?>" rel="stylesheet">
   <?php endforeach; ?>
-  <link href="<?= View::e(Asset::url('css/base/reset.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/base/components.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/base/responsive.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/base/utilities.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/ol-ui/layout.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/ol-ui/controls.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/app.css', $assetPrefix)) ?>" rel="stylesheet">
   <link href="<?= View::e(Asset::url('css/layer-theme.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/tokens.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/layout.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/components.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/controls.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/dark.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/responsive.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/dark.css', $assetPrefix)) ?>" rel="stylesheet">
   <?php if ($isInboxActive === 'active'): ?>
   <link href="<?= View::e(Asset::url('css/verify.css', $assetPrefix)) ?>" rel="stylesheet">
   <?php endif; ?>
@@ -77,7 +67,7 @@ return static function (array $data): void {
           <a class="<?= View::e($nav['isHomeActive'] ?? '') ?>" href="<?= View::e($siteHome) ?>">首页</a>
           <a class="<?= View::e($nav['isSquareActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>square.php">文件广场</a>
           <?php if (!Auth::isUser()): ?>
-          <a class="<?= View::e($nav['isTourActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>tour/index.php">游客中心</a>
+          <a class="<?= View::e($nav['isGuestActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>guest.php">游客中心</a>
           <?php else: ?>
           <a class="<?= View::e($nav['isDiskActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>user/disk.php">我的网盘</a>
           <a class="<?= View::e($nav['isSharesActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>user/shares.php">我的分享</a>
@@ -133,7 +123,7 @@ return static function (array $data): void {
       <a class="<?= View::e($nav['isHomeActive'] ?? '') ?>" href="<?= View::e($siteHome) ?>"><i class="fa fa-home"></i><span>首页</span></a>
       <a class="<?= View::e($nav['isSquareActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>square.php"><i class="fa fa-th-large"></i><span>文件广场</span></a>
       <?php if (!Auth::isUser()): ?>
-      <a class="<?= View::e($nav['isTourActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>tour/index.php"><i class="fa fa-folder-open-o"></i><span>游客中心</span></a>
+      <a class="<?= View::e($nav['isGuestActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>guest.php"><i class="fa fa-folder-open-o"></i><span>游客中心</span></a>
       <?php if (!empty($conf['userlogin'])): ?>
       <a class="<?= View::e($nav['isAuthEntryActive'] ?? '') ?>" href="<?= View::e($sitePrefix) ?>user/login.php"><i class="fa fa-sign-in"></i><span>登录</span></a>
       <a href="<?= View::e($sitePrefix) ?>user/register.php"><i class="fa fa-user-plus"></i><span>注册</span></a>

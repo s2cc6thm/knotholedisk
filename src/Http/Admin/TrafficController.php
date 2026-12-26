@@ -18,8 +18,8 @@ final class TrafficController extends Controller
         $service = $this->ctx->services()->admin()->trafficAdmin();
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/traffic', array_merge($service->pageData($days), [
             'title' => '流量监控',
-            'pageCss' => ['admin-pages/traffic.css'],
-            'pageJs' => ['admin-traffic.js'],
+            'pageCss' => ['admin/pages.css'],
+            'pageJs' => ['admin/traffic.js'],
             'cdnJs' => ['chart_js'],
         ])));
     }

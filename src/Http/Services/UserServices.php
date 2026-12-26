@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KnotholeDisk\Http\Services;
 
-use KnotholeDisk\File\GuestTourRepository;
+use KnotholeDisk\File\GuestFileRepository;
 use KnotholeDisk\Http\ApplicationContext;
 use KnotholeDisk\User\QuotaService;
 use KnotholeDisk\User\UserCenterPageService;
@@ -27,7 +27,7 @@ final class UserServices
     private ?UserOAuthService $userOAuth = null;
     private ?UserRegistrationService $userRegistration = null;
     private ?UserWalletService $userWallet = null;
-    private ?GuestTourRepository $guestTour = null;
+    private ?GuestFileRepository $guestFiles = null;
     private ?WebDavAccountService $webDavAccounts = null;
 
     public function __construct(private ApplicationContext $ctx)
@@ -96,9 +96,9 @@ final class UserServices
         return $this->userWallet ??= new UserWalletService($this->ctx->db, $this->ctx->conf);
     }
 
-    public function guestTour(): GuestTourRepository
+    public function guestFiles(): GuestFileRepository
     {
-        return $this->guestTour ??= new GuestTourRepository($this->ctx->db);
+        return $this->guestFiles ??= new GuestFileRepository($this->ctx->db);
     }
 
     public function webDavAccounts(): WebDavAccountService

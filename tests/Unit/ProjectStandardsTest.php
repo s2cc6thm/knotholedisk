@@ -18,13 +18,7 @@ final class ProjectStandardsTest extends TestCase
         'storage',
         'file',
         'private_uploads',
-        'includes/Qcloud',
-        'includes/Obs',
-        'includes/OSS',
-        'includes/Qiniu',
-        'includes/Upyun',
-        'includes/vendor',
-        'docs',
+        'SDK',
     ];
 
     private const SKIP_FILES = [
@@ -34,10 +28,7 @@ final class ProjectStandardsTest extends TestCase
     ];
 
     private const VENDOR_ASSETS = [
-        'ckplayer.css',
         'layer-theme.css',
-        'bootstrap-table.css',
-        'ckplayer.min.js',
         'qrcode.min.js',
         'spark-md5.min.js',
     ];
@@ -289,6 +280,28 @@ final class ProjectStandardsTest extends TestCase
             }
         }
         $this->assertSame([], array_slice($violations, 0, 50), implode("\n", array_slice($violations, 0, 50)));
+    }
+
+    public function testLegacyDirectoriesFilesAndIdentifiersAreAbsent(): void
+    {
+        $root = dirname(__DIR__, 2);
+        foreach (['includes', 'tour', 'docs'] as $directory) {
+            $this->assertDirectoryDoesNotExist($root . '/' . $directory, $directory . ' must remain removed');
+        }
+        foreach (['index.html', 'redeem.php', 'admin/file-view.php', 'admin/traffic_reset_diagnostic.php'] as $file) {
+            $this->assertFileDoesNotExist($root . '/' . $file, $file . ' must remain removed');
+        }
+        $legacyTokens = ['RainbowDrive', '!@#%!s!0', 'gonggao', 'gg_file', 'tongji', 'tour_notice'];
+        $violations = [];
+        foreach ($this->collect('php') as $relative => $path) {
+            $content = (string) file_get_contents($path);
+            foreach ($legacyTokens as $token) {
+                if (str_contains($content, $token)) {
+                    $violations[] = $relative . ': legacy identifier ' . $token;
+                }
+            }
+        }
+        $this->assertSame([], $violations);
     }
 
     private function assertCleanWhitespace(string $relative, array $lines, array &$violations): void

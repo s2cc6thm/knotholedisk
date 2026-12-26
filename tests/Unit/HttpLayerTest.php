@@ -212,11 +212,13 @@ final class HttpLayerTest extends TestCase
         $unknownResponse = $unknown->handle();
         $this->assertSame(-4, json_decode($unknownResponse->body(), true)['code']);
 
-        $writeOnGet = new \KnotholeDisk\Http\Web\AjaxController(
-            $this->makeContext($this->makeRequest(['act' => 'deleteFile']))
-        );
-        $writeResponse = $writeOnGet->handle();
-        $this->assertSame('仅支持 POST 请求', json_decode($writeResponse->body(), true)['msg']);
+        foreach (['delete_file', 'set_file_price'] as $act) {
+            $writeOnGet = new \KnotholeDisk\Http\Web\AjaxController(
+                $this->makeContext($this->makeRequest(['act' => $act]))
+            );
+            $writeResponse = $writeOnGet->handle();
+            $this->assertSame('仅支持 POST 请求', json_decode($writeResponse->body(), true)['msg']);
+        }
     }
 
     public function testSortItemsUsesPostCsrfAndLoginGuards(): void
@@ -324,7 +326,7 @@ final class HttpLayerTest extends TestCase
     {
         foreach ([
             new \KnotholeDisk\Http\User\LoginController($this->makeContext($this->makeRequest(), null, [])),
-            new \KnotholeDisk\Http\Web\RedeemController($this->makeContext($this->makeRequest(), null, [])),
+            new \KnotholeDisk\Http\User\RegisterController($this->makeContext($this->makeRequest(), null, [])),
         ] as $controller) {
             $response = $controller->handle();
             $this->assertSame(200, $response->status());

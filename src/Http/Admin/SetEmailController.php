@@ -45,8 +45,8 @@ final class SetEmailController extends Controller
         }
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/set_email', [
             'title' => '邮箱配置 - 树洞网盘管理中心',
-            'pageCss' => ['admin-email.css'],
-            'pageJs' => ['admin-set-email.js'],
+            'pageCss' => ['admin/settings.css'],
+            'pageJs' => ['admin/settings.js'],
             'csrf' => $csrf,
             'config' => $service->ensureConfig()->toArray(),
             'stats' => $service->stats(),

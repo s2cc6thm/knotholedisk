@@ -50,7 +50,7 @@ final class RegisterController extends Controller
             'emailEnabled' => $service->emailEnabled(),
             'verifyConfig' => Security::humanVerifyClientConfig(),
             'pageCss' => ['auth-split.css', 'verify.css'],
-            'pageJs' => ['user/page-data.js', 'verify/providers.js', 'verify/widget.js', 'register.js'],
+            'pageJs' => ['page-data.js', 'verify.js', 'register.js'],
             'cdnJs' => ['layer_js'],
         ]));
     }

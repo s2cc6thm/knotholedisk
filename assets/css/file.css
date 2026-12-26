@@ -136,6 +136,14 @@
   overflow: hidden;
 }
 
+.fv-video-wrap .video-player {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  object-fit: contain;
+}
+
 .file-tabs {
   display: flex;
   flex-direction: row;

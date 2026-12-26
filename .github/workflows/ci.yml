@@ -30,12 +30,7 @@ jobs:
         run: |
           find . \
             -path ./vendor -prune -o \
-            -path ./includes/OSS -prune -o \
-            -path ./includes/Qcloud -prune -o \
-            -path ./includes/Obs -prune -o \
-            -path ./includes/Qiniu -prune -o \
-            -path ./includes/Upyun -prune -o \
-            -path ./includes/vendor -prune -o \
+            -path ./SDK -prune -o \
             -name '*.php' -print0 | xargs -0 -n1 php -l
 
       - name: JavaScript syntax check

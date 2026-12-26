@@ -150,7 +150,7 @@ final class FilePaymentService
             'type' => $order->paymentMethod,
             'out_trade_no' => $order->orderNo,
             'notify_url' => $base . 'pay/file_notify.php',
-            'return_url' => $base . 'file_pay.php?hash=' . rawurlencode($hash),
+            'return_url' => $base . 'pay/file_pay.php?hash=' . rawurlencode($hash),
             'name' => '付费文件',
             'money' => number_format($order->amount, 2, '.', ''),
         ];

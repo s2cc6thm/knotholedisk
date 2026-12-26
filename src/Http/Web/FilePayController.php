@@ -35,7 +35,7 @@ final class FilePayController extends Controller
 
         $payments = $this->ctx->services()->file()->filePayment();
         if (!FilePaymentPolicy::isRequired($file) || $payments->hasAccess($file, $uid)) {
-            return Response::redirect('file.php?hash=' . rawurlencode($file->hash));
+            return Response::redirect('../file.php?hash=' . rawurlencode($file->hash));
         }
 
         $shop = $this->ctx->services()->billing()->shopHelper();

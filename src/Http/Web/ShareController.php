@@ -116,7 +116,7 @@ final class ShareController extends Controller
         }
         $payments = $this->ctx->services()->file()->filePayment();
         if ($pwdVerified && FilePaymentPolicy::isRequired($row) && !$payments->hasAccess($row, $uid)) {
-            return Response::redirect('file_pay.php?hash=' . rawurlencode((string) $row->hash));
+            return Response::redirect('pay/file_pay.php?hash=' . rawurlencode((string) $row->hash));
         }
         if ($pwdVerified && !$isOwner) {
             ($this->ctx->services()->file()->filePages())->incrementShareCount(intval($row->id));

@@ -77,12 +77,7 @@ final class WebDavPageController extends Controller
         $webdavUrl = (Http::isHttps() ? 'https://' : 'http://') . (string) $request->server('HTTP_HOST', '') . '/webdav/';
         return Response::html(View::htmlPageForContext($this->ctx, 'user/webdav', [
             'title' => 'WebDAV 同步 - ' . (string) ($conf['title'] ?? ''),
-            'pageCss' => [
-                'user-center/dashboard.css',
-                'user-center/sections.css',
-                'user-center/security.css',
-                'webdav.css',
-            ],
+            'pageCss' => ['user-center.css', 'webdav.css'],
             'pageJs' => ['webdav.js'],
             'accounts' => $accounts,
             'folderOptions' => $service->folderOptions(),

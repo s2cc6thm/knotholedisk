@@ -78,13 +78,12 @@ final class SquareController extends Controller
             'lastUrl' => $page < $pages ? 'square.php?page=' . $pages . $linkQuery : '',
         ];
 
-        $announcement = trim((string) ($conf['gonggao'] ?? ''));
+        $announcement = trim((string) ($conf['home_notice'] ?? ''));
         $pageCss = ['square.css'];
         $pageJs = [];
         if ($announcement !== '') {
             $pageCss[] = 'announcement.css';
             $pageJs[] = 'announcement.js';
-            $pageJs[] = 'announcement-boot.js';
         }
         $fromMine = $request->hasQuery('m');
 

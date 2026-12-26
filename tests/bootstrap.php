@@ -16,7 +16,7 @@ if (!defined('ROOT')) {
     define('ROOT', dirname(__DIR__) . '/');
 }
 if (!defined('SDK_ROOT')) {
-    define('SDK_ROOT', ROOT . 'includes/');
+    define('SDK_ROOT', ROOT . 'SDK/');
 }
 if (!defined('APP_BOOTED')) {
     define('APP_BOOTED', true);

@@ -77,7 +77,7 @@ abstract class AbstractFileStreamController extends Controller
 
         $payments = $this->ctx->services()->file()->filePayment();
         if (FilePaymentPolicy::isRequired($row) && !$payments->hasAccess($row, $this->ctx->uid())) {
-            return Response::redirect('file_pay.php?hash=' . rawurlencode($row->hash));
+            return Response::redirect('pay/file_pay.php?hash=' . rawurlencode($row->hash));
         }
 
         $stor = $this->ctx->stor;

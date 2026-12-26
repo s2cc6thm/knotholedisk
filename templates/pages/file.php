@@ -47,7 +47,7 @@ return static function (array $data): void {
     $playerConfig = is_array($data['playerConfig'] ?? null) ? $data['playerConfig'] : null;
     $ggFile = (string) ($data['ggFile'] ?? '');
     $detailConfig = [
-        'managerReturnUrl' => (string) ($data['managerReturnUrl'] ?? 'tour/index.php'),
+        'managerReturnUrl' => (string) ($data['managerReturnUrl'] ?? 'guest.php'),
         'payPrice' => (string) ($data['payPrice'] ?? '0.00'),
         'qrText' => (string) ($data['thisUrl'] ?? ''),
     ];

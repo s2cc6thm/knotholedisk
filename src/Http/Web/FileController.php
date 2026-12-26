@@ -70,7 +70,7 @@ final class FileController extends Controller
 
         $payments = $services->file()->filePayment();
         if (FilePaymentPolicy::isRequired($row) && !$payments->hasAccess($row, $uid)) {
-            return Response::redirect('file_pay.php?hash=' . rawurlencode($row->hash));
+            return Response::redirect('pay/file_pay.php?hash=' . rawurlencode($row->hash));
         }
 
         if ($row->hasPassword() && !$isShareOwner) {

@@ -13,7 +13,6 @@ final class DomainDependencyTest extends TestCase
 {
     private const ROOT_BOUNDARIES = [
         'src/Admin/PaymentAdminService.php',
-        'src/Admin/TrafficResetDiagnosticService.php',
         'src/Admin/UpdateAdminService.php',
         'src/Api/CloudApiWallet.php',
         'src/Billing/WithdrawQrService.php',

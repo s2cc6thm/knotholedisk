@@ -54,12 +54,8 @@ return static function (array $data): void {
   <title><?= View::e($pageTitle) ?></title>
   <script src="<?= View::e(Asset::url('js/install.js', $assetPrefix)) ?>"></script>
   <link href="<?= View::e(Asset::cdn('font_awesome_css')) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/tokens.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/layout.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/components.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/controls.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/dark.css', $assetPrefix)) ?>" rel="stylesheet">
-  <link href="<?= View::e(Asset::url('css/theme/responsive.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/app.css', $assetPrefix)) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/dark.css', $assetPrefix)) ?>" rel="stylesheet">
   <link href="<?= View::e(Asset::url('css/install.css', $assetPrefix)) ?>" rel="stylesheet">
 </head>
 <body class="is-install">

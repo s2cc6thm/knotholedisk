@@ -25,7 +25,7 @@ return static function (array $data): void {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= View::e($title) ?></title>
     <link rel="stylesheet" href="<?= View::e(Asset::cdn('font_awesome_css')) ?>">
-    <link rel="stylesheet" href="<?= View::e(Asset::url('css/api_doc.css', 'assets/')) ?>">
+    <link rel="stylesheet" href="<?= View::e(Asset::url('css/doc.css', 'assets/')) ?>">
 </head>
 <body>
 <div class="api-doc-wrapper">
@@ -190,7 +190,7 @@ return static function (array $data): void {
         </main>
     </div>
 </div>
-<script src="<?= View::e(Asset::url('js/api_doc.js', 'assets/')) ?>"></script>
+<script src="<?= View::e(Asset::url('js/doc.js', 'assets/')) ?>"></script>
 </body>
 </html>
 <?php

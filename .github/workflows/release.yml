@@ -34,7 +34,6 @@ jobs:
             --exclude='install/install.lock' \
             --exclude='private_uploads/' \
             --exclude='file/' \
-            --exclude='includes/cache/' \
             --exclude='notice.json' \
             --exclude='LICENSE' \
             --exclude='README.md' \
@@ -66,12 +65,12 @@ jobs:
           <?php
           declare(strict_types=1);
           require_once __DIR__ . '/src/Support/Psr4Autoloader.php';
-          $loader = new \RainbowDrive\Support\Psr4Autoloader();
-          $loader->addNamespace('RainbowDrive\\', __DIR__ . '/src');
+          $loader = new \KnotholeDisk\Support\Psr4Autoloader();
+          $loader->addNamespace('KnotholeDisk\\', __DIR__ . '/src');
           $loader->register();
 
-          use RainbowDrive\Update\ManifestSigner;
-          use RainbowDrive\Update\UpdateConfig;
+          use KnotholeDisk\Update\ManifestSigner;
+          use KnotholeDisk\Update\UpdateConfig;
 
           $tag = trim((string) getenv('RELEASE_TAG'));
           $zipPath = trim((string) getenv('ASSET_PATH'));
@@ -79,7 +78,7 @@ jobs:
           $privateKey = trim((string) getenv('UPDATE_SIGNING_PRIVATE_KEY'));
           $notes = trim((string) file_get_contents('/tmp/release-notes.txt'));
 
-          $versionSource = (string) file_get_contents(__DIR__ . '/includes/version.php');
+          $versionSource = (string) file_get_contents(__DIR__ . '/config/version.php');
           preg_match("/define\(\s*'APP_VERSION'\s*,\s*'([^']+)'\s*\)/", $versionSource, $verMatch);
           preg_match("/define\(\s*'VERSION_CODE'\s*,\s*(\d+)\s*\)/", $versionSource, $codeMatch);
           $versionName = trim((string) ($verMatch[1] ?? ''));
@@ -98,7 +97,7 @@ jobs:
               'version_code' => $versionCode,
               'tag' => $tag,
               'published_at' => gmdate('c'),
-              'min_php' => '8.0.0',
+              'min_php' => '8.1.0',
               'changelog' => $notes,
               'release_url' => "https://github.com/{$repo}/releases/tag/{$tag}",
               'asset' => [
@@ -111,7 +110,7 @@ jobs:
           ];
 
           $signed = ManifestSigner::sign($manifest, $privateKey);
-          require_once __DIR__ . '/includes/update_config.php';
+          require_once __DIR__ . '/config/update.php';
           $err = null;
           if (!ManifestSigner::verify($signed, UpdateConfig::manifestPublicKey(), $err)) {
               fwrite(STDERR, "Self-verification failed: {$err}\n");

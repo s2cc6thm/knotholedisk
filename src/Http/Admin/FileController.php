@@ -35,8 +35,8 @@ final class FileController extends Controller
         $data = $service->pageData(AdminFileQuery::fromRequest($request));
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/file', array_merge($data, [
             'title' => '文件管理',
-            'pageCss' => ['pages/admin-file.css'],
-            'pageJs' => ['admin-file.js', 'pages/admin-file-page.js'],
+            'pageCss' => ['admin/pages.css'],
+            'pageJs' => ['admin/file.js'],
             'csrf' => $csrfToken,
         ])));
     }

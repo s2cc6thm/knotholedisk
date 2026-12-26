@@ -33,31 +33,24 @@ return static function (array $data): void {
   <?php if ($isAudio): ?>
   <link rel="stylesheet" href="<?= View::e(Asset::cdn('aplayer_css')) ?>">
   <?php endif; ?>
-  <?php if ($isVideo): ?>
-  <link rel="stylesheet" href="<?= View::e(Asset::url('css/ckplayer.css', 'assets/')) ?>">
-  <?php endif; ?>
   <link rel="stylesheet" href="<?= View::e(Asset::url('css/player.css', 'assets/')) ?>">
-  <script src="<?= View::e(Asset::cdn('jquery_js')) ?>"></script>
 </head>
 <body>
 <div id="preview" class="player-preview">
   <?php if ($isAudio): ?>
   <div id="aplayer"></div>
   <?php elseif ($isVideo): ?>
-  <div class="videoplayer"></div>
+  <video id="videoPlayer" class="video-player" controls playsinline preload="metadata"></video>
   <?php endif; ?>
 </div>
 <script type="application/json" id="player-config"><?= json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <?php if ($isAudio): ?>
 <script src="<?= View::e(Asset::cdn('aplayer_js')) ?>"></script>
 <?php endif; ?>
-<?php if ($isVideo): ?>
-<script src="<?= View::e(Asset::url('js/ckplayer.min.js', 'assets/')) ?>"></script>
-<?php if ($plug === 'hls.js'): ?>
+<?php if ($isVideo && $plug === 'hls.js'): ?>
 <script src="<?= View::e(Asset::cdn('hls_js')) ?>"></script>
-<?php elseif ($plug === 'flv.js'): ?>
+<?php elseif ($isVideo && $plug === 'flv.js'): ?>
 <script src="<?= View::e(Asset::cdn('flv_js')) ?>"></script>
-<?php endif; ?>
 <?php endif; ?>
 <script src="<?= View::e(Asset::url('js/player.js', 'assets/')) ?>"></script>
 </body>

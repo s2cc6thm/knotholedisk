@@ -18,14 +18,7 @@ final class DiskController extends Controller
         return Response::html(View::htmlPageForContext($this->ctx, 'user/disk', [
             'title' => '我的网盘 - ' . (string) ($conf['title'] ?? ''),
             'csrfToken' => $this->ctx->csrf()->token(),
-            'pageCss' => [
-                'disk/layout.css',
-                'disk/dialogs.css',
-                'disk/toolbar.css',
-                'disk/list.css',
-                'disk/overlays.css',
-                'disk/responsive.css',
-            ],
+            'pageCss' => ['disk.css'],
             'cdnJs' => ['layer_js'],
             'pageJs' => [
                 'folder-selector.js',
@@ -36,7 +29,7 @@ final class DiskController extends Controller
                 'disk/dialogs.js',
                 'disk/share.js',
                 'disk/batch.js',
-                'user/disk-bindings.js',
+                'disk/init.js',
             ],
         ]));
     }

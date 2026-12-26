@@ -16,7 +16,6 @@ final class OperationsController extends Controller
         $data = ($this->ctx->services()->admin()->operationsAdmin())->data();
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/operations', array_merge($data, [
             'title' => '运营核对',
-            'pageCss' => ['admin-pages/common.css'],
             'conf' => $this->ctx->conf,
         ])));
     }

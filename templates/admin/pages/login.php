@@ -21,7 +21,7 @@ return static function (array $data): void {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>管理员登录 - <?= View::e($brandName) ?></title>
-  <link href="<?= View::e(Asset::url('css/admin-login.css', '../assets/')) ?>" rel="stylesheet">
+  <link href="<?= View::e(Asset::url('css/admin/login.css', '../assets/')) ?>" rel="stylesheet">
   <link href="<?= View::e(Asset::url('css/verify.css', '../assets/')) ?>" rel="stylesheet">
 </head>
 <body>
@@ -78,10 +78,9 @@ return static function (array $data): void {
     <p class="ol-foot">&copy; <?= date('Y') ?> <?= View::e($brandName) ?> &middot; 仅限授权管理员访问</p>
   </main>
   <script type="application/json" data-global="CB_VERIFY"><?= $verifyPayload ?></script>
-  <script src="<?= View::e(Asset::url('js/admin-pages/page-data.js', '../assets/')) ?>"></script>
-  <script src="<?= View::e(Asset::url('js/verify/providers.js', '../assets/')) ?>"></script>
-  <script src="<?= View::e(Asset::url('js/verify/widget.js', '../assets/')) ?>"></script>
-  <script src="<?= View::e(Asset::url('js/admin-login.js', '../assets/')) ?>"></script>
+  <script src="<?= View::e(Asset::url('js/admin/common.js', '../assets/')) ?>"></script>
+  <script src="<?= View::e(Asset::url('js/verify.js', '../assets/')) ?>"></script>
+  <script src="<?= View::e(Asset::url('js/admin/login.js', '../assets/')) ?>"></script>
 </body>
 </html>
 <?php

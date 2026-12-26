@@ -31,7 +31,7 @@ final class AjaxController extends Controller
         'set_file_share', 'transfer_preview', 'transfer', 'list',
     ];
 
-    private const FILE_ACTIONS = ['toggle_hide', 'sync_guest_ids', 'setFilePrice', 'deleteFile', 'sort_items'];
+    private const FILE_ACTIONS = ['toggle_hide', 'sync_guest_ids', 'set_file_price', 'delete_file', 'sort_items'];
 
     private const CARD_ACTIONS = ['redeem_card'];
 

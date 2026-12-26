@@ -37,19 +37,9 @@ final class CenterController extends Controller
         $view = $this->resolveView($this->ctx->request);
         $data = $service->viewData($uid, $user, $view);
         $data['csrf'] = $this->ctx->csrf()->token();
-        $data['pageCss'] = [
-            'user_announcement.css',
-            'user-center/dashboard.css',
-            'user-center/sections.css',
-            'user-center/security.css',
-            'user-center/progress.css',
-        ];
+        $data['pageCss'] = ['announcement.css', 'user-center.css'];
         $data['cdnJs'] = ['layer_js'];
-        $pageJs = ['user/page-data.js', 'user_center.js'];
-        if (!empty($data['announcements']) && $view === UserCenterPageService::VIEW_DASHBOARD) {
-            $pageJs[] = 'user_dashboard_announcement.js';
-        }
-        $data['pageJs'] = $pageJs;
+        $data['pageJs'] = ['page-data.js', 'user-center.js'];
         return Response::html(View::htmlPageForContext($this->ctx, 'user/center', $data));
     }
 

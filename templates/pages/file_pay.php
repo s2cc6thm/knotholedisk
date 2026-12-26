@@ -24,7 +24,7 @@ return static function (array $data): void {
         <i class="fa fa-lock"></i>
         <h3>此文件需要付费解锁</h3>
         <p>付款成功后，本浏览器或当前登录账户即可继续访问。</p>
-        <form method="post" action="pay/file_create.php" class="shop-buy-form">
+        <form method="post" action="file_create.php" class="shop-buy-form">
             <input type="hidden" name="hash" value="<?= View::e($fileHash) ?>">
             <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
             <div class="shop-payment-options">

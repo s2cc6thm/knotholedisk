@@ -13,8 +13,8 @@ final class AdminUiModalTest extends TestCase
         $root = dirname(__DIR__, 2);
         $card = (string) file_get_contents($root . '/templates/admin/pages/card.php');
         $ipBan = (string) file_get_contents($root . '/templates/admin/pages/ipban.php');
-        $modalCss = (string) file_get_contents($root . '/assets/css/admin/tables-modals.css');
-        $responsiveCss = (string) file_get_contents($root . '/assets/css/admin/responsive-grid.css');
+        $modalCss = (string) file_get_contents($root . '/assets/css/admin/components.css');
+        $responsiveCss = (string) file_get_contents($root . '/assets/css/admin/layout.css');
 
         foreach ([$card, $ipBan] as $template) {
             $this->assertStringContainsString('custom-modal-overlay', $template);
@@ -46,7 +46,7 @@ final class AdminUiModalTest extends TestCase
     public function testIpSourceSelectedStateDoesNotDrawInsetGreenStripe(): void
     {
         $root = dirname(__DIR__, 2);
-        $css = (string) file_get_contents($root . '/assets/css/admin-set.css');
+        $css = (string) file_get_contents($root . '/assets/css/admin/settings.css');
         $this->assertStringContainsString('.ip-source-option.is-selected', $css);
         $this->assertStringContainsString('box-shadow: none', $css);
     }

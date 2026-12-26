@@ -5,7 +5,6 @@ parameters:
         - admin
         - user
         - pay
-        - tour
         - install
         - templates
         - database
@@ -18,12 +17,10 @@ parameters:
         - doc.php
         - down.php
         - file.php
-        - file_delay_payment.php
-        - file_pay.php
         - folder.php
+        - guest.php
         - index.php
         - player.php
-        - redeem.php
         - share.php
         - square.php
         - thumb.php
@@ -33,12 +30,12 @@ parameters:
     bootstrapFiles:
         - tests/phpstan-bootstrap.php
     scanDirectories:
-        - includes/OSS
-        - includes/Qcloud
-        - includes/Obs
-        - includes/Qiniu
-        - includes/Upyun
-        - includes/vendor
+        - SDK/OSS
+        - SDK/Qcloud
+        - SDK/Obs
+        - SDK/Qiniu
+        - SDK/Upyun
+        - SDK/vendor
     scanFiles:
         - config/version.php
         - config/update.php

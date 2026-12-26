@@ -43,16 +43,12 @@ return static function (array $data): void {
   <?php foreach ($cdnCss as $cdnKey): ?>
   <link href="<?= View::e(Asset::cdn((string) $cdnKey)) ?>" rel="stylesheet"/>
   <?php endforeach; ?>
-  <link href="<?= View::e(Asset::url('css/bootstrap-table.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/base.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/layout-components.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/tables-modals.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/responsive-grid.css', '../assets/')) ?>" rel="stylesheet"/>
+  <link href="<?= View::e(Asset::url('css/admin/layout.css', '../assets/')) ?>" rel="stylesheet"/>
+  <link href="<?= View::e(Asset::url('css/admin/components.css', '../assets/')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::url('css/layer-theme.css', '../assets/')) ?>" rel="stylesheet"/>
   <?php foreach ($pageCss as $cssFile): ?>
   <link href="<?= View::e(Asset::url('css/' . (string) $cssFile, '../assets/')) ?>" rel="stylesheet"/>
   <?php endforeach; ?>
-  <link href="<?= View::e(Asset::url('css/admin-select.css', '../assets/')) ?>" rel="stylesheet"/>
   <script src="<?= View::e(Asset::cdn('jquery_js')) ?>"></script>
   <script src="<?= View::e(Asset::url('js/csrf-setup.js', '../assets/')) ?>"></script>
   <script src="<?= View::e(Asset::cdn('bootstrap_js')) ?>"></script>
@@ -165,9 +161,8 @@ return static function (array $data): void {
             <li class="<?= View::e($navActive('set', 'file')) ?>"><a href="./set.php?mode=file"><i class="fa fa-upload"></i> 文件上传设置</a></li>
             <li class="<?= View::e($navActive('set', 'green')) ?>"><a href="./set.php?mode=green"><i class="fa fa-shield"></i> 图片检测设置</a></li>
             <li class="<?= View::e($navActive('set', 'api')) ?>"><a href="./set.php?mode=api"><i class="fa fa-code"></i> 系统 API 设置</a></li>
-            <li class="<?= View::e($navActive('set', 'iptype')) ?>"><a href="./set.php?mode=iptype"><i class="fa fa-map-marker"></i> IP地址设置</a></li>
+            <li class="<?= View::e($navActive('set', 'ip_type')) ?>"><a href="./set.php?mode=ip_type"><i class="fa fa-map-marker"></i> IP地址设置</a></li>
             <li class="<?= View::e($navActive('set', 'announcement')) ?>"><a href="./set.php?mode=announcement"><i class="fa fa-bullhorn"></i> 用户中心公告</a></li>
-            <li class="<?= View::e($navActive('set', 'tour')) ?>"><a href="./set.php?mode=tour"><i class="fa fa-user-secret"></i> 游客中心公告</a></li>
             <li class="<?= View::e($navActive('set', 'account')) ?>"><a href="./set.php?mode=account"><i class="fa fa-lock"></i> 管理账号设置</a></li>
             <li class="<?= View::e($navActive('set', 'recycle_cron')) ?>"><a href="./set.php?mode=recycle_cron"><i class="fa fa-clock-o"></i> 回收站清理任务</a></li>
             <li class="<?= View::e($navActive('set', 'operations')) ?>"><a href="./set.php?mode=operations"><i class="fa fa-heartbeat"></i> 运营核对</a></li>

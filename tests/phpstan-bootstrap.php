@@ -6,7 +6,7 @@ if (!defined('ROOT')) {
     define('ROOT', dirname(__DIR__) . '/');
 }
 if (!defined('SDK_ROOT')) {
-    define('SDK_ROOT', ROOT . 'includes/');
+    define('SDK_ROOT', ROOT . 'SDK/');
 }
 if (!defined('SYS_KEY')) {
     define('SYS_KEY', '');

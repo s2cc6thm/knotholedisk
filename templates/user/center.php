@@ -24,6 +24,7 @@ return static function (array $data): void {
     $username = (string) ($user['username'] ?? '');
     $email = (string) ($user['email'] ?? '');
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
+    $redeemHistory = is_array($data['redeemHistory'] ?? null) ? $data['redeemHistory'] : [];
 ?>
 <?php if ($isDashboard): ?>
 <section class="cb-page-hero cb-hero-bubbles">
@@ -72,7 +73,7 @@ return static function (array $data): void {
     <?php endif; ?>
     <div class="center-detail-shell">
         <?php View::render('user/partials/center-quota-card', ['resourceInfo' => $resourceInfo]); ?>
-        <?php View::render('user/partials/center-redeem-card', ['csrf' => $csrf]); ?>
+        <?php View::render('user/partials/center-redeem-card', ['csrf' => $csrf, 'redeemHistory' => $redeemHistory]); ?>
         <?php View::render('user/partials/center-profile-card', [
             'csrf' => $csrf,
             'user' => $user,

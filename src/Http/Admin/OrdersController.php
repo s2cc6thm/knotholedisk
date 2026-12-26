@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KnotholeDisk\Http\Admin;
 
 use KnotholeDisk\Admin\Input\AdminOrderReviewInput;
-use KnotholeDisk\Admin\Presenter\AdminOrderPresenter;
+use KnotholeDisk\Admin\AdminOrderPresenter;
 use KnotholeDisk\Http\Controller;
 use KnotholeDisk\Http\Response;
 use KnotholeDisk\Support\Http;
@@ -35,11 +35,10 @@ final class OrdersController extends Controller
         $view = (new AdminOrderPresenter())->presentOrders($status, $service->shopList($status));
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/orders', [
             'title' => '订单管理',
-            'pageCss' => ['admin-pages/common.css'],
             'flash' => $flash,
             'csrf' => $this->ctx->csrf()->token(),
-            'filters' => $view->filters,
-            'list' => $view->rows,
+            'filters' => $view['filters'],
+            'list' => $view['rows'],
         ]));
     }
 }

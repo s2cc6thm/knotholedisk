@@ -107,7 +107,7 @@ final class CloudApiFileOrder
                 $order,
                 $this->drive->base(),
                 $this->username(),
-                'file_delay_payment.php',
+                'pay/file_delay.php',
                 'file_order_submit_paid'
             );
         }

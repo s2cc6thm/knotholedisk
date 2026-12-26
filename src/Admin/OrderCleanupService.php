@@ -75,13 +75,13 @@ final class OrderCleanupService
         }
     }
 
-    public function overview(): OrderCleanupOverview
+    public function overview(): array
     {
         $settings = $this->settings();
-        $counts = [];
+        $due = [];
         foreach (self::CATEGORIES as $key => $category) {
             $days = $settings->daysFor($key);
-            $counts[$key] = $days === 0 ? 0 : $this->dueCount($key, $category, $days);
+            $due[$key] = $days === 0 ? 0 : $this->dueCount($key, $category, $days);
         }
         $rows = $this->db->getAll(
             'SELECT category,order_id,order_uid,order_status,order_summary,reminded_at,cleaned_at,retention_reason FROM kd_order_cleanup_log ORDER BY reminded_at DESC,id DESC LIMIT 20'
@@ -92,15 +92,10 @@ final class OrderCleanupService
                 $recent[] = OrderCleanupLogEntry::fromRow($row);
             }
         }
-        return new OrderCleanupOverview(
-            $counts[OrderCleanupSettings::CATEGORY_FILE],
-            $counts[OrderCleanupSettings::CATEGORY_SHOP],
-            $counts[OrderCleanupSettings::CATEGORY_WITHDRAWAL],
-            $recent
-        );
+        return ['due' => $due, 'recent' => $recent];
     }
 
-    public function run(): OrderCleanupReport
+    public function run(): array
     {
         $counts = ['reminded' => 0, 'deleted' => 0, 'retained' => 0, 'failed' => 0];
         foreach (self::CATEGORIES as $categoryKey => $category) {
@@ -145,12 +140,12 @@ final class OrderCleanupService
                 Logger::error('Order cleanup scan failed for ' . $categoryKey . ': ' . $e->getMessage());
             }
         }
-        return new OrderCleanupReport(
-            $counts['reminded'],
-            $counts['deleted'],
-            $counts['retained'],
-            $counts['failed']
-        );
+        return [
+            'reminded' => $counts['reminded'],
+            'deleted' => $counts['deleted'],
+            'retained' => $counts['retained'],
+            'failed' => $counts['failed'],
+        ];
     }
 
     private function processOrder(string $categoryKey, array $category, array $row): ?array

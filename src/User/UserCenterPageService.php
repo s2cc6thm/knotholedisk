@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KnotholeDisk\User;
 
+use KnotholeDisk\Billing\CardRedemptionRecord;
+use KnotholeDisk\Billing\CardRedemptionRepository;
 use KnotholeDisk\Database\ConnectionInterface;
 use KnotholeDisk\Core\SessionStoreInterface;
 use KnotholeDisk\Mail\EmailSender;
@@ -93,6 +95,13 @@ final class UserCenterPageService
         }
         $nickname = $user->nickname;
         $displayName = $nickname !== '' ? $nickname : $user->username;
+        $redeemHistory = [];
+        if ($view === self::VIEW_REDEEM) {
+            $redeemHistory = array_map(
+                static fn (CardRedemptionRecord $record): array => $record->toArray(),
+                (new CardRedemptionRepository($this->db))->recentByUser($uid, 10)
+            );
+        }
         return [
             'view' => $view,
             'isDashboard' => $view === self::VIEW_DASHBOARD,
@@ -112,6 +121,7 @@ final class UserCenterPageService
             'avatarUrl' => $hasAvatar ? $faceimg : self::DEFAULT_AVATAR_PNG,
             'defaultAvatarSvg' => self::DEFAULT_AVATAR_SVG,
             'defaultAvatarPng' => self::DEFAULT_AVATAR_PNG,
+            'redeemHistory' => $redeemHistory,
         ];
     }
 

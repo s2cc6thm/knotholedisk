@@ -1,0 +1,84 @@
+.guest-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.guest-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.guest-overview-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1px solid var(--cb-border);
+  border-radius: var(--cb-radius);
+  background-color: var(--cb-surface);
+  box-shadow: var(--cb-shadow);
+}
+
+.guest-overview-label {
+  font-size: 12.5px;
+  color: var(--cb-muted);
+}
+
+.guest-overview-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--cb-heading);
+}
+
+.guest-overview-text {
+  font-size: 17px;
+}
+
+.guest-notice-card .cb-block-head, .guest-files-card .cb-block-head {
+  gap: 12px;
+}
+
+.guest-notice-body {
+  padding: 24px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--cb-text);
+  overflow-wrap: break-word;
+  max-width: 78ch;
+}
+
+.guest-notice-body p {
+  margin: 0 0 12px;
+}
+
+.guest-notice-body p:last-child {
+  margin-bottom: 0;
+}
+
+.guest-notice-body ul, .guest-notice-body ol {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.guest-notice-body a {
+  color: var(--cb-primary);
+  text-decoration: underline;
+}
+
+@media (max-width: 767.98px) {
+  .guest-overview {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .guest-overview-item {
+    padding: 14px 16px;
+  }
+
+  .guest-notice-body {
+    padding: 18px 16px;
+  }
+}

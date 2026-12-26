@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use KnotholeDisk\Admin\OrderCleanupOverview;
 use KnotholeDisk\Admin\OrderCleanupSettings;
 use KnotholeDisk\Support\View;
 
@@ -16,11 +15,9 @@ return static function (array $data): void {
     if (!$settings instanceof OrderCleanupSettings) {
         $settings = new OrderCleanupSettings(0, 0, 0);
     }
-    $overview = $data['orderCleanupOverview'] ?? null;
-    if (!$overview instanceof OrderCleanupOverview) {
-        $overview = new OrderCleanupOverview(0, 0, 0, []);
-    }
-    $recent = $overview->recent;
+    $overview = is_array($data['orderCleanupOverview'] ?? null) ? $data['orderCleanupOverview'] : [];
+    $recent = is_array($overview['recent'] ?? null) ? $overview['recent'] : [];
+    $due = is_array($overview['due'] ?? null) ? $overview['due'] : [];
     $categories = [
         'file' => ['title' => '付费文件订单', 'field' => 'order_cleanup_file_days'],
         'shop' => ['title' => '商城/套餐订单', 'field' => 'order_cleanup_shop_days'],
@@ -57,7 +54,7 @@ return static function (array $data): void {
                         <input class="form-control" id="<?= View::e($category['field']) ?>" name="<?= View::e($category['field']) ?>" type="number" min="0" step="1" inputmode="numeric" required value="<?= $settings->daysFor($key) ?>">
                         <span>天</span>
                     </div>
-                    <span class="recycle-cron-config-due">当前待处理 <?= $overview->dueFor($key) ?> 条</span>
+                    <span class="recycle-cron-config-due">当前待处理 <?= (int) ($due[$key] ?? 0) ?> 条</span>
                 </div>
             <?php endforeach; ?>
             <div class="recycle-cron-config-actions">

@@ -28,7 +28,7 @@ return static function (array $data): void {
         <span class="delay-step submitted">已完成</span>
         <h1>文件已解锁</h1>
         <p>付款已确认，现在可以查看与下载文件。</p>
-        <a class="shop-buy-btn" href="file.php?hash=<?= View::e($fileHash) ?>">打开文件</a>
+        <a class="shop-buy-btn" href="../file.php?hash=<?= View::e($fileHash) ?>">打开文件</a>
         <?php elseif ($status === OrderStatus::REJECTED->value): ?>
         <span class="delay-step">审核未通过</span>
         <h1>该订单未通过审核</h1>

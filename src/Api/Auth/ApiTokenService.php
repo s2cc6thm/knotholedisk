@@ -8,6 +8,7 @@ use KnotholeDisk\Api\ApiHelper;
 use KnotholeDisk\Core\ApiCode;
 use KnotholeDisk\Database\ConnectionInterface;
 use KnotholeDisk\Support\Security;
+use RuntimeException;
 
 final class ApiTokenService
 {
@@ -22,6 +23,9 @@ final class ApiTokenService
 
     public function issue(array $user): array
     {
+        if ($this->systemKey === '' || $this->passwordHash() === '') {
+            throw new RuntimeException('API token signing keys are not configured.');
+        }
         $expire = time() + self::TOKEN_TTL;
         $sid = $this->userSignature((string) $user['username'], (string) $user['password']);
         $token = Security::encryptToken(intval($user['uid']) . "\t" . $sid . "\t" . $expire, $this->systemKey, self::TOKEN_TTL);
@@ -37,6 +41,9 @@ final class ApiTokenService
         $token = trim(substr($header, 7));
         if ($token === '') {
             ApiHelper::fail('令牌不能为空', ApiCode::UNAUTHORIZED->value);
+        }
+        if ($this->systemKey === '' || $this->passwordHash() === '') {
+            ApiHelper::fail('API 令牌服务尚未配置签名密钥', ApiCode::UNAUTHORIZED->value);
         }
         $decoded = Security::decryptToken($token, $this->systemKey);
         if ($decoded === '') {
@@ -68,7 +75,7 @@ final class ApiTokenService
 
     private function passwordHash(): string
     {
-        return (string) ($this->conf['syskey'] ?? '!@#%!s!0');
+        return (string) ($this->conf['syskey'] ?? '');
     }
 
     private function userSignature(string $username, string $password): string

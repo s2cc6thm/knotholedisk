@@ -7,8 +7,6 @@ namespace KnotholeDisk\Tests\Unit;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use KnotholeDisk\Admin\OrderCleanupLogEntry;
-use KnotholeDisk\Admin\OrderCleanupOverview;
-use KnotholeDisk\Admin\OrderCleanupReport;
 use KnotholeDisk\Admin\OrderCleanupService;
 use KnotholeDisk\Admin\OrderCleanupSettings;
 use KnotholeDisk\Admin\RecycleCronService;
@@ -112,15 +110,11 @@ final class OrderCleanupServiceTest extends TestCase
     public function testUnknownCategoryIsRejected(): void
     {
         $settings = new OrderCleanupSettings(1, 2, 3);
-        $overview = new OrderCleanupOverview(1, 2, 3, []);
-
-        foreach (['daysFor', 'dueFor'] as $method) {
-            try {
-                $method === 'daysFor' ? $settings->daysFor('unknown') : $overview->dueFor('unknown');
-                self::fail('Unknown category was accepted.');
-            } catch (InvalidArgumentException $e) {
-                self::assertStringContainsString('未知的订单清理类别', $e->getMessage());
-            }
+        try {
+            $settings->daysFor('unknown');
+            self::fail('Unknown category was accepted.');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString('未知的订单清理类别', $e->getMessage());
         }
 
         $this->expectException(InvalidArgumentException::class);
@@ -167,31 +161,50 @@ final class OrderCleanupServiceTest extends TestCase
         self::assertTrue($cleaned->isCleaned());
     }
 
-    public function testOverviewDtoExposesDueCountsAndRecentEntries(): void
+    public function testOverviewArrayExposesDueCountsAndRecentEntries(): void
     {
-        $entry = new OrderCleanupLogEntry(
-            'withdrawal',
-            5,
-            2,
-            'pending',
-            '提现申请 #5，金额 10',
-            '2026-01-01 00:00:00',
-            null,
-            '提现记录涉及钱包余额及审核账本，保留原始记录。'
-        );
-        $overview = new OrderCleanupOverview(4, 6, 0, [$entry]);
+        $db = new FakeConnection();
+        $db->allRows = [
+            'FROM kd_config' => [
+                ['k' => 'order_cleanup_file_days', 'v' => '5'],
+                ['k' => 'order_cleanup_shop_days', 'v' => '10'],
+                ['k' => 'order_cleanup_withdraw_days', 'v' => '0'],
+            ],
+            'FROM kd_order_cleanup_log ORDER BY' => [
+                [
+                    'category' => 'withdrawal',
+                    'order_id' => 5,
+                    'order_uid' => 2,
+                    'order_status' => 'pending',
+                    'order_summary' => '提现申请 #5，金额 10',
+                    'reminded_at' => '2026-01-01 00:00:00',
+                    'cleaned_at' => null,
+                    'retention_reason' => '提现记录涉及钱包余额及审核账本，保留原始记录。',
+                ],
+            ],
+        ];
+        $db->columnValue = static function (string $sql): int {
+            if (str_contains($sql, 'kd_file_payment_order')) {
+                return 4;
+            }
+            if (str_contains($sql, 'kd_shop_order')) {
+                return 6;
+            }
+            return 0;
+        };
+        $overview = (new OrderCleanupService($db))->overview();
 
-        self::assertSame(4, $overview->dueFile);
-        self::assertSame(6, $overview->dueShop);
-        self::assertSame(0, $overview->dueWithdraw);
-        self::assertSame(4, $overview->dueFor(OrderCleanupSettings::CATEGORY_FILE));
-        self::assertSame(6, $overview->dueFor(OrderCleanupSettings::CATEGORY_SHOP));
-        self::assertSame(0, $overview->dueFor(OrderCleanupSettings::CATEGORY_WITHDRAWAL));
-        self::assertSame([$entry], $overview->recent);
-        self::assertSame('withdrawal', $overview->recent[0]->category);
+        self::assertSame([
+            OrderCleanupSettings::CATEGORY_FILE => 4,
+            OrderCleanupSettings::CATEGORY_SHOP => 6,
+            OrderCleanupSettings::CATEGORY_WITHDRAWAL => 0,
+        ], $overview['due']);
+        self::assertCount(1, $overview['recent']);
+        self::assertInstanceOf(OrderCleanupLogEntry::class, $overview['recent'][0]);
+        self::assertSame('withdrawal', $overview['recent'][0]->category);
     }
 
-    public function testServiceReturnsTypedOverviewAndReport(): void
+    public function testServiceReturnsOverviewAndReportArrays(): void
     {
         $db = new FakeConnection();
         $db->allRows = [
@@ -222,23 +235,20 @@ final class OrderCleanupServiceTest extends TestCase
         self::assertSame(0, $settings->withdrawDays);
 
         $overview = $service->overview();
-        self::assertInstanceOf(OrderCleanupOverview::class, $overview);
-        self::assertSame(3, $overview->dueFile);
-        self::assertSame(0, $overview->dueShop);
-        self::assertSame(0, $overview->dueWithdraw);
-        self::assertCount(1, $overview->recent);
-        self::assertInstanceOf(OrderCleanupLogEntry::class, $overview->recent[0]);
-        self::assertSame(11, $overview->recent[0]->orderId);
+        self::assertSame([
+            OrderCleanupSettings::CATEGORY_FILE => 3,
+            OrderCleanupSettings::CATEGORY_SHOP => 0,
+            OrderCleanupSettings::CATEGORY_WITHDRAWAL => 0,
+        ], $overview['due']);
+        self::assertCount(1, $overview['recent']);
+        self::assertInstanceOf(OrderCleanupLogEntry::class, $overview['recent'][0]);
+        self::assertSame(11, $overview['recent'][0]->orderId);
 
         $report = $service->run();
-        self::assertInstanceOf(OrderCleanupReport::class, $report);
-        self::assertSame(0, $report->reminded);
-        self::assertSame(0, $report->deleted);
-        self::assertSame(0, $report->retained);
-        self::assertSame(0, $report->failed);
+        self::assertSame(['reminded' => 0, 'deleted' => 0, 'retained' => 0, 'failed' => 0], $report);
     }
 
-    public function testRecycleCronServiceWrapsTypedOrderCleanupDtos(): void
+    public function testRecycleCronServiceWrapsOrderCleanupArrays(): void
     {
         $db = new FakeConnection();
         $db->allRows = [
@@ -257,12 +267,15 @@ final class OrderCleanupServiceTest extends TestCase
         self::assertSame(4, $settings->shopDays);
 
         $overview = $service->orderCleanupOverview();
-        self::assertInstanceOf(OrderCleanupOverview::class, $overview);
-        self::assertSame([], $overview->recent);
+        self::assertSame([
+            OrderCleanupSettings::CATEGORY_FILE => 0,
+            OrderCleanupSettings::CATEGORY_SHOP => 0,
+            OrderCleanupSettings::CATEGORY_WITHDRAWAL => 0,
+        ], $overview['due']);
+        self::assertSame([], $overview['recent']);
 
         $report = $service->cleanupOrders();
-        self::assertInstanceOf(OrderCleanupReport::class, $report);
-        self::assertSame(0, $report->failed);
+        self::assertSame(['reminded' => 0, 'deleted' => 0, 'retained' => 0, 'failed' => 0], $report);
 
         $service->saveOrderCleanupSettings(new OrderCleanupSettings(1, 2, 3));
         $writes = array_values(array_filter($db->calls, static fn (array $call): bool => ($call[0] ?? '') === 'exec'));

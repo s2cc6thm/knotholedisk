@@ -40,7 +40,7 @@ final class UserEditController extends Controller
         $edit = $action === 'edit' && $uid > 0 ? $service->editData($uid) : null;
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/user_edit', [
             'title' => '用户管理',
-            'pageCss' => ['admin-user-edit.css'],
+            'pageCss' => ['admin/pages.css'],
             'action' => $action,
             'user' => $edit['user'] ?? null,
             'storageMb' => $edit['storageMb'] ?? 0.0,

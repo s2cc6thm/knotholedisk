@@ -49,8 +49,8 @@ final class RecycleCronController extends Controller
         $token = (string) ($conf['recycle_cron_token'] ?? '');
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/recycle_cron', [
             'title' => '回收站清理任务',
-            'pageCss' => ['admin-pages/common.css', 'admin-pages/recycle-cron.css'],
-            'pageJs' => ['admin-pages/recycle-cron.js'],
+            'pageCss' => ['admin/settings.css'],
+            'pageJs' => ['admin/settings.js'],
             'csrf' => $this->ctx->csrf()->token(),
             'flash' => $flash,
             'flashType' => $flashType ?? 'info',

@@ -41,12 +41,12 @@ final class DragSortUiTest extends TestCase
         $this->assertStringContainsString('csrf_token: KD.disk.getCsrfToken()', $sortJs);
         $this->assertStringContainsString('insertBefore', $sortJs);
 
-        $css = (string) file_get_contents($root . '/assets/css/disk/list.css');
+        $css = (string) file_get_contents($root . '/assets/css/disk.css');
         $this->assertStringContainsString('grid-template-columns: repeat(2, 3px)', $css);
         $this->assertStringContainsString('grid-template-rows: repeat(3, 3px)', $css);
         $this->assertStringContainsString('.disk-table .drive-select-cell', $css);
 
-        $responsiveCss = (string) file_get_contents($root . '/assets/css/disk/responsive.css');
+        $responsiveCss = (string) file_get_contents($root . '/assets/css/disk.css');
         $this->assertStringContainsString('display: table-header-group', $responsiveCss);
         $this->assertStringContainsString('drive-select-inner', $responsiveCss);
         $this->assertStringContainsString('width: 50px;', $responsiveCss);

@@ -25,8 +25,8 @@ final class FilesActionController extends Controller
         return match ($action) {
             'toggle_hide' => $this->toggleHide(),
             'sync_guest_ids' => $this->syncGuestIds(),
-            'setFilePrice' => $this->setFilePrice(),
-            'deleteFile' => $this->deleteFile(),
+            'set_file_price' => $this->setFilePrice(),
+            'delete_file' => $this->deleteFile(),
             'sort_items' => $this->sortItems(),
             default => Response::jsonError('未知操作', ApiCode::NO_ACTION->value),
         };

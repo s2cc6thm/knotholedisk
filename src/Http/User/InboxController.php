@@ -76,15 +76,14 @@ final class InboxController extends Controller
             'verifyConfig' => Security::humanVerifyClientConfig(),
             'pageCss' => ['inbox.css'],
             'pageJs' => [
-                'user/page-data.js',
-                'verify/providers.js',
-                'verify/widget.js',
+                'page-data.js',
+                'verify.js',
                 'messages/utils.js',
                 'messages/api.js',
                 'messages/render.js',
                 'messages/compose.js',
                 'messages/app.js',
-                'inbox/core.js',
+                'messages/inbox.js',
             ],
         ]));
     }

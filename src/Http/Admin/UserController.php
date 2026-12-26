@@ -32,7 +32,7 @@ final class UserController extends Controller
         $data = $service->listData(AdminUserListQuery::fromRequest($request));
         $data = array_merge($data, [
             'title' => '用户管理',
-            'pageJs' => ['admin-user.js'],
+            'pageJs' => ['admin/user.js'],
             'csrf' => $csrf,
         ]);
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/user', $data));

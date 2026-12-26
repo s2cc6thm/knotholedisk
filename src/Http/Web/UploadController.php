@@ -51,13 +51,13 @@ final class UploadController extends Controller
             return Response::html(View::htmlPageForContext($this->ctx, 'pages/upload', [
                 'title' => '上传文件 - ' . (string) ($conf['title'] ?? ''),
                 'pageCss' => ['upload.css'],
-                'pageJs' => ['spark-md5.min.js', 'batch_upload.js', 'upload/config.js', 'upload/queue.js', 'upload/drag-drop.js', 'upload/page.js'],
+                'pageJs' => ['spark-md5.min.js', 'uploader.js', 'upload.js'],
                 'cdnJs' => ['layer_js'],
                 'bodyClassExtra' => 'page-upload',
                 'csrfToken' => $this->ctx->csrf()->token(),
                 'selectedFolderId' => $selectedFolderId,
                 'folderOptions' => $folderOptions,
-                'uploadRedirect' => $this->ctx->isLoggedIn() ? 'user/disk.php' : 'tour/index.php',
+                'uploadRedirect' => $this->ctx->isLoggedIn() ? 'user/disk.php' : 'guest.php',
             ]));
         }
 

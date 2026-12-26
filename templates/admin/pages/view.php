@@ -25,7 +25,7 @@ return static function (array $data): void {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= View::e($title) ?></title>
     <link href="<?= View::e(Asset::cdn('font_awesome_css')) ?>" rel="stylesheet"/>
-    <link href="<?= View::e(Asset::url('css/admin-file-view.css', $assetPrefix)) ?>" rel="stylesheet"/>
+    <link href="<?= View::e(Asset::url('css/admin/view.css', $assetPrefix)) ?>" rel="stylesheet"/>
 </head>
 <body>
     <div class="file-view-container">
@@ -203,7 +203,7 @@ return static function (array $data): void {
         <span id="toastMsg">复制成功</span>
     </div>
 
-    <script src="<?= View::e(Asset::url('js/pages/admin-view.js', $assetPrefix)) ?>"></script>
+    <script src="<?= View::e(Asset::url('js/admin/view.js', $assetPrefix)) ?>"></script>
 </body>
 </html>
 <?php

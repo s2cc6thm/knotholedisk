@@ -19,13 +19,13 @@ final class OverviewActionController extends Controller
     public function dispatch(string $action): Response
     {
         return match ($action) {
-            'getcount' => Response::json(array_merge(
+            'get_count' => Response::json(array_merge(
                 ['code' => 0],
                 ($this->ctx->services()->admin()->dashboardAdmin())->counts()
             )),
             'get_popup_notice' => $this->popupNotice(),
             'get_update_notice' => $this->updateNotice(),
-            'iptype' => $this->ipTypes(),
+            'ip_type' => $this->ipTypes(),
             default => Response::jsonError('No Act', -4),
         };
     }

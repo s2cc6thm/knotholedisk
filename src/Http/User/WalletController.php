@@ -50,13 +50,7 @@ final class WalletController extends Controller
         $data['csrf'] = $csrf;
         $data['flash'] = $flash;
         $data['captcha'] = (string) $session->get('withdraw_captcha', '');
-        $data['pageCss'] = [
-            'wallet.css',
-            'user-center/dashboard.css',
-            'user-center/sections.css',
-            'user-center/security.css',
-            'user-center/progress.css',
-        ];
+        $data['pageCss'] = ['wallet.css', 'user-center.css'];
         $data['pageJs'] = ['wallet.js'];
         return Response::html(View::htmlPageForContext($this->ctx, 'user/wallet', $data));
     }

@@ -42,10 +42,10 @@ final class CronRecycleController extends Controller
         return Response::text(
             'ok purged=' . $purged
             . ' physical_deleted=' . $physical
-            . ' order_reminded=' . $orders->reminded
-            . ' order_deleted=' . $orders->deleted
-            . ' order_retained=' . $orders->retained
-            . ' order_failed=' . $orders->failed . "\n"
+            . ' order_reminded=' . $orders['reminded']
+            . ' order_deleted=' . $orders['deleted']
+            . ' order_retained=' . $orders['retained']
+            . ' order_failed=' . $orders['failed'] . "\n"
         );
     }
 }

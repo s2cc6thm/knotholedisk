@@ -61,7 +61,7 @@ final class AdminSettingsRoutingTest extends TestCase
         $bootstrap = (string) file_get_contents($root . '/src/Core/Bootstrap.php');
         $modes = [
             'site', 'user', 'security', 'traffic', 'storage', 'email', 'payment', 'file', 'green', 'api',
-            'iptype', 'announcement', 'tour', 'account', 'recycle_cron', 'operations', 'update',
+            'ip_type', 'announcement', 'account', 'recycle_cron', 'operations', 'update',
         ];
 
         $this->assertStringContainsString("queryString('mode', 'site')", $controller);
@@ -71,6 +71,8 @@ final class AdminSettingsRoutingTest extends TestCase
         foreach ($modes as $mode) {
             $this->assertStringContainsString('mode=' . $mode, $header);
         }
+        $this->assertStringNotContainsString('mode=tour', $header);
+        $this->assertStringNotContainsString('mode=iptype', $header);
         foreach (['email', 'storage', 'payment', 'recycle_cron', 'operations', 'update'] as $mode) {
             $this->assertStringContainsString("'" . $mode . "' =>", $controller);
         }
@@ -88,7 +90,7 @@ final class AdminSettingsRoutingTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         $header = (string) file_get_contents($root . '/templates/admin/layout/header.php');
-        $sidebar = (string) file_get_contents($root . '/assets/js/admin-sidebar.js');
+        $sidebar = (string) file_get_contents($root . '/assets/js/admin/common.js');
 
         $this->assertStringContainsString('currentMode', $header);
         $this->assertStringNotContainsString('$_GET[\'mod\']', $header);

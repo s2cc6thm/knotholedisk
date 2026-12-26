@@ -9,15 +9,16 @@ use KnotholeDisk\Support\View;
 return static function (array $data): void {
     $pageJs = is_array($data['pageJs'] ?? null) ? $data['pageJs'] : [];
     $cdnJs = is_array($data['cdnJs'] ?? null) ? $data['cdnJs'] : [];
+?>
+<script src="<?= View::e(Asset::url('js/admin/common.js', '../assets/')) ?>"></script>
+<?php
     if (Auth::isAdmin()) {
 ?>
-<script src="<?= View::e(Asset::url('js/admin-sidebar.js', '../assets/')) ?>"></script>
-<script src="<?= View::e(Asset::url('js/cb-select.js', '../assets/')) ?>"></script>
-<script src="<?= View::e(Asset::url('js/admin-reject.js', '../assets/')) ?>"></script>
+<script src="<?= View::e(Asset::url('js/select.js', '../assets/')) ?>"></script>
+<script src="<?= View::e(Asset::url('js/admin/reject.js', '../assets/')) ?>"></script>
 <?php
     }
 ?>
-<script src="<?= View::e(Asset::url('js/admin-pages/page-data.js', '../assets/')) ?>"></script>
 <?php foreach ($cdnJs as $cdnKey): ?>
 <script src="<?= View::e(Asset::cdn((string) $cdnKey)) ?>"></script>
 <?php endforeach; ?>

@@ -17,16 +17,12 @@ use KnotholeDisk\Support\Security;
 final class AjaxController extends Controller
 {
     private const ACTION_GROUPS = [
-        'getcount' => 'overview',
+        'get_count' => 'overview',
         'get_popup_notice' => 'overview',
         'get_update_notice' => 'overview',
-        'iptype' => 'overview',
+        'ip_type' => 'overview',
         'set' => 'settings',
-        'userList' => 'users',
-        'setUserEnable' => 'users',
-        'saveUserInfo' => 'users',
-        'saveUserQuota' => 'users',
-        'delUser' => 'users',
+        'delete_user' => 'users',
         'create_card' => 'cards',
         'disable_card' => 'cards',
         'enable_card' => 'cards',
@@ -35,17 +31,15 @@ final class AjaxController extends Controller
         'export_unused_cards' => 'cards',
         'export_unused_cards_txt' => 'cards',
         'card_statistics' => 'cards',
-        'test_traffic_log' => 'traffic',
         'check_traffic_reset_status' => 'traffic',
         'fix_traffic_reset' => 'traffic',
     ];
 
     private const READ_ONLY_ACTIONS = [
-        'getcount',
+        'get_count',
         'get_popup_notice',
         'get_update_notice',
-        'iptype',
-        'userList',
+        'ip_type',
         'card_statistics',
         'export_unused_cards',
         'export_unused_cards_txt',

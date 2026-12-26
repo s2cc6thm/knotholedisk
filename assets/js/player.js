@@ -24,16 +24,31 @@
     });
     return;
   }
-  if (config.viewType === 'video') {
-    const playerNode = document.querySelector('.videoplayer');
-    if (!playerNode || typeof window.ckplayer === 'undefined' || typeof window.$ === 'undefined') return;
-    window.$('.videoplayer').height(window.$(window).height());
-    const videoObject = {
-      container: '.videoplayer',
-      plug: config.plug || '',
-      video: config.url || '',
-      webFull: true
-    };
-    new window.ckplayer(videoObject);
+  if (config.viewType !== 'video') return;
+  let video = document.getElementById('videoPlayer');
+  if (!video) {
+    const container = document.querySelector('.videoplayer');
+    if (!container) return;
+    video = document.createElement('video');
+    video.id = 'videoPlayer';
+    video.className = 'video-player';
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    container.appendChild(video);
   }
+  const url = config.url || '';
+  if (config.plug === 'hls.js' && typeof window.Hls !== 'undefined' && window.Hls.isSupported()) {
+    const hls = new window.Hls();
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    return;
+  }
+  if (config.plug === 'flv.js' && typeof window.flvjs !== 'undefined' && window.flvjs.isSupported()) {
+    const flvPlayer = window.flvjs.createPlayer({ type: 'flv', url: url });
+    flvPlayer.attachMediaElement(video);
+    flvPlayer.load();
+    return;
+  }
+  video.src = url;
 })();

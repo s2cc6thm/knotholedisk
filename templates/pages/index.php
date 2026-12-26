@@ -13,7 +13,7 @@ return static function (array $data): void {
     $announcement = (string) ($data['announcement'] ?? '');
     $siteTitle = (string) ($conf['title'] ?? '树洞网盘');
     $description = trim((string) ($conf['description'] ?? ''));
-    $startUrl = !empty($conf['userlogin']) ? 'user/login.php' : 'tour/index.php';
+    $startUrl = !empty($conf['userlogin']) ? 'user/login.php' : 'guest.php';
 ?>
 <section class="cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-warning cb-bubble-pos-1"></span>

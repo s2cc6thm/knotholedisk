@@ -16,6 +16,7 @@ use KnotholeDisk\Admin\Input\AdminEmailConfigInput;
 use KnotholeDisk\Admin\Input\AdminFileQuery;
 use KnotholeDisk\Admin\Input\AdminOrderReviewInput;
 use KnotholeDisk\Admin\Input\AdminSettingsInput;
+use KnotholeDisk\Admin\Input\AdminUserListQuery;
 use KnotholeDisk\Admin\Input\AdminUserSaveInput;
 use KnotholeDisk\Admin\OrderAdminService;
 use KnotholeDisk\Admin\SettingsAdminService;
@@ -84,19 +85,28 @@ final class UserAdminDtoTest extends TestCase
         ]);
     }
 
-    public function testActionUserListUsesNoPerUserTrafficQueries(): void
+    public function testUserListUsesNoPerUserTrafficQueries(): void
     {
         $db = new FakeConnection();
         $db->allRows['SELECT * FROM kd_user WHERE'] = [
             ['uid' => 3, 'username' => 'one', 'nickname' => '一', 'u_traffic_quota' => 1200],
             ['uid' => 4, 'username' => 'two', 'nickname' => '二', 'u_traffic_quota' => 2400],
         ];
+        $db->rows['SELECT COUNT(*) AS total'] = ['total' => 2, 'normal' => 2, 'banned' => 0, 'today' => 1];
+        $db->columnValue = 2;
         $service = new UserAdminService($db, ['user_traffic_quota' => '1']);
-        $result = $service->actionUserList(new \KnotholeDisk\Admin\Input\AdminUserListActionInput(-1, '', 0, 0, 500));
+        $result = $service->listData(new AdminUserListQuery('', -1, 1));
         $columnCalls = array_filter($db->calls, static fn (array $call): bool => $call[0] === 'getColumn');
         $this->assertCount(1, $columnCalls);
-        $this->assertSame(1048576 + 1200, $result['rows'][0]['traffic_total']);
-        $this->assertSame(1048576 + 2400, $result['rows'][1]['traffic_total']);
+        $this->assertCount(3, $db->calls);
+        $this->assertSame(2, $result['total']);
+        $this->assertCount(2, $result['rows']);
+        $this->assertSame(3, $result['rows'][0]['uid']);
+        $this->assertSame('one', $result['rows'][0]['username']);
+        $this->assertSame(1200, $result['rows'][0]['u_traffic_quota']);
+        $this->assertSame('二', $result['rows'][1]['nickname']);
+        $this->assertSame(2400, $result['rows'][1]['u_traffic_quota']);
+        $this->assertSame(['total' => 2, 'normal' => 2, 'banned' => 0, 'today' => 1], $result['stats']);
     }
 
     public function testTrafficAdminAvatarKeepsChineseFirstCharacter(): void

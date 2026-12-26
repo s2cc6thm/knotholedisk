@@ -9,7 +9,6 @@ use KnotholeDisk\File\FileLifecycleService;
 use KnotholeDisk\File\FileRecord;
 use KnotholeDisk\Storage\StorageInterface;
 use KnotholeDisk\Admin\Input\AdminUserBulkInput;
-use KnotholeDisk\Admin\Input\AdminUserListActionInput;
 use KnotholeDisk\Admin\Input\AdminUserListQuery;
 use KnotholeDisk\Admin\Input\AdminUserSaveInput;
 use KnotholeDisk\User\QuotaService;
@@ -111,78 +110,10 @@ final class UserAdminService
         return ['code' => $result !== false ? 0 : -1, 'msg' => $message];
     }
 
-    public function actionUserList(AdminUserListActionInput $input): array
-    {
-        $where = ' 1=1';
-        $params = [];
-        $dstatus = $input->dstatus;
-        if ($dstatus > -1) {
-            $where .= ' AND `enable`=:enable';
-            $params[':enable'] = $dstatus;
-        }
-        $kw = $input->kw;
-        if ($kw !== '') {
-            $type = $input->type;
-            if ($type === 1) {
-                $where .= ' AND `uid`=:kw_uid';
-                $params[':kw_uid'] = $kw;
-            } elseif ($type === 2) {
-                $where .= ' AND (`qq_openid`=:kw_openid OR `wx_openid`=:kw_openid)';
-                $params[':kw_openid'] = $kw;
-            } elseif ($type === 3) {
-                $where .= ' AND `nickname` LIKE :kw_like';
-                $params[':kw_like'] = '%' . addcslashes($kw, '%_\\') . '%';
-            } elseif ($type === 4) {
-                $where .= ' AND `regip`=:kw_regip';
-                $params[':kw_regip'] = $kw;
-            } elseif ($type === 5) {
-                $where .= ' AND `username`=:kw_username';
-                $params[':kw_username'] = $kw;
-            }
-        }
-        $offset = max(0, $input->offset);
-        $limit = max(1, min(500, $input->limit));
-        $total = (int) $this->db->getColumn("SELECT count(*) from kd_user WHERE{$where}", $params);
-        $rawList = $this->db->getAll("SELECT * FROM kd_user WHERE{$where} order by uid desc limit {$offset},{$limit}", $params);
-        $quota = new QuotaService($this->db, $this->conf);
-        $list = [];
-        foreach (is_array($rawList) ? $rawList : [] as $rawRow) {
-            $record = UserRecord::fromRow($rawRow);
-            $row = $record->toArray();
-            $row['storage_total'] = $quota->getUserStorageLimitBytes($row);
-            $row['traffic_total'] = $quota->getUserTrafficLimitBytes($row);
-            $list[] = $row;
-        }
-        return ['total' => $total, 'rows' => $list];
-    }
-
     public function find(int $uid): ?UserRecord
     {
         $row = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         return is_array($row) ? UserRecord::fromRow($row) : null;
-    }
-
-    public function setEnable(int $uid, int $enable): bool
-    {
-        if ($enable === 1) {
-            return $this->db->exec('UPDATE kd_user SET enable=1, ban_until=NULL WHERE uid=:uid', [':uid' => $uid]) !== false;
-        }
-        return $this->db->exec('UPDATE kd_user SET enable=:enable WHERE uid=:uid', [':enable' => $enable, ':uid' => $uid]) !== false;
-    }
-
-    public function saveInfo(int $uid, int $level): bool
-    {
-        return $this->db->exec('UPDATE kd_user SET level=:level WHERE uid=:uid', [':level' => $level, ':uid' => $uid]) !== false;
-    }
-
-    public function saveQuota(int $uid, float $storageMb, float $trafficMb): bool
-    {
-        $storageBytes = $storageMb > 0 ? intval($storageMb * 1048576) : 0;
-        $trafficBytes = $trafficMb > 0 ? intval($trafficMb * 1048576) : 0;
-        return $this->db->exec(
-            'UPDATE kd_user SET u_storage_quota=:s, u_traffic_quota=:t WHERE uid=:uid',
-            [':s' => $storageBytes, ':t' => $trafficBytes, ':uid' => $uid]
-        ) !== false;
     }
 
     public function delete(int $uid): bool

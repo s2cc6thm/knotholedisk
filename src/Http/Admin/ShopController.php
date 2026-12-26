@@ -30,7 +30,6 @@ final class ShopController extends Controller
         }
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/shop', [
             'title' => '套餐管理',
-            'pageCss' => ['admin-pages/common.css'],
             'flash' => $flash,
             'csrf' => $this->ctx->csrf()->token(),
             'edit' => $service->findProduct($request->queryInt('edit'))?->toArray(),

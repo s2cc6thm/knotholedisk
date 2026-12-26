@@ -9,7 +9,7 @@ return static function (array $data): void {
     $csrfToken = (string) ($data['csrfToken'] ?? '');
     $selectedFolderId = (int) ($data['selectedFolderId'] ?? 0);
     $folderOptions = is_array($data['folderOptions'] ?? null) ? $data['folderOptions'] : [];
-    $uploadRedirect = (string) ($data['uploadRedirect'] ?? 'tour/index.php');
+    $uploadRedirect = (string) ($data['uploadRedirect'] ?? 'guest.php');
 ?>
 <section class="cb-page-hero cb-hero-bubbles">
     <span class="cb-bubble cb-bubble-lg cb-bg-corporate cb-bubble-pos-1"></span>

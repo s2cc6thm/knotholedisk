@@ -18,7 +18,6 @@ use KnotholeDisk\Admin\RecycleCronService;
 use KnotholeDisk\Admin\SettingsAdminService;
 use KnotholeDisk\Admin\ShopAdminService;
 use KnotholeDisk\Admin\TrafficAdminService;
-use KnotholeDisk\Admin\TrafficResetDiagnosticService;
 use KnotholeDisk\Admin\UpdateAdminService;
 use KnotholeDisk\Admin\UserAdminService;
 use KnotholeDisk\Admin\WithdrawalAdminService;
@@ -41,7 +40,6 @@ final class AdminServices
     private ?ShopAdminService $shopAdmin = null;
     private ?UpdateAdminService $updateAdmin = null;
     private ?WithdrawalAdminService $withdrawalAdmin = null;
-    private ?TrafficResetDiagnosticService $trafficResetDiagnostic = null;
     private ?UserAdminService $userAdmin = null;
     private ?CardAdminService $cardAdmin = null;
     private ?MessageAdminService $messageAdmin = null;
@@ -135,14 +133,6 @@ final class AdminServices
             $this->ctx->db,
             $this->ctx->conf,
             $this->ctx->clientIp()
-        );
-    }
-
-    public function trafficResetDiagnostic(): TrafficResetDiagnosticService
-    {
-        return $this->trafficResetDiagnostic ??= new TrafficResetDiagnosticService(
-            $this->ctx->db,
-            $this->ctx->conf
         );
     }
 

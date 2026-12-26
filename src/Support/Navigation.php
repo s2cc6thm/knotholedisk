@@ -23,7 +23,7 @@ final class Navigation
         }
 
         $isUserRoute = SitePath::isUserRoute();
-        $isTourRoute = SitePath::isTourRoute();
+        $isGuestRoute = SitePath::isGuestRoute();
         $isSubRoute = SitePath::isSubRoute();
         $sourcePage = isset($_GET['from']) ? (string) $_GET['from'] : '';
         $checkActive = static fn (string $names): bool => Http::checkIfActive($names) === 'active';
@@ -46,7 +46,7 @@ final class Navigation
             'isHomePage' => SitePath::isHomePage(),
             'isHomeActive' => (!$isSubRoute && $checkActive('index')) ? 'active' : '',
             'isSquareActive' => ((!$isSubRoute && $checkActive('square')) || (!$isSubRoute && $sourcePage === 'square')) ? 'active' : '',
-            'isTourActive' => ($isTourRoute || $checkActive('tour,mine')) ? 'active' : '',
+            'isGuestActive' => ($isGuestRoute || $checkActive('guest,mine')) ? 'active' : '',
             'isDiskActive' => (($isUserRoute && $checkActive('disk')) || $sourcePage === 'disk') ? 'active' : '',
             'isSharesActive' => ($isUserRoute && $checkActive('shares')) ? 'active' : '',
             'isRecycleActive' => ($isUserRoute && $checkActive('recycle')) ? 'active' : '',

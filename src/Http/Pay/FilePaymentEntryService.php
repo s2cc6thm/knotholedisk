@@ -50,7 +50,7 @@ final class FilePaymentEntryService
         }
 
         $payBackActions = [
-            ['label' => '返回支付页', 'href' => '../file_pay.php?hash=' . $fileHash, 'icon' => 'fa-arrow-left', 'variant' => 'primary'],
+            ['label' => '返回支付页', 'href' => 'file_pay.php?hash=' . $fileHash, 'icon' => 'fa-arrow-left', 'variant' => 'primary'],
             ['label' => '返回首页', 'href' => '../', 'icon' => 'fa-home', 'variant' => 'secondary'],
         ];
         $choice = $input->choice;
@@ -65,7 +65,7 @@ final class FilePaymentEntryService
                     'message' => '使用钱包余额支付前，请先登录你的账户。',
                     'actions' => [
                         ['label' => '前往登录', 'href' => '../user/login.php', 'icon' => 'fa-sign-in', 'variant' => 'primary'],
-                        ['label' => '返回支付页', 'href' => '../file_pay.php?hash=' . $fileHash, 'icon' => 'fa-arrow-left', 'variant' => 'secondary'],
+                        ['label' => '返回支付页', 'href' => 'file_pay.php?hash=' . $fileHash, 'icon' => 'fa-arrow-left', 'variant' => 'secondary'],
                     ],
                 ]);
             }
@@ -123,7 +123,7 @@ final class FilePaymentEntryService
         ) {
             $existing = $payments->pendingDelayOrder($file->id, $uid);
             if ($existing !== null) {
-                return Response::redirect('../file_delay_payment.php?order=' . rawurlencode($existing->orderNo));
+                return Response::redirect('file_delay.php?order=' . rawurlencode($existing->orderNo));
             }
             $order = $payments->createOrder($file, PaymentType::DELAY, $method, $uid);
             if ($order === null) {
@@ -137,7 +137,7 @@ final class FilePaymentEntryService
                     'actions' => $payBackActions,
                 ]);
             }
-            return Response::redirect('../file_delay_payment.php?order=' . rawurlencode($order->orderNo));
+            return Response::redirect('file_delay.php?order=' . rawurlencode($order->orderNo));
         }
         return StatusPage::response([
             'code' => 400,

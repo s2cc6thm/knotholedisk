@@ -74,7 +74,7 @@ final class Bootstrap
             define('ROOT', $root);
         }
         if (!defined('SDK_ROOT')) {
-            define('SDK_ROOT', $root . 'includes/');
+            define('SDK_ROOT', $root . 'SDK/');
         }
         if (!defined('APP_BOOTED')) {
             define('APP_BOOTED', true);
@@ -199,7 +199,7 @@ final class Bootstrap
         if (!defined('SYS_KEY')) {
             define('SYS_KEY', (string) ($conf['syskey'] ?? ''));
         }
-        $passwordHash = (string) ($conf['syskey'] ?? '!@#%!s!0');
+        $passwordHash = (string) ($conf['syskey'] ?? '');
         App::setPasswordHash($passwordHash);
 
         if (!isset($conf['version']) || !$conf['version'] || version_compare((string) $conf['version'], (string) DB_VERSION, '<')) {

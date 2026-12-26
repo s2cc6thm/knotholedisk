@@ -16,8 +16,8 @@ final class SetStorController extends Controller
         $this->ctx->auth->requireAdmin('login.php');
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/set_stor', [
             'title' => '存储类型设置',
-            'pageCss' => ['admin-set-stor.css', 'admin-pages/common.css'],
-            'pageJs' => ['admin-set-stor.js'],
+            'pageCss' => ['admin/settings.css'],
+            'pageJs' => ['admin/settings.js'],
             'csrf' => $this->ctx->csrf()->token(),
             'conf' => $this->ctx->conf,
         ]));

@@ -248,7 +248,7 @@
     function deleteItem(type, id, hash) {
         const message = type === 'folder' ? '确定要删除该文件夹及其内容吗？' : '确定要删除该文件吗？';
         layer.confirm(message, { icon: 3 }, function (index) {
-            const url = type === 'folder' ? '../ajax.php?act=delete' : '../ajax.php?act=deleteFile';
+            const url = type === 'folder' ? '../ajax.php?act=delete' : '../ajax.php?act=delete_file';
             const payload = type === 'folder'
                 ? { folder_id: id }
                 : { hash: hash, csrf_token: $('#csrf_token').val() };

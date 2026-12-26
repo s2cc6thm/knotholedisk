@@ -71,7 +71,7 @@ return static function (array $data): void {
             </div>
             <?php endif; ?>
             <p class="auth-hint">
-                还没有账号？<a href="register.php">立即注册</a> &nbsp;&middot;&nbsp; <a href="../tour/index.php">游客中心</a>
+                还没有账号？<a href="register.php">立即注册</a> &nbsp;&middot;&nbsp; <a href="../guest.php">游客中心</a>
             </p>
         </div>
     </main>

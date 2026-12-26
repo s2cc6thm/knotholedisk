@@ -18,7 +18,7 @@ final class SharesController extends Controller
         $data = $service->sharesData($this->ctx->uid());
         $data['title'] = '我的分享 - ' . (string) ($conf['title'] ?? '');
         $data['pageCss'] = ['shares.css'];
-        $data['pageJs'] = ['user/shares.js'];
+        $data['pageJs'] = ['shares.js'];
         return Response::html(View::htmlPageForContext($this->ctx, 'user/shares', $data));
     }
 }

@@ -25,7 +25,7 @@ final class UpdateController extends Controller
         if (!$service->isZipAvailable()) {
             return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/update', [
                 'title' => $title,
-                'pageCss' => ['admin-update.css', 'admin-pages/common.css'],
+                'pageCss' => ['admin/settings.css'],
                 'csrf' => $csrf,
                 'zipMissing' => true,
             ]));
@@ -35,7 +35,7 @@ final class UpdateController extends Controller
             if (!$request->isPost() || !$this->ctx->csrf()->verifyRequest()) {
                 return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/update', [
                     'title' => $title,
-                    'pageCss' => ['admin-update.css', 'admin-pages/common.css'],
+                    'pageCss' => ['admin/settings.css'],
                     'csrf' => $csrf,
                     'zipMissing' => false,
                 ]), 403);
@@ -43,7 +43,7 @@ final class UpdateController extends Controller
             $shared = [
                 'title' => $title,
                 'conf' => $conf,
-                'pageCss' => ['admin-update.css', 'admin-pages/common.css'],
+                'pageCss' => ['admin/settings.css'],
                 'pageJs' => [],
                 'cdnCss' => [],
                 'cdnJs' => [],
@@ -90,7 +90,7 @@ final class UpdateController extends Controller
         $data = $service->pageData($forceRefresh);
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/update', array_merge($data, [
             'title' => $title,
-            'pageCss' => ['admin-update.css', 'admin-pages/common.css'],
+            'pageCss' => ['admin/settings.css'],
             'csrf' => $csrf,
             'zipMissing' => false,
         ])));

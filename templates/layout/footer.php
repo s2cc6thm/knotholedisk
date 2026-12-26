@@ -21,7 +21,7 @@ return static function (array $data): void {
         &copy; <?= date('Y') ?> <a href="<?= View::e($siteHome) ?>"><?= View::e($conf['title'] ?? '') ?></a>
       </div>
       <div class="cb-footer-right">
-        <?php if (!empty($conf['tongji'])): ?><span><?= $conf['tongji'] ?></span><?php endif; ?>
+        <?php if (!empty($conf['analytics_code'])): ?><span><?= $conf['analytics_code'] ?></span><?php endif; ?>
       </div>
     </div>
   </footer>
@@ -31,7 +31,7 @@ return static function (array $data): void {
 <script src="<?= View::e(Asset::cdn((string) $cdnKey)) ?>"></script>
 <?php endforeach; ?>
 <script src="<?= View::e(Asset::url('js/footer.js', $assetPrefix)) ?>"></script>
-<script src="<?= View::e(Asset::url('js/cb-select.js', $assetPrefix)) ?>"></script>
+<script src="<?= View::e(Asset::url('js/select.js', $assetPrefix)) ?>"></script>
 <?php foreach ($pageJs as $jsFile): ?>
 <script src="<?= View::e(Asset::url('js/' . (string) $jsFile, $assetPrefix)) ?>"></script>
 <?php endforeach; ?>

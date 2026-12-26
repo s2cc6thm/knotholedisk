@@ -19,7 +19,7 @@ final class SettingsAdminService
 {
     private static array $registeredAllowedKeys = [];
     private const ALLOWED_KEYS = [
-        'title', 'site_icon', 'admin_qq', 'keywords', 'description', 'blackip', 'gonggao', 'tour_notice', 'gg_file', 'tongji',
+        'title', 'site_icon', 'admin_qq', 'keywords', 'description', 'blackip', 'home_notice', 'guest_notice', 'file_notice', 'analytics_code',
         'filesearch', 'userlogin', 'quicklogin', 'login_apiurl', 'login_appid', 'login_appkey', 'login_qq', 'login_wx', 'forcelogin', 'verify_provider',
         'turnstile_sitekey', 'turnstile_secretkey', 'geetest_captcha_id', 'geetest_captcha_key', 'dingxiang_app_id', 'dingxiang_app_secret', 'dingxiang_api_server', 'message_rate_limit', 'user_storage_quota', 'user_traffic_quota',
         'traffic_quota_reset_interval', 'traffic_log_enabled', 'traffic_alert_enabled', 'traffic_alert_threshold', 'traffic_anomaly_detection', 'traffic_anomaly_window', 'traffic_anomaly_count', 'traffic_anomaly_avg_size', 'guest_ban_duration', 'user_anomaly_ban_enabled',
@@ -56,10 +56,9 @@ final class SettingsAdminService
             'file' => '文件上传设置',
             'green' => '图片检测设置',
             'api' => '系统 API 设置',
-            'iptype' => 'IP地址设置',
+            'ip_type' => 'IP地址设置',
             'account' => '账号管理设置',
             'announcement' => '用户中心公告管理',
-            'tour' => '游客中心公告设置',
         ];
     }
 
@@ -234,9 +233,7 @@ final class SettingsAdminService
             return ['ok' => false, 'msg' => '用户名不能为空！'];
         }
         $stored = (string) ($conf['admin_pwd'] ?? '');
-        $valid = Security::isPasswordHash($stored)
-            ? Security::verifyPasswordBcrypt($oldPwd, $stored)
-            : hash_equals($stored, $oldPwd);
+        $valid = Security::isPasswordHash($stored) && Security::verifyPasswordBcrypt($oldPwd, $stored);
         if (!$valid) {
             return ['ok' => false, 'msg' => '旧密码不正确！'];
         }

@@ -20,7 +20,7 @@ final class App
     private static ?SessionStoreInterface $session = null;
     private static string $clientIp = '';
     private static string $siteUrl = '/';
-    private static string $passwordHash = '!@#%!s!0';
+    private static string $passwordHash = '';
     private static ?Request $request = null;
 
     public static function setDb(?ConnectionInterface $db): void
@@ -159,7 +159,7 @@ final class App
         self::$session = null;
         self::$clientIp = '';
         self::$siteUrl = '/';
-        self::$passwordHash = '!@#%!s!0';
+        self::$passwordHash = '';
         self::$request = null;
     }
 }

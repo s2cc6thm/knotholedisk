@@ -23,7 +23,7 @@ return static function (array $data): void {
 </head>
 <body>
 <script type="application/json" id="admin-alert-data"><?= $payload ?></script>
-<script src="<?= View::e(Asset::url('js/admin-pages/alert.js', '../assets/')) ?>"></script>
+<script src="<?= View::e(Asset::url('js/admin/common.js', '../assets/')) ?>"></script>
 </body>
 </html>
 <?php

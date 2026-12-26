@@ -80,17 +80,10 @@ final class SetController extends Controller
             ];
         }
 
-        $pageJs = ['admin-set.js'];
-        if ($mod === 'announcement') {
-            array_unshift($pageJs, 'admin-set-announcement.js');
-        }
-        if ($mod === 'iptype') {
-            array_unshift($pageJs, 'admin-set-ip.js');
-        }
         $data = array_merge([
             'title' => '系统设置',
-            'pageCss' => ['admin-set.css', 'admin-pages/common.css'],
-            'pageJs' => $pageJs,
+            'pageCss' => ['admin/settings.css'],
+            'pageJs' => ['admin/settings.js'],
             'csrf' => $csrf,
             'mod' => $mod,
             'currentTitle' => $settings->titleFor($mod),

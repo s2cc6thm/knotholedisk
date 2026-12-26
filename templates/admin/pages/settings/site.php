@@ -56,28 +56,28 @@ return static function (array $data): void {
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">首页公告</label>
-                            <textarea class="form-control" name="gonggao" rows="3" placeholder="支持HTML代码，不填写则不显示"><?= View::e($conf['gonggao'] ?? '') ?></textarea>
+                            <textarea class="form-control" name="home_notice" rows="3" placeholder="支持HTML代码，不填写则不显示"><?= View::e($conf['home_notice'] ?? '') ?></textarea>
                             <span class="help-text">显示在网站首页顶部的公告内容，支持HTML格式</span>
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">游客中心公告</label>
-                            <textarea class="form-control" name="tour_notice" rows="5" placeholder="支持HTML代码，不填写则不显示"><?= View::e($conf['tour_notice'] ?? '') ?></textarea>
+                            <textarea class="form-control" name="guest_notice" rows="5" placeholder="支持HTML代码，不填写则不显示"><?= View::e($conf['guest_notice'] ?? '') ?></textarea>
                             <span class="help-text">显示在游客中心页面，支持HTML格式</span>
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">文件查看页公告</label>
-                            <textarea class="form-control" name="gg_file" rows="3" placeholder="支持HTML代码，不填写则不显示"><?= View::e($conf['gg_file'] ?? '') ?></textarea>
+                            <textarea class="form-control" name="file_notice" rows="3" placeholder="支持HTML代码，不填写则不显示"><?= View::e($conf['file_notice'] ?? '') ?></textarea>
                             <span class="help-text">显示在文件查看页面的公告内容</span>
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label">统计代码</label>
-                            <textarea class="form-control" name="tongji" rows="3" placeholder="百度统计、Google Analytics等代码"><?= View::e($conf['tongji'] ?? '') ?></textarea>
+                            <textarea class="form-control" name="analytics_code" rows="3" placeholder="百度统计、Google Analytics等代码"><?= View::e($conf['analytics_code'] ?? '') ?></textarea>
                             <span class="help-text">第三方网站统计工具的JS代码，将自动插入到页面底部</span>
                         </div>
                     </div>

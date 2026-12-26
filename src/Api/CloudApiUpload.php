@@ -9,6 +9,7 @@ use KnotholeDisk\Database\ConnectionInterface;
 use KnotholeDisk\File\FileDelivery;
 use KnotholeDisk\File\FileFormatter;
 use KnotholeDisk\File\FileNameHelper;
+use KnotholeDisk\File\FileRecord;
 use KnotholeDisk\File\FilePasswordService;
 use KnotholeDisk\File\UploadPolicy;
 use KnotholeDisk\Storage\StorageFactory;
@@ -72,10 +73,10 @@ final class CloudApiUpload
         }
         $this->checkDailyLimit($conf);
 
-        $existing = $this->db->getRow('SELECT * FROM kd_file WHERE hash=:hash ORDER BY id ASC LIMIT 1', [':hash' => $hash]);
-        if (is_array($existing)) {
-            $existingSize = (int) $existing['size'];
-            $existingType = (string) $existing['type'];
+        $existing = $this->drive->files->findByHash($hash);
+        if ($existing !== null) {
+            $existingSize = $existing->size;
+            $existingType = $existing->type;
             $this->checkFilePolicy($name . '.' . $existingType, strtolower($existingType), $conf);
             if ($limitMb > 0 && $existingSize > $limitMb * 1048576) {
                 ApiHelper::fail('上传文件大小限制为 ' . $limitMb . 'MB', ApiCode::ERROR->value);
@@ -85,8 +86,8 @@ final class CloudApiUpload
             $id = $this->drive->fileWriter->insertActiveFile($folderId, $uniqueName, $existingType, $existingSize, $hash, $hide, $storedPassword, true);
             $this->drive->fileWriter->applyContentReview($id, $hash, $existingType, $this->bypassLimits());
             $this->notifyStorageAlert();
-            $row = $this->db->getRow('SELECT * FROM kd_file WHERE id=:id LIMIT 1', [':id' => $id]);
-            return ['mode' => 'instant', 'completed' => true, 'file' => $this->drive->formatter->formatFile(\KnotholeDisk\File\FileRecord::fromRow(is_array($row) ? $row : []))];
+            $record = $this->drive->files->findActiveByIdAny($id) ?? FileRecord::fromRow([]);
+            return ['mode' => 'instant', 'completed' => true, 'file' => $this->drive->formatter->formatFile($record)];
         }
 
         $this->assertStorageRemaining($size);
@@ -205,8 +206,8 @@ final class CloudApiUpload
         $id = $this->drive->fileWriter->insertActiveFile($folderId, $uniqueName, $ext, $size, $hash, (int) ($data['hide'] ?? 0), $pwd, true);
         $this->drive->fileWriter->applyContentReview($id, $hash, $ext, $this->bypassLimits());
         $this->notifyStorageAlert();
-        $row = $this->db->getRow('SELECT * FROM kd_file WHERE id=:id LIMIT 1', [':id' => $id]);
-        return ['file' => $this->drive->formatter->formatFile(\KnotholeDisk\File\FileRecord::fromRow(is_array($row) ? $row : []))];
+        $record = $this->drive->files->findActiveByIdAny($id) ?? FileRecord::fromRow([]);
+        return ['file' => $this->drive->formatter->formatFile($record)];
     }
 
     private function bypassLimits(): bool
@@ -230,10 +231,10 @@ final class CloudApiUpload
     private function validateName(string $name): string
     {
         $trimmed = trim($name);
-        if (!FileNameHelper::isValidName($trimmed) || preg_match('/[\x00-\x1F]/', $trimmed) === 1) {
+        if (!FileNameHelper::isValidName($trimmed) || FileNameHelper::hasControlCharacters($trimmed)) {
             ApiHelper::fail('文件名包含非法字符或为空', ApiCode::INVALID_PARAM->value);
         }
-        if (mb_strlen($trimmed, 'UTF-8') > 200) {
+        if (!FileNameHelper::isWithinLength($trimmed)) {
             ApiHelper::fail('文件名过长', ApiCode::INVALID_PARAM->value);
         }
         return $trimmed;
@@ -257,15 +258,11 @@ final class CloudApiUpload
         if ($this->bypassLimits()) {
             return;
         }
-        if (!empty($conf['type_block']) && in_array($ext, explode('|', (string) $conf['type_block']), true)) {
+        if (UploadPolicy::isBlockedExtension($ext, $conf)) {
             ApiHelper::fail('不支持上传该格式文件', ApiCode::ERROR->value);
         }
-        if (!empty($conf['name_block'])) {
-            foreach (explode('|', (string) $conf['name_block']) as $word) {
-                if ($word !== '' && str_contains($name, $word)) {
-                    ApiHelper::fail('文件名包含违规内容', ApiCode::ERROR->value);
-                }
-            }
+        if (UploadPolicy::isBlockedName($name, $conf)) {
+            ApiHelper::fail('文件名包含违规内容', ApiCode::ERROR->value);
         }
     }
 
@@ -279,7 +276,7 @@ final class CloudApiUpload
             return;
         }
         $today = date('Y-m-d 00:00:00');
-        $count = (int) $this->db->getColumn('SELECT COUNT(*) FROM kd_file WHERE uid=:uid AND addtime>=:today', [':uid' => $this->uid, ':today' => $today]);
+        $count = $this->drive->files->countUploadedByUser($this->uid, $today);
         if ($count >= $limit) {
             ApiHelper::fail('今日上传数量已达上限', self::CODE_RATE_LIMIT);
         }

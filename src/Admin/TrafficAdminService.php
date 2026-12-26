@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace KnotholeDisk\Admin;
 
-use KnotholeDisk\Admin\Input\AdminTrafficTestInput;
 use KnotholeDisk\Database\ConnectionInterface;
 use KnotholeDisk\File\FileFormatter;
 use KnotholeDisk\User\QuotaService;
-use KnotholeDisk\User\TrafficAccessType;
-use KnotholeDisk\User\TrafficService;
 
 final class TrafficAdminService
 {
@@ -96,74 +93,6 @@ final class TrafficAdminService
             ],
             'downloadTop' => $downloadTop,
             'userTop' => $userTop,
-        ];
-    }
-
-    public function testTrafficLog(AdminTrafficTestInput $input): bool
-    {
-        $access = TrafficAccessType::tryFrom($input->accessType);
-        if ($access === null) {
-            return false;
-        }
-        $traffic = new TrafficService($this->db, $this->conf);
-        return $traffic->logUsage(
-            $input->fileId,
-            $input->fileHash,
-            $input->fileName,
-            $input->fileSize,
-            $input->fileType,
-            $input->ownerUid,
-            $input->visitorUid,
-            $input->visitorIp,
-            $access,
-            $input->trafficSize,
-            null,
-            null
-        );
-    }
-
-    public function clearTestTraffic(): int
-    {
-        $result = $this->db->exec("DELETE FROM kd_traffic_log WHERE file_hash LIKE 'test_hash_%'");
-        return $result === false ? 0 : intval($result);
-    }
-
-    public function trafficStats(string $startRaw, string $endRaw): array
-    {
-        $startDate = $startRaw !== '' ? $startRaw . ' 00:00:00' : date('Y-m-d 00:00:00');
-        $endDate = $endRaw !== '' ? $endRaw . ' 23:59:59' : date('Y-m-d 23:59:59');
-        $traffic = new TrafficService($this->db, $this->conf);
-        $stats = $traffic->getStatistics($startDate, $endDate);
-        $todayStart = date('Y-m-d 00:00:00');
-        $weekStart = date('Y-m-d 00:00:00', time() - 86400 * 7);
-        $guestToday = $this->db->getRow("SELECT SUM(traffic_size) as total FROM kd_traffic_log WHERE visitor_uid=0 AND created_at >= :start", [':start' => $todayStart]);
-        $guestTodayTraffic = (is_array($guestToday) && !empty($guestToday['total'])) ? $guestToday['total'] : 0;
-        $guestRatio = ($stats && $stats['total_traffic'] > 0) ? round(($guestTodayTraffic / $stats['total_traffic']) * 100, 2) : 0;
-        $anomalyLogs = $this->db->getAll("SELECT visitor_uid, visitor_ip, COUNT(*) as cnt, SUM(traffic_size) as total FROM kd_traffic_log WHERE created_at >= DATE_SUB(NOW(), INTERVAL 1 HOUR) GROUP BY visitor_uid, visitor_ip HAVING cnt > 50 OR total > 104857600");
-        $downloadStats = $this->db->getRow("SELECT SUM(traffic_size) as total FROM kd_traffic_log WHERE access_type='download' AND created_at >= :start", [':start' => $weekStart]);
-        $previewStats = $this->db->getRow("SELECT SUM(traffic_size) as total FROM kd_traffic_log WHERE access_type='preview' AND created_at >= :start", [':start' => $weekStart]);
-        $downloadTotal = (is_array($downloadStats) && !empty($downloadStats['total'])) ? $downloadStats['total'] : 0;
-        $previewTotal = (is_array($previewStats) && !empty($previewStats['total'])) ? $previewStats['total'] : 0;
-        $weekRows = $this->db->getAll("SELECT DATE(created_at) AS stat_date, COALESCE(SUM(traffic_size), 0) AS total_traffic FROM kd_traffic_log WHERE created_at >= :start AND created_at <= :end GROUP BY DATE(created_at)", [':start' => date('Y-m-d 00:00:00', strtotime('-6 days')), ':end' => date('Y-m-d 23:59:59')]);
-        $weekMap = [];
-        foreach (is_array($weekRows) ? $weekRows : [] as $row) {
-            $weekMap[(string) $row['stat_date']] = (int) $row['total_traffic'];
-        }
-        $weekData = [];
-        for ($i = 6; $i >= 0; $i--) {
-            $date = date('Y-m-d', time() - 86400 * $i);
-            $weekData[] = [
-                'date' => $date,
-                'traffic' => $weekMap[$date] ?? 0,
-            ];
-        }
-        return [
-            'stats' => $stats,
-            'guest_ratio' => $guestRatio,
-            'anomaly_count' => is_array($anomalyLogs) ? count($anomalyLogs) : 0,
-            'download_total' => $downloadTotal,
-            'preview_total' => $previewTotal,
-            'week_data' => $weekData,
         ];
     }
 

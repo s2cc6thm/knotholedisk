@@ -33,17 +33,34 @@ final class UploadPolicy
         return $conf;
     }
 
+    public static function isBlockedExtension(string $ext, array $conf): bool
+    {
+        if (empty($conf['type_block'])) {
+            return false;
+        }
+        return in_array($ext, explode('|', (string) $conf['type_block']), true);
+    }
+
+    public static function isBlockedName(string $name, array $conf): bool
+    {
+        if (empty($conf['name_block'])) {
+            return false;
+        }
+        foreach (explode('|', (string) $conf['name_block']) as $keyword) {
+            if ($keyword !== '' && str_contains($name, $keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function assertFileAllowed(string $name, string $ext): void
     {
-        if (!empty($this->conf['type_block']) && in_array($ext, explode('|', (string) $this->conf['type_block']), true)) {
+        if (self::isBlockedExtension($ext, $this->conf)) {
             throw new BusinessException('不支持上传该格式文件');
         }
-        if (!empty($this->conf['name_block'])) {
-            foreach (explode('|', (string) $this->conf['name_block']) as $row) {
-                if ($row !== '' && str_contains($name, $row)) {
-                    throw new BusinessException('文件名包含违规字符');
-                }
-            }
+        if (self::isBlockedName($name, $this->conf)) {
+            throw new BusinessException('文件名包含违规字符');
         }
     }
 

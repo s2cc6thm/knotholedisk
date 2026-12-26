@@ -39,7 +39,7 @@ final class RecycleCronService
         return $this->orderCleanup->settings();
     }
 
-    public function orderCleanupOverview(): OrderCleanupOverview
+    public function orderCleanupOverview(): array
     {
         return $this->orderCleanup->overview();
     }
@@ -49,7 +49,7 @@ final class RecycleCronService
         $this->orderCleanup->saveSettings($settings);
     }
 
-    public function cleanupOrders(): OrderCleanupReport
+    public function cleanupOrders(): array
     {
         return $this->orderCleanup->run();
     }

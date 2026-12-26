@@ -58,8 +58,7 @@ final class CardController extends Controller
         $data = $service->pageData(AdminCardQuery::fromRequest($request));
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/card', array_merge($data, [
             'title' => '卡密管理',
-            'pageCss' => ['admin-pages/common.css'],
-            'pageJs' => ['admin-card.js'],
+            'pageJs' => ['admin/card.js'],
             'csrf' => $csrf,
         ])));
     }

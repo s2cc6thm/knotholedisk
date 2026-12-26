@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KnotholeDisk\Http\Admin;
 
 use KnotholeDisk\Admin\Input\AdminWithdrawalReviewInput;
-use KnotholeDisk\Admin\Presenter\AdminOrderPresenter;
+use KnotholeDisk\Admin\AdminOrderPresenter;
 use KnotholeDisk\Http\Controller;
 use KnotholeDisk\Http\Response;
 use KnotholeDisk\Support\Http;
@@ -64,11 +64,10 @@ final class WithdrawalsController extends Controller
         $view = (new AdminOrderPresenter())->presentWithdrawals($status, $service->list($status));
         return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/withdrawals', [
             'title' => '提现审核',
-            'pageCss' => ['admin-pages/common.css'],
             'flash' => $flash,
             'csrf' => $this->ctx->csrf()->token(),
-            'filters' => $view->filters,
-            'list' => $view->rows,
+            'filters' => $view['filters'],
+            'list' => $view['rows'],
         ]));
     }
 }

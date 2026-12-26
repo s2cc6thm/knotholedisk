@@ -9,10 +9,7 @@ use PHPUnit\Framework\TestCase;
 final class AssetIntegrityTest extends TestCase
 {
     private const VENDOR_ASSETS = [
-        'ckplayer.css',
         'layer-theme.css',
-        'bootstrap-table.css',
-        'ckplayer.min.js',
         'qrcode.min.js',
         'spark-md5.min.js',
     ];
@@ -100,7 +97,7 @@ final class AssetIntegrityTest extends TestCase
                     if (in_array($base, self::VENDOR_ASSETS, true)) {
                         continue;
                     }
-                    if (in_array($base, ['admin.css', 'style.css', 'ol-ui.css', 'codebase-theme.css', 'user_center.css', 'disk.css', 'message-utils.js'], true)) {
+                    if (in_array($base, ['admin.css', 'style.css', 'ol-ui.css', 'codebase-theme.css', 'user_center.css', 'message-utils.js'], true)) {
                         $missing[] = str_replace($root . '/', '', $path) . ' -> removed asset ' . $asset;
                         continue;
                     }
@@ -335,9 +332,9 @@ final class AssetIntegrityTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         $expectations = [
-            'src/Http/User/InboxController.php' => ['messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/compose.js', 'messages/app.js', 'inbox/core.js'],
-            'src/Http/Admin/MessagesController.php' => ['messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/app.js', 'admin-messages/core.js'],
-            'src/Http/Web/UploadController.php' => ['upload/config.js', 'upload/queue.js', 'upload/drag-drop.js', 'upload/page.js'],
+            'src/Http/User/InboxController.php' => ['page-data.js', 'verify.js', 'messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/compose.js', 'messages/app.js', 'messages/inbox.js'],
+            'src/Http/Admin/MessagesController.php' => ['messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/app.js', 'admin/messages.js'],
+            'src/Http/Web/UploadController.php' => ['spark-md5.min.js', 'uploader.js', 'upload.js'],
         ];
         $violations = [];
         foreach ($expectations as $file => $expected) {
@@ -376,7 +373,23 @@ final class AssetIntegrityTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         $removed = [
-            'assets/js/upload.js',
+            'assets/js/ckplayer.min.js',
+            'assets/css/ckplayer.css',
+            'assets/css/bootstrap-table.css',
+            'assets/css/ol-ui',
+            'assets/css/base',
+            'assets/css/theme',
+            'assets/css/admin-pages',
+            'assets/css/pages',
+            'assets/js/admin-pages',
+            'assets/js/admin-messages',
+            'assets/js/pages',
+            'assets/js/inbox',
+            'assets/js/user',
+            'assets/js/verify',
+            'assets/js/upload',
+            'assets/js/cb-select.js',
+            'assets/js/batch_upload.js',
             'assets/js/inbox/list.js',
             'assets/js/inbox/thread.js',
             'assets/js/inbox/compose.js',
