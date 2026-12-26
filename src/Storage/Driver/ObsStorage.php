@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage\Driver;
+namespace KnotholeDisk\Storage\Driver;
 
 use Obs\ObsClient;
 use Obs\ObsException;
-use RainbowDrive\Storage\Client\ObsClientAdapter;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Storage\Client\ObsClientAdapter;
+use KnotholeDisk\Storage\StorageInterface;
 
 class ObsStorage implements StorageInterface
 {

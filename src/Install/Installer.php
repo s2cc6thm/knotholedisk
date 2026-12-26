@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Install;
+namespace KnotholeDisk\Install;
 
 use PDOException;
 use PDO;
@@ -18,7 +18,7 @@ final class Installer
     public const CHECK_WARN = 'warn';
     public const CHECK_FAIL = 'fail';
     public const MIN_PHP_VERSION = '8.1.0';
-    public const MIN_MYSQL_VERSION = '5.5.3';
+    public const MIN_MYSQL_VERSION = '5.7.0';
     public const MYSQL_PORT_MIN = 1;
     public const MYSQL_PORT_MAX = 65535;
     private const CONNECTION_ERRORS = [
@@ -161,7 +161,7 @@ final class Installer
     public static function hasExistingData(PDO $pdo): bool
     {
         try {
-            $pdo->query('SELECT 1 FROM pre_config LIMIT 1');
+            $pdo->query('SELECT 1 FROM kd_config LIMIT 1');
             return true;
         } catch (PDOException) {
             return false;

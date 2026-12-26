@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Security;
+namespace KnotholeDisk\Security;
 
 use DOMDocument;
 use DOMElement;

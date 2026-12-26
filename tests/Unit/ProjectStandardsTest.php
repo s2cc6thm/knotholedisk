@@ -2,20 +2,12 @@
 
 declare(strict_types=1);
 
-/*
- * 自动化工程规范守门员：
- * 守护严格类型、禁止全局状态泄漏、禁止遗留引用、禁止机械 CSS 分片（part-XX.css）与两层 @import、
- * 禁止 JS 内嵌 <style> 与动态内联事件拼接，不再施加反直觉的单文件行数上限或绝对零注释限制。
- */
-
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use SplFileInfo;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use ReflectionMethod;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Support\Security;
 
 final class ProjectStandardsTest extends TestCase
 {
@@ -32,6 +24,7 @@ final class ProjectStandardsTest extends TestCase
         'includes/Qiniu',
         'includes/Upyun',
         'includes/vendor',
+        'docs',
     ];
 
     private const SKIP_FILES = [
@@ -49,9 +42,11 @@ final class ProjectStandardsTest extends TestCase
         'spark-md5.min.js',
     ];
 
-    /** 明确承担 HTTP 传输适配职责的白名单文件，允许读取 PHP 超全局变量。 */
+    private const PSEUDO_URL_FIXTURE_FILES = [
+        'tests/Unit/StorageFactoryAndEnumsTest.php',
+    ];
+
     private const HTTP_ADAPTER_ALLOWLIST = [
-        'src/Api/ApiHelper.php',
         'src/Core/Bootstrap.php',
         'src/Core/ErrorHandler.php',
         'src/Core/NativeSessionStore.php',
@@ -119,6 +114,12 @@ final class ProjectStandardsTest extends TestCase
             if (!$allowEmailInlineStyles && preg_match('/\sstyle\s*=\s*["\']/i', $content) === 1) {
                 $violations[] = $relative . ': inline style attribute';
             }
+            if (
+                !in_array($relative, self::PSEUDO_URL_FIXTURE_FILES, true)
+                && preg_match('/href\s*=\s*["\']\s*javascript:/i', $content) === 1
+            ) {
+                $violations[] = $relative . ': javascript: pseudo-URL is forbidden';
+            }
             if (preg_match_all('/View::(?:render|page|admin)\(\s*[\'"]([a-zA-Z0-9_\/\-]+)[\'"]\s*(?:,|\))/', $content, $matches) > 0) {
                 foreach ($matches[1] as $tpl) {
                     $tplFile = $root . '/templates/' . $tpl . '.php';
@@ -129,22 +130,30 @@ final class ProjectStandardsTest extends TestCase
             }
             $this->assertCleanWhitespace($relative, $lines, $violations);
         }
+        foreach (glob($root . '/*.html') ?: [] as $htmlPath) {
+            if (preg_match('/href\s*=\s*["\']\s*javascript:/i', (string) file_get_contents($htmlPath)) === 1) {
+                $violations[] = basename($htmlPath) . ': javascript: pseudo-URL is forbidden';
+            }
+        }
         $this->assertSame([], array_slice($violations, 0, 50), implode("\n", array_slice($violations, 0, 50)));
     }
 
-    public function testSecurityCsrfUsesSessionStoreWithoutSuperglobals(): void
+    public function testCsrfIsCentralizedInGuard(): void
     {
-        $path = dirname(__DIR__, 2) . '/src/Support/Security.php';
-        $content = (string) file_get_contents($path);
-        foreach (['$_SESSION', '$_POST', '$_SERVER'] as $superglobal) {
-            $this->assertStringNotContainsString($superglobal, $content);
+        $root = dirname(__DIR__, 2);
+        foreach ($this->collect('php') as $relative => $path) {
+            if (str_starts_with($relative, 'src/Http/')) {
+                $content = (string) file_get_contents($path);
+                $this->assertDoesNotMatchRegularExpression('/Security::csrf(?:Token|Verify)\s*\(|hash_equals\s*\(\s*\$csrf\b/', $content, $relative);
+            }
+            if (str_starts_with($relative, 'src/')) {
+                $content = (string) file_get_contents($path);
+                $this->assertDoesNotMatchRegularExpression('/Security::csrf(?:Token|Verify)\s*\(|postString\s*\(\s*[\'\"]csrf[\'\"]/', $content, $relative);
+            }
         }
-        $lines = explode("\n", $content);
-        foreach (['csrfToken', 'csrfVerify'] as $methodName) {
-            $method = new ReflectionMethod(Security::class, $methodName);
-            $source = implode("\n", array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
-            $this->assertStringContainsString('App::session()', $source);
-        }
+        $security = (string) file_get_contents($root . '/src/Support/Security.php');
+        $this->assertStringNotContainsString('csrfToken', $security);
+        $this->assertStringNotContainsString('csrfVerify', $security);
     }
 
     public function testSrcFilesDoNotExitEchoOrWriteHeadersDirectly(): void
@@ -154,7 +163,6 @@ final class ProjectStandardsTest extends TestCase
             'src/Core/NativeSessionStore.php',
             'src/Core/SessionToken.php',
             'src/Http/Response.php',
-            'src/Api/ApiHelper.php',
         ];
         $violations = [];
         foreach ($this->collect('php') as $relative => $path) {
@@ -222,8 +230,11 @@ final class ProjectStandardsTest extends TestCase
             if (preg_match('/\bon(click|dblclick|contextmenu|change|input|submit)\s*=\s*["\']/', $content) === 1) {
                 $violations[] = $relative . ': dynamic inline DOM event handler in JS string is forbidden';
             }
-            if (str_contains($content, 'href="javascript:')) {
+            if (preg_match('/href\s*=\s*["\']\s*javascript:/i', $content) === 1) {
                 $violations[] = $relative . ': javascript: pseudo-URL is forbidden';
+            }
+            if (preg_match('/\sstyle\s*=\s*["\']/i', $content) === 1) {
+                $violations[] = $relative . ': inline style attribute concatenation in JS is forbidden';
             }
             $this->assertCleanWhitespace($relative, $lines, $violations);
         }
@@ -255,10 +266,31 @@ final class ProjectStandardsTest extends TestCase
         $this->assertSame([], array_slice($violations, 0, 50), implode("\n", array_slice($violations, 0, 50)));
     }
 
-    /**
-     * @param list<string> $lines
-     * @param list<string> $violations
-     */
+    public function testOwnCodeContainsNoComments(): void
+    {
+        $violations = [];
+        foreach ($this->collect('php') as $relative => $path) {
+            foreach (token_get_all((string) file_get_contents($path)) as $token) {
+                if (!is_array($token)) {
+                    continue;
+                }
+                if ($token[0] === T_COMMENT || $token[0] === T_DOC_COMMENT) {
+                    $violations[] = $relative . ':' . $token[2] . ': comments are forbidden';
+                    break;
+                }
+            }
+        }
+        foreach ($this->collect('css') as $relative => $path) {
+            if (in_array(basename($path), self::VENDOR_ASSETS, true)) {
+                continue;
+            }
+            if (str_contains((string) file_get_contents($path), '/*')) {
+                $violations[] = $relative . ': CSS comments are forbidden';
+            }
+        }
+        $this->assertSame([], array_slice($violations, 0, 50), implode("\n", array_slice($violations, 0, 50)));
+    }
+
     private function assertCleanWhitespace(string $relative, array $lines, array &$violations): void
     {
         $blankRun = 0;
@@ -278,9 +310,6 @@ final class ProjectStandardsTest extends TestCase
         }
     }
 
-    /**
-     * @return array<string, string>
-     */
     private function collect(string $extension): array
     {
         $root = dirname(__DIR__, 2);

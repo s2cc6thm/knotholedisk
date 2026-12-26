@@ -2,47 +2,48 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Admin\CardAdminService;
-use RainbowDrive\Admin\EmailAdminService;
-use RainbowDrive\Admin\Input\AdminAccountSaveInput;
-use RainbowDrive\Admin\Input\AdminAnnouncementInput;
-use RainbowDrive\Admin\Input\AdminCardCustomInput;
-use RainbowDrive\Admin\Input\AdminCardQuery;
-use RainbowDrive\Admin\Input\AdminEmailConfigInput;
-use RainbowDrive\Admin\Input\AdminFileQuery;
-use RainbowDrive\Admin\Input\AdminOrderReviewInput;
-use RainbowDrive\Admin\Input\AdminSettingsInput;
-use RainbowDrive\Admin\Input\AdminUserSaveInput;
-use RainbowDrive\Admin\OrderAdminService;
-use RainbowDrive\Admin\SettingsAdminService;
-use RainbowDrive\Admin\UserAdminService;
-use RainbowDrive\Billing\CardType;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
-use RainbowDrive\User\AccountCenterService;
-use RainbowDrive\User\Input\RecycleActionInput;
-use RainbowDrive\User\Input\UserCenterUpdateInput;
-use RainbowDrive\User\Input\UserInboxPostInput;
-use RainbowDrive\User\Input\UserLoginInput;
-use RainbowDrive\User\Input\UserRegisterInput;
-use RainbowDrive\User\Input\UserWalletPageQuery;
-use RainbowDrive\User\Input\WithdrawalRequestInput;
-use RainbowDrive\User\Upload\UploadPartInput;
-use RainbowDrive\User\Upload\UploadPrecheckInput;
-use RainbowDrive\User\UserContentService;
-use RainbowDrive\User\UserInboxService;
-use RainbowDrive\User\UserLoginService;
-use RainbowDrive\User\UserRegistrationService;
-use RainbowDrive\User\UserRecord;
-use RainbowDrive\User\UserWalletService;
-use RainbowDrive\User\UserCenterPageService;
+use KnotholeDisk\Admin\CardAdminService;
+use KnotholeDisk\Admin\EmailAdminService;
+use KnotholeDisk\Admin\Input\AdminAccountSaveInput;
+use KnotholeDisk\Admin\Input\AdminAnnouncementInput;
+use KnotholeDisk\Admin\Input\AdminCardCustomInput;
+use KnotholeDisk\Admin\Input\AdminCardQuery;
+use KnotholeDisk\Admin\Input\AdminEmailConfigInput;
+use KnotholeDisk\Admin\Input\AdminFileQuery;
+use KnotholeDisk\Admin\Input\AdminOrderReviewInput;
+use KnotholeDisk\Admin\Input\AdminSettingsInput;
+use KnotholeDisk\Admin\Input\AdminUserSaveInput;
+use KnotholeDisk\Admin\OrderAdminService;
+use KnotholeDisk\Admin\SettingsAdminService;
+use KnotholeDisk\Admin\TrafficAdminService;
+use KnotholeDisk\Admin\UserAdminService;
+use KnotholeDisk\Billing\CardType;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
+use KnotholeDisk\User\AccountCenterService;
+use KnotholeDisk\User\Input\RecycleActionInput;
+use KnotholeDisk\User\Input\UserCenterUpdateInput;
+use KnotholeDisk\User\Input\UserInboxPostInput;
+use KnotholeDisk\User\Input\UserLoginInput;
+use KnotholeDisk\User\Input\UserRegisterInput;
+use KnotholeDisk\User\Input\UserWalletPageQuery;
+use KnotholeDisk\User\Input\WithdrawalRequestInput;
+use KnotholeDisk\User\Upload\UploadPartInput;
+use KnotholeDisk\User\Upload\UploadPrecheckInput;
+use KnotholeDisk\User\UserContentService;
+use KnotholeDisk\User\UserInboxService;
+use KnotholeDisk\User\UserLoginService;
+use KnotholeDisk\User\UserRegistrationService;
+use KnotholeDisk\User\UserRecord;
+use KnotholeDisk\User\UserWalletService;
+use KnotholeDisk\User\UserCenterPageService;
 
 final class UserAdminDtoTest extends TestCase
 {
@@ -81,6 +82,30 @@ final class UserAdminDtoTest extends TestCase
             'password' => password_hash('secret1', PASSWORD_DEFAULT),
             'level' => 1,
         ]);
+    }
+
+    public function testActionUserListUsesNoPerUserTrafficQueries(): void
+    {
+        $db = new FakeConnection();
+        $db->allRows['SELECT * FROM kd_user WHERE'] = [
+            ['uid' => 3, 'username' => 'one', 'nickname' => '一', 'u_traffic_quota' => 1200],
+            ['uid' => 4, 'username' => 'two', 'nickname' => '二', 'u_traffic_quota' => 2400],
+        ];
+        $service = new UserAdminService($db, ['user_traffic_quota' => '1']);
+        $result = $service->actionUserList(new \KnotholeDisk\Admin\Input\AdminUserListActionInput(-1, '', 0, 0, 500));
+        $columnCalls = array_filter($db->calls, static fn (array $call): bool => $call[0] === 'getColumn');
+        $this->assertCount(1, $columnCalls);
+        $this->assertSame(1048576 + 1200, $result['rows'][0]['traffic_total']);
+        $this->assertSame(1048576 + 2400, $result['rows'][1]['traffic_total']);
+    }
+
+    public function testTrafficAdminAvatarKeepsChineseFirstCharacter(): void
+    {
+        $db = new FakeConnection();
+        $db->allRows['FROM kd_user u INNER JOIN kd_file'] = [['uid' => 5, 'username' => 'alice', 'nickname' => '中文昵称', 'file_count' => 1, 'total_size' => 1024]];
+        $service = new TrafficAdminService($db);
+        $data = $service->pageData(1);
+        $this->assertSame('中', $data['userTop'][0]['avatar_char']);
     }
 
     public function testAdminSettingsInputNormalizesArraysAndTracksPresence(): void
@@ -191,56 +216,26 @@ final class UserAdminDtoTest extends TestCase
         $ok = $service->handleAction('update_profile', new UserCenterUpdateInput('update_profile', '', 'NewName', 'new@example.com', '', '', '', '', '', ''));
         $this->assertSame(0, $ok['code']);
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('UPDATE pre_user SET nickname=:nickname, email=:email', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('UPDATE kd_user SET nickname=:nickname, email=:email', (string) $execCalls[0][1]);
         $this->assertSame('NewName', $execCalls[0][2][':nickname']);
-    }
-
-    public function testUserCenterPageServiceRejectsMissingCsrf(): void
-    {
-        $service = new UserCenterPageService(new FakeConnection(), []);
-        $result = $service->handlePost(5, $this->user(), new UserCenterUpdateInput('update_profile', '', 'n', '', '', '', '', '', '', ''));
-        $this->assertSame(-1, $result['code']);
-        $this->assertSame('请求验证失败，请刷新页面重试', $result['msg']);
-    }
-
-    public function testUserInboxServiceRejectsInvalidCsrfForAjax(): void
-    {
-        $service = new UserInboxService(new FakeConnection(), []);
-        $outcome = $service->handlePost(5, $this->user(), new UserInboxPostInput('compose', 'bad', 0, 's', 't', ''), true);
-        $this->assertSame('json', $outcome['type']);
-        $this->assertSame(403, $outcome['status']);
-        $this->assertFalse($outcome['payload']['ok']);
     }
 
     public function testUserWalletServiceRejectsInvalidWithdrawalInputs(): void
     {
         $service = new UserWalletService(new FakeConnection(), []);
-        $badCsrf = $service->applyWithdrawal(5, 'alice', new WithdrawalRequestInput('bad', '1234', 10.0, null), '1234');
-        $this->assertSame('请求已失效，请刷新页面后重试', $badCsrf);
-
-        $token = Security::csrfToken();
-        $badCaptcha = $service->applyWithdrawal(5, 'alice', new WithdrawalRequestInput($token, '0000', 10.0, null), '1234');
+        $badCaptcha = $service->applyWithdrawal(5, 'alice', new WithdrawalRequestInput('', '0000', 10.0, null), '1234');
         $this->assertSame('验证码错误', $badCaptcha);
 
-        $badAmount = $service->applyWithdrawal(5, 'alice', new WithdrawalRequestInput($token, '1234', 0.0, null), '1234');
+        $badAmount = $service->applyWithdrawal(5, 'alice', new WithdrawalRequestInput('', '1234', 0.0, null), '1234');
         $this->assertSame('请输入正确提现金额', $badAmount);
 
-        $noFile = $service->applyWithdrawal(5, 'alice', new WithdrawalRequestInput($token, '1234', 10.0, null), '1234');
+        $noFile = $service->applyWithdrawal(5, 'alice', new WithdrawalRequestInput('', '1234', 10.0, null), '1234');
         $this->assertSame('请上传收款二维码', $noFile);
-    }
-
-    public function testUserContentServiceRejectsInvalidRecycleCsrf(): void
-    {
-        $service = new UserContentService(new FakeConnection(), [], new FakeStorage(), '127.0.0.1', new ArraySessionStore());
-        $message = $service->handleRecyclePost(5, new RecycleActionInput('bad', 1, 'restore'));
-        $this->assertSame('请求已过期，请刷新后重试。', $message);
     }
 
     public function testUserLoginAndRegistrationValidateEarlyInputs(): void
     {
-        $token = Security::csrfToken();
-        $_POST['csrf_token'] = $token;
-        $login = new UserLoginService(new FakeConnection(), 'salt', new ArraySessionStore());
+        $login = new UserLoginService(new FakeConnection(), 'salt', new ArraySessionStore(), SYS_KEY);
         $result = $login->handleLogin(new UserLoginInput('', '', false, ''), '127.0.0.1');
         $this->assertSame(-1, $result['code']);
         $this->assertSame('请输入用户名和密码', $result['msg']);
@@ -257,7 +252,7 @@ final class UserAdminDtoTest extends TestCase
         $db->columnValue = static function (string $sql): int {
             return 1;
         };
-        $db->allRows['SELECT * FROM pre_user WHERE'] = [[
+        $db->allRows['SELECT * FROM kd_user WHERE'] = [[
             'uid' => 2,
             'username' => 'bob',
             'nickname' => 'Bob',
@@ -268,19 +263,19 @@ final class UserAdminDtoTest extends TestCase
             'addtime' => '2026-01-01',
         ]];
         $service = new UserAdminService($db);
-        $data = $service->listData(\RainbowDrive\Admin\Input\AdminUserListQuery::fromRequest($this->request(['kw' => ' bo ', 'page' => '2'])));
+        $data = $service->listData(\KnotholeDisk\Admin\Input\AdminUserListQuery::fromRequest($this->request(['kw' => ' bo ', 'page' => '2'])));
         $this->assertSame('bo', $data['kw']);
         $this->assertSame(1, $data['page']);
         $this->assertSame('bob', $data['rows'][0]['username']);
         $this->assertArrayNotHasKey('password', $data['rows'][0]);
 
-        $db->rows['SELECT * FROM pre_user WHERE uid=:uid LIMIT 1'] = ['uid' => 2, 'username' => 'bob', 'u_storage_quota' => 1048576 * 2];
+        $db->rows['SELECT * FROM kd_user WHERE uid=:uid LIMIT 1'] = ['uid' => 2, 'username' => 'bob', 'u_storage_quota' => 1048576 * 2];
         $found = $service->find(2);
         $this->assertNotNull($found);
         $this->assertSame('bob', $found->username);
         $this->assertSame(2.0, $service->editData(2)['storageMb']);
 
-        $db->rows['SELECT uid FROM pre_user WHERE username=:username LIMIT 1'] = false;
+        $db->rows['SELECT uid FROM kd_user WHERE username=:username LIMIT 1'] = false;
         $saved = $service->saveEdit('add', 0, new AdminUserSaveInput('newuser', 'New', 'pass123', 'n@example.com', 1, 1.5, 2.5, true));
         $this->assertTrue($saved['ok']);
         $this->assertSame('./user.php', $saved['redirect']);
@@ -311,7 +306,7 @@ final class UserAdminDtoTest extends TestCase
         $service->saveAll($input);
         $saved = [];
         foreach ($db->calls as $call) {
-            if ($call[0] === 'exec' && str_contains((string) $call[1], 'REPLACE INTO pre_config')) {
+            if ($call[0] === 'exec' && str_contains((string) $call[1], 'REPLACE INTO kd_config')) {
                 $saved[$call[2][':k']] = $call[2][':v'];
             }
         }
@@ -340,7 +335,7 @@ final class UserAdminDtoTest extends TestCase
         $this->assertSame('请填写完整配置信息', $result['msg']);
 
         $db = new FakeConnection();
-        $db->rows['FROM pre_file_payment_order'] = [
+        $db->rows['FROM kd_file_payment_order'] = [
             'id' => 5,
             'order_no' => 'F5',
             'buyer_uid' => 2,
@@ -349,11 +344,11 @@ final class UserAdminDtoTest extends TestCase
             'amount' => '10.00',
             'email' => 'u@example.com',
         ];
-        $orders = new OrderAdminService($db, []);
+        $orders = new OrderAdminService($db, [], 'https://site.example/', new ArraySessionStore());
         $msg = $orders->handleFileAction(new AdminOrderReviewInput(5, 'reject', ''), 'admin', 'Site');
         $this->assertSame('订单不存在、未提交审核或已经处理。', $msg);
 
-        $db->rows['FROM pre_file_payment_order'] = [
+        $db->rows['FROM kd_file_payment_order'] = [
             'id' => 5,
             'order_no' => 'F5',
             'buyer_uid' => 2,

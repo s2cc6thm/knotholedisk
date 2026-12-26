@@ -2,17 +2,15 @@
 
 declare(strict_types=1);
 
-/* WebDAV GET/HEAD 处理器：返回目录占位响应、文件元数据头或文件内容流。 */
+namespace KnotholeDisk\WebDav\Handler;
 
-namespace RainbowDrive\WebDav\Handler;
-
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRecord;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\WebDav\WebDavHttp;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\WebDav\WebDavHttp;
 
 final class GetHandler
 {
@@ -22,9 +20,6 @@ final class GetHandler
     ) {
     }
 
-    /**
-     * @param array{kind: string, row: FileRecord|FolderRecord}|false $target
-     */
     public function handle(string $method, array|false $target): Response
     {
         if ($target === false) {

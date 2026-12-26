@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 use Exception;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Http\HttpException;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Moderation\AliyunGreen;
-use RainbowDrive\Moderation\QcloudGreen;
-use RainbowDrive\Storage\StorageFactory;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Http\HttpException;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Moderation\AliyunGreen;
+use KnotholeDisk\Moderation\QcloudGreen;
+use KnotholeDisk\Storage\StorageFactory;
+use KnotholeDisk\Storage\StorageInterface;
 
 final class FileDelivery
 {
@@ -119,11 +119,21 @@ final class FileDelivery
         return $ext;
     }
 
-    public static function filePartMerge(string $hash, int $chunks): string
+    public static function filePartMerge(string $hash, int $chunks, string $scopePrefix = ''): string
     {
+        if (preg_match('/^[a-f0-9]{32}$/i', $hash) !== 1 || $chunks < 1) {
+            throw new BusinessException('文件合并失败，参数无效');
+        }
+        $prefix = '';
+        if ($scopePrefix !== '') {
+            if (preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $scopePrefix) !== 1 || str_contains($scopePrefix, '..')) {
+                throw new BusinessException('文件合并失败，参数无效');
+            }
+            $prefix = $scopePrefix . '_';
+        }
         $tmpDir = sys_get_temp_dir();
-        $savePathTemp = $tmpDir . '/' . $hash . '.parttmp';
-        $tempFilePre = $tmpDir . '/' . $hash . '.part';
+        $savePathTemp = $tmpDir . '/' . $prefix . $hash . '.parttmp';
+        $tempFilePre = $tmpDir . '/' . $prefix . $hash . '.part';
         if (file_exists($savePathTemp)) {
             unlink($savePathTemp);
         }
@@ -152,9 +162,6 @@ final class FileDelivery
         return $savePathTemp;
     }
 
-    /**
-     * @return array{0: int, 1: int}|false
-     */
     public static function getFileRange(int $size, ?string $rangeHeader = null): array|false
     {
         $rangeHeader = $rangeHeader ?? (string) ($_SERVER['HTTP_RANGE'] ?? '');
@@ -175,9 +182,6 @@ final class FileDelivery
         return false;
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public static function output(
         string $hash,
         string $type,
@@ -189,7 +193,7 @@ final class FileDelivery
         StorageInterface $stor,
         ?string $rangeHeader = null
     ): Response {
-        $filename = '"' . $name . '"; filename*=utf-8\'\'' . rawurlencode($name);
+        $filename = self::contentDisposition($name);
 
         if (StorageFactory::isCloud($conf) && intval($conf['downfile_type'] ?? 0) === 1) {
             $redirect = $stor->getDownUrl($hash, $name, $isView ? FileFormatter::minetype($type) : null);
@@ -213,11 +217,11 @@ final class FileDelivery
             : ['Cache-Control' => 'no-cache', 'Pragma' => 'no-cache'];
         if ($isView) {
             $headers['Content-Type'] = FileFormatter::minetype($type);
-            $headers['Content-Disposition'] = 'inline; filename=' . $filename;
+            $headers['Content-Disposition'] = 'inline; ' . $filename;
         } else {
             $headers['Content-Description'] = 'File Transfer';
             $headers['Content-Type'] = 'application/force-download';
-            $headers['Content-Disposition'] = 'attachment; filename=' . $filename;
+            $headers['Content-Disposition'] = 'attachment; ' . $filename;
         }
 
         $range = false;
@@ -245,5 +249,24 @@ final class FileDelivery
             $stor->downfile($hash, $localRange);
         };
         return Response::stream($writer, $status, $headers);
+    }
+
+    private static function contentDisposition(string $name): string
+    {
+        $clean = preg_replace('/[\x00-\x1F\x7F"\\\\]/', '', $name) ?? '';
+        $clean = trim($clean);
+        if ($clean === '') {
+            $clean = 'download';
+        }
+        $ascii = preg_replace('/[^\x20-\x7E]/u', '_', $clean);
+        if (!is_string($ascii) || trim($ascii, " ._\t") === '') {
+            $ascii = preg_replace('/[^\x20-\x7E]/', '_', $clean) ?? 'download';
+        }
+        $ascii = str_replace([';', '\\', '"'], '_', $ascii);
+        $ascii = trim($ascii);
+        if ($ascii === '' || trim($ascii, '.') === '') {
+            $ascii = 'download';
+        }
+        return 'filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($clean);
     }
 }

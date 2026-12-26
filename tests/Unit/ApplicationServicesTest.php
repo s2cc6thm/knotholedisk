@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Billing\FilePaymentService;
-use RainbowDrive\File\FileSortService;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Core\AuthContext;
-use RainbowDrive\Http\ApplicationContext;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
+use KnotholeDisk\Billing\FilePaymentService;
+use KnotholeDisk\File\FileSortService;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
 
 final class ApplicationServicesTest extends TestCase
 {

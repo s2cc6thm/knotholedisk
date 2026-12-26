@@ -1,4 +1,4 @@
-/* 网盘弹窗与分享设置对话框样式 */
+
 .share-settings-modal {
   padding: 0;
   display: flex;
@@ -343,7 +343,6 @@
   margin-top: 8px;
 }
 
-/* 用户网盘文件夹选择器弹窗辅助样式 */
 .drive-folder-selector-source {
   display: none;
 }
@@ -360,8 +359,6 @@
   margin-right: 5px;
 }
 
-
-/* 网盘旧版组件与弹窗移动端兼容样式 */
 @media (max-width: 768px) {
   .disk-page-wrapper {
     padding: 10px 0;

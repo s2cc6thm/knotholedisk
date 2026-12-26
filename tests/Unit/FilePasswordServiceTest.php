@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use InvalidArgumentException;
-use RainbowDrive\File\FileRecord;
+use KnotholeDisk\File\FileRecord;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\Tests\Support\FakeConnection;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\Tests\Support\FakeConnection;
 
 final class FilePasswordServiceTest extends TestCase
 {
@@ -21,7 +21,6 @@ final class FilePasswordServiceTest extends TestCase
         $this->assertNotSame('secret123', $hash);
         $this->assertTrue(FilePasswordService::verify('secret123', $hash));
         $this->assertFalse(FilePasswordService::verify('wrong', $hash));
-        $this->assertSame('', FilePasswordService::readablePassword($hash));
     }
 
     public function testRejectsTooShortPassword(): void
@@ -30,12 +29,25 @@ final class FilePasswordServiceTest extends TestCase
         FilePasswordService::hashForStorage('123');
     }
 
-    public function testVerifySupportsLegacyPlaintextAndReadablePassword(): void
+    public function testVerifyRejectsPlaintextAndLegacyMd5Values(): void
     {
-        $this->assertTrue(FilePasswordService::verify('abcd', 'abcd'));
+        $this->assertFalse(FilePasswordService::verify('abcd', 'abcd'));
         $this->assertFalse(FilePasswordService::verify('abce', 'abcd'));
-        $this->assertSame('abcd', FilePasswordService::readablePassword('abcd'));
+        $md5 = md5('legacy-password');
+        $this->assertFalse(FilePasswordService::verify('legacy-password', $md5));
+        $this->assertFalse(FilePasswordService::verify('wrong', $md5));
         $this->assertTrue(FilePasswordService::verify('', null));
+        $this->assertTrue(FilePasswordService::verify('anything', ''));
+    }
+
+    public function testPrepareStoredConvertsLegacyValuesIntoPasswordHash(): void
+    {
+        $md5 = md5('legacy-password');
+        $prepared = FilePasswordService::prepareStored($md5);
+        $this->assertIsString($prepared);
+        $this->assertNotSame($md5, $prepared);
+        $this->assertTrue(password_verify($md5, $prepared));
+        $this->assertFalse(FilePasswordService::verify('legacy-password', $prepared));
     }
 
     public function testUpdateSingleValidatesOldPasswordAndStoresHash(): void

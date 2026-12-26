@@ -2,30 +2,30 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\File\Upload\UploadChunkService;
-use RainbowDrive\File\Upload\UploadFilePersister;
-use RainbowDrive\File\Upload\UploadPayloadValidator;
-use RainbowDrive\File\UploadPolicy;
-use RainbowDrive\File\UploadService;
-use RainbowDrive\File\UploadSession;
-use RainbowDrive\File\UploadSessionStore;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\User\Upload\UploadCompleteInput;
-use RainbowDrive\User\Upload\UploadPartInput;
-use RainbowDrive\User\Upload\UploadPrecheckInput;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\File\Upload\UploadChunkService;
+use KnotholeDisk\File\Upload\UploadFilePersister;
+use KnotholeDisk\File\Upload\UploadPayloadValidator;
+use KnotholeDisk\File\UploadPolicy;
+use KnotholeDisk\File\UploadService;
+use KnotholeDisk\File\UploadSession;
+use KnotholeDisk\File\UploadSessionStore;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\User\Upload\UploadCompleteInput;
+use KnotholeDisk\User\Upload\UploadPartInput;
+use KnotholeDisk\User\Upload\UploadPrecheckInput;
 
 final class UploadServiceSplitTest extends TestCase
 {
@@ -248,7 +248,7 @@ final class UploadServiceSplitTest extends TestCase
         $this->assertSame('txt', $result['type']);
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
         $this->assertCount(2, $execCalls);
-        $this->assertStringContainsString('INSERT INTO pre_file', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('INSERT INTO kd_file', (string) $execCalls[0][1]);
         $this->assertSame('hashed-pwd', $execCalls[0][2][':pwd']);
         $this->assertStringContainsString('storage_used=storage_used+:delta', (string) $execCalls[1][1]);
         $this->assertSame(2048, $execCalls[1][2][':delta']);
@@ -272,14 +272,14 @@ final class UploadServiceSplitTest extends TestCase
         $this->assertSame('done.txt', $result['name']);
         $this->assertNull($sessions->load($hash));
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('INSERT INTO pre_file', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('INSERT INTO kd_file', (string) $execCalls[0][1]);
         $this->assertStringContainsString('storage_used=storage_used+:delta', (string) $execCalls[1][1]);
     }
 
     public function testPersisterRejectsOverQuotaAndTracksGuestOwnership(): void
     {
         $db = new FakeConnection();
-        $db->rows['FROM pre_user WHERE uid=:uid'] = [
+        $db->rows['FROM kd_user WHERE uid=:uid'] = [
             'uid' => 5,
             'storage_used' => 1048576,
             'u_storage_quota' => 0,
@@ -312,7 +312,7 @@ final class UploadServiceSplitTest extends TestCase
     {
         $db = new FakeConnection();
         $store = new ArraySessionStore();
-        $service = new UploadService($db, new FakeStorage(), [], 5, '127.0.0.1', true, null, $store);
+        $service = new UploadService($db, new FakeStorage(), [], 5, '127.0.0.1', true, null, $store, 'https://site.example/');
         $hash = str_repeat('a', 32);
 
         $draft = $service->preUpload(UploadPrecheckInput::fromValues([
@@ -334,9 +334,6 @@ final class UploadServiceSplitTest extends TestCase
         );
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     private function makePolicy(FakeConnection $db, array $conf, int $uid = 5, bool $loggedIn = true): UploadPolicy
     {
         return new UploadPolicy(
@@ -346,13 +343,11 @@ final class UploadServiceSplitTest extends TestCase
             $loggedIn,
             new FileRepository($db),
             new FolderRepository($db),
-            new FileWriteRepository($db)
+            new FileWriteRepository($db),
+            'https://site.example/'
         );
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     private function makePersister(
         FakeConnection $db,
         ArraySessionStore $store,
@@ -374,7 +369,8 @@ final class UploadServiceSplitTest extends TestCase
             $policy,
             $store,
             $uid,
-            '127.0.0.1'
+            '127.0.0.1',
+            SYS_KEY
         );
     }
 

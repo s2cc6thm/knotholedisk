@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
 
 final class ShopController extends Controller
 {
@@ -19,6 +19,6 @@ final class ShopController extends Controller
         $data['title'] = '配额商城 - ' . (string) ($conf['title'] ?? '');
         $data['pageCss'] = ['shop.css'];
         $data['pageJs'] = ['shop.js'];
-        return Response::html(View::htmlPage('user/shop', $data));
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/shop', $data));
     }
 }

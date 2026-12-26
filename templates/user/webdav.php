@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $accounts = is_array($data['accounts'] ?? null) ? $data['accounts'] : [];
@@ -97,7 +97,7 @@ return static function (array $data): void {
         </div>
         <div class="webdav-card-body">
             <form method="post" class="webdav-form">
-                <input type="hidden" name="csrf" value="<?= View::e($csrf) ?>">
+                <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                 <input type="hidden" name="action" value="create">
                 <div class="webdav-input-group">
                     <label for="webdavNameInput">连接名称</label>
@@ -168,19 +168,19 @@ return static function (array $data): void {
                         <span class="webdav-created"><i class="fa fa-clock-o" aria-hidden="true"></i> 创建于 <?= View::e((string) ($entry['created_at'] ?? '')) ?></span>
                         <div class="webdav-actions">
                             <form method="post">
-                                <input type="hidden" name="csrf" value="<?= View::e($csrf) ?>">
+                                <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                                 <input type="hidden" name="id" value="<?= intval($entry['id']) ?>">
                                 <input type="hidden" name="action" value="rotate">
                                 <button type="submit" class="webdav-btn webdav-btn-secondary"><i class="fa fa-refresh" aria-hidden="true"></i><span>重置密码</span></button>
                             </form>
                             <form method="post">
-                                <input type="hidden" name="csrf" value="<?= View::e($csrf) ?>">
+                                <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                                 <input type="hidden" name="id" value="<?= intval($entry['id']) ?>">
                                 <input type="hidden" name="action" value="toggle">
                                 <button type="submit" class="webdav-btn <?= $isEnabled ? 'webdav-btn-secondary' : 'webdav-btn-enable' ?>"><i class="fa <?= $isEnabled ? 'fa-pause-circle-o' : 'fa-play-circle-o' ?>" aria-hidden="true"></i><span><?= $isEnabled ? '停用连接' : '启用连接' ?></span></button>
                             </form>
                             <form method="post" class="webdav-action-delete" data-confirm="移除此 WebDAV 连接？目录中的文件不会删除。">
-                                <input type="hidden" name="csrf" value="<?= View::e($csrf) ?>">
+                                <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                                 <input type="hidden" name="id" value="<?= intval($entry['id']) ?>">
                                 <input type="hidden" name="action" value="delete">
                                 <button type="submit" class="webdav-btn webdav-btn-danger"><i class="fa fa-trash-o" aria-hidden="true"></i><span>移除连接</span></button>

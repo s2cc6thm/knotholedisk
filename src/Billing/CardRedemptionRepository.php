@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Billing;
+namespace KnotholeDisk\Billing;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class CardRedemptionRepository
 {
@@ -15,8 +15,8 @@ final class CardRedemptionRepository
     {
         $limitValue = max(1, $limit);
         $rows = $this->db->getAll(
-            "SELECT card_code, addtime FROM pre_card_redeem WHERE uid=:uid ORDER BY id DESC LIMIT {$limitValue}",
-            [':uid' => $uid]
+            "SELECT card_code, card_type, storage_quota, traffic_quota, used_time AS addtime FROM kd_card WHERE used_uid=:uid AND status=:used ORDER BY used_time DESC, id DESC LIMIT {$limitValue}",
+            [':uid' => $uid, ':used' => CardStatus::USED->value]
         );
         $records = [];
         foreach ($rows as $row) {

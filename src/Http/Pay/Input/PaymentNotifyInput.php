@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Pay\Input;
+namespace KnotholeDisk\Http\Pay\Input;
 
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Request;
 
 final class PaymentNotifyInput
 {

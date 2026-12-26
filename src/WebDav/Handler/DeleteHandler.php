@@ -2,13 +2,11 @@
 
 declare(strict_types=1);
 
-/* WebDAV DELETE 处理器：按目标类型执行文件或目录的硬删除生命周期流程。 */
+namespace KnotholeDisk\WebDav\Handler;
 
-namespace RainbowDrive\WebDav\Handler;
-
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\Http\Response;
-use RainbowDrive\WebDav\WebDavHttp;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\WebDav\WebDavHttp;
 
 final class DeleteHandler
 {
@@ -16,11 +14,6 @@ final class DeleteHandler
     {
     }
 
-    /**
-     * @param array<string, mixed> $account
-     * @param list<string> $parts
-     * @param array{kind: string, row: \RainbowDrive\File\FileRecord|\RainbowDrive\File\FolderRecord}|false $target
-     */
     public function handle(array $account, array $parts, array|false $target): Response
     {
         if ($target === false || $parts === []) {

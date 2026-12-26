@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Message\AdminConversationRecord;
-use RainbowDrive\Message\MessageFormatter;
-use RainbowDrive\Message\MessageRecord;
-use RainbowDrive\Message\MessageRole;
-use RainbowDrive\Message\MessageService;
-use RainbowDrive\Message\MessageThread;
-use RainbowDrive\Message\MessageUser;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Message\AdminConversationRecord;
+use KnotholeDisk\Message\MessageFormatter;
+use KnotholeDisk\Message\MessageRecord;
+use KnotholeDisk\Message\MessageRole;
+use KnotholeDisk\Message\MessageService;
+use KnotholeDisk\Message\MessageThread;
+use KnotholeDisk\Message\MessageUser;
 
 final class MessageAdminService
 {
@@ -72,7 +72,7 @@ final class MessageAdminService
     public function reply(int $targetId, string $text): array
     {
         $lookup = $this->messages->adminThread($targetId);
-        $targetRow = $this->db->getRow("SELECT * FROM pre_user_message WHERE id=:id AND recipient_role='admin' LIMIT 1", [':id' => $targetId]);
+        $targetRow = $this->db->getRow("SELECT * FROM kd_user_message WHERE id=:id AND recipient_role='admin' LIMIT 1", [':id' => $targetId]);
         $target = is_array($targetRow) ? MessageRecord::fromRow($targetRow) : null;
         if (!$lookup->ok) {
             return $this->failure($lookup->msg, 404, ['code' => $lookup->code]);
@@ -155,7 +155,7 @@ final class MessageAdminService
         $conversations = $this->conversations();
         $conversation = $this->findConversation($conversations, $rootId);
         if ($conversation === null) {
-            $userRow = $this->db->getRow('SELECT username,nickname,faceimg FROM pre_user u WHERE uid=:uid LIMIT 1', [':uid' => $userId]);
+            $userRow = $this->db->getRow('SELECT username,nickname,faceimg FROM kd_user u WHERE uid=:uid LIMIT 1', [':uid' => $userId]);
             $userMeta = MessageUser::fromRow(is_array($userRow) ? $userRow : [], $userId);
             $displayName = MessageFormatter::adminDisplayName($userMeta);
             $latestUser = $thread->latestByRecipientRole(MessageRole::ADMIN) ?? $lookup->root;
@@ -234,7 +234,7 @@ final class MessageAdminService
     {
         foreach ($thread->messages as $message) {
             if ($message->recipientRole === MessageRole::ADMIN && !$message->isRead) {
-                $this->db->exec('UPDATE pre_user_message SET is_read=1 WHERE id=:id', [':id' => $message->id]);
+                $this->db->exec('UPDATE kd_user_message SET is_read=1 WHERE id=:id', [':id' => $message->id]);
             }
         }
     }

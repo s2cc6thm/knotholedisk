@@ -2,21 +2,25 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\File\FileAccessPolicy;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\FileSharePolicy;
-use RainbowDrive\File\FileViewType;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Security\HtmlSanitizer;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\File\FileAccessPolicy;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\File\FileViewType;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Security\HtmlSanitizer;
+use KnotholeDisk\Security\LoginRateLimiter;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class ShareController extends Controller
 {
+    private const PASSWORD_RATE_LIMIT = 10;
+    private const PASSWORD_RATE_WINDOW = 300;
+
     public function handle(): Response
     {
         $request = $this->ctx->request;
@@ -25,7 +29,9 @@ final class ShareController extends Controller
         $uid = $this->ctx->uid();
         $isLoggedIn = $this->ctx->isLoggedIn();
         $shareKey = $request->queryString('key');
-        $pwd = $request->queryString('pwd');
+        if ($shareKey === '') {
+            $shareKey = $request->postString('key');
+        }
 
         if ($shareKey === '') {
             return StatusPage::response([
@@ -60,8 +66,8 @@ final class ShareController extends Controller
             ]);
         }
 
-        $isOwner = FileAccessPolicy::ownsRecent($row, $isLoggedIn, $uid);
-        if (!$isOwner && !FileSharePolicy::isAccessAllowed($row, false, FileSharePolicy::CHANNEL_NORMAL)) {
+        $isOwner = FileAccessPolicy::ownsRecent($row, $isLoggedIn, $uid, $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''));
+        if (!$isOwner && !FileSharePolicy::isAccessAllowed($row, false, FileSharePolicy::CHANNEL_NORMAL, $this->ctx->session)) {
             return StatusPage::response([
                 'code' => 404,
                 'badge' => '404',
@@ -73,22 +79,40 @@ final class ShareController extends Controller
         }
 
         $needPwd = !empty($row->pwd) && !$isOwner;
-        $sessionKey = 'share_pwd_' . $shareKey;
+        $pwdError = false;
+        $pwdLocked = false;
         if ($needPwd) {
-            if ($pwd !== '') {
-                $pwdVerified = FileAccessPolicy::verifyPassword($pwd, (string) $row->pwd);
-                if ($pwdVerified) {
-                    $this->ctx->session->set($sessionKey, true);
+            $unlocked = FileAccessPolicy::isPasswordUnlocked($row, $this->ctx->session);
+            $isPostPwd = $request->isPost() && $request->hasPost('pwd');
+            $pwd = $isPostPwd
+                ? $request->postString('pwd')
+                : ($request->hasQuery('pwd') ? $request->queryString('pwd') : '');
+            if (!$unlocked && $pwd !== '') {
+                if ($isPostPwd && !$this->ctx->csrf()->verifyRequest()) {
+                    $pwdError = true;
+                } else {
+                    $scope = 'share_pwd:' . $shareKey;
+                    $ip = $this->ctx->clientIp();
+                    if (!LoginRateLimiter::isAllowed($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW)) {
+                        $pwdLocked = true;
+                    } elseif (FileAccessPolicy::verifyPassword($pwd, (string) $row->pwd)) {
+                        LoginRateLimiter::reset($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW);
+                        FileAccessPolicy::grantPasswordUnlock($row, $this->ctx->session);
+                        $unlocked = true;
+                    } else {
+                        LoginRateLimiter::recordFailure($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW);
+                        $pwdError = true;
+                    }
                 }
-            } else {
-                $pwdVerified = $this->ctx->session->get($sessionKey) === true;
             }
+            $pwdVerified = $unlocked;
         } else {
+            $pwd = '';
             $pwdVerified = true;
         }
 
         if ($pwdVerified) {
-            FileSharePolicy::grantNormalAccess($row);
+            FileSharePolicy::grantNormalAccess($row, $this->ctx->session);
         }
         $payments = $this->ctx->services()->file()->filePayment();
         if ($pwdVerified && FilePaymentPolicy::isRequired($row) && !$payments->hasAccess($row, $uid)) {
@@ -97,7 +121,7 @@ final class ShareController extends Controller
         if ($pwdVerified && !$isOwner) {
             ($this->ctx->services()->file()->filePages())->incrementShareCount(intval($row->id));
         }
-        if ($pwdVerified && $pwd !== '' && $needPwd) {
+        if ($pwdVerified && $pwd !== '') {
             return Response::redirect($this->ctx->siteUrl() . 'share.php?key=' . rawurlencode($shareKey));
         }
 
@@ -106,9 +130,8 @@ final class ShareController extends Controller
         $siteUrl = $this->ctx->siteUrl();
         $downUrl = 'down.php?hash=' . $hash;
         $viewUrl = 'view.php?hash=' . $hash . '.' . $type;
-        $pwdParam = $pwdVerified && $pwd !== '' ? '&pwd=' . rawurlencode($pwd) : '';
-        $downUrlFull = $siteUrl . $downUrl . $pwdParam;
-        $viewUrlFull = $siteUrl . $viewUrl . $pwdParam;
+        $downUrlFull = $siteUrl . $downUrl;
+        $viewUrlFull = $siteUrl . $viewUrl;
         $viewType = FileFormatter::getViewType($type, $conf);
         $officeUrl = $viewType === FileViewType::OFFICE->value
             ? 'https://view.officeapps.live.com/op/view.aspx?src=' . rawurlencode($downUrlFull)
@@ -116,13 +139,15 @@ final class ShareController extends Controller
         $shareNotice = $row->shareNotice;
         $shareNoticeHtml = $shareNotice !== '' ? HtmlSanitizer::sanitize($shareNotice) : '';
 
-        return Response::html(View::htmlPage('pages/share', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/share', [
             'title' => '文件分享 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => ['share.css'],
             'shareKey' => $shareKey,
             'needPwd' => $needPwd,
             'pwdVerified' => $pwdVerified,
-            'pwdError' => $needPwd && !$pwdVerified && $pwd !== '',
+            'pwdError' => $pwdError,
+            'pwdLocked' => $pwdLocked,
+            'csrfToken' => $this->ctx->csrf()->token(),
             'name' => $row->name,
             'type' => $type,
             'size' => $row->size,

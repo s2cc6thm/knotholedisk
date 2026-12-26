@@ -1,4 +1,4 @@
-/* 前台公告详情与展示页面样式 */
+
 .announcement-overlay {
   --ann-surface: var(--cb-surface, #ffffff);
   --ann-surface-alt: var(--cb-surface-alt, #f8f9fb);

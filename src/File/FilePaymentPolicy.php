@@ -2,13 +2,10 @@
 
 declare(strict_types=1);
 
-/* 付费文件解锁策略与游客购单令牌读写。 */
+namespace KnotholeDisk\File;
 
-namespace RainbowDrive\File;
-
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Support\Http;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Support\Http;
 
 final class FilePaymentPolicy
 {
@@ -17,9 +14,9 @@ final class FilePaymentPolicy
         return $file->isPaid();
     }
 
-    public static function buyerToken(?SessionStoreInterface $session = null): string
+    public static function buyerToken(SessionStoreInterface $session): string
     {
-        $store = $session ?? App::session();
+        $store = $session;
         $existing = $store->getCookie('file_payment_token');
         if ($existing !== null && preg_match('/^[a-f0-9]{64}$/', $existing) === 1) {
             return $existing;

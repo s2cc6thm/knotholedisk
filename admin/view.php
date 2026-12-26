@@ -5,4 +5,4 @@ declare(strict_types=1);
 define('IN_ADMIN', true);
 $bootOptions = ['session' => false];
 require dirname(__DIR__) . '/bootstrap.php';
-\RainbowDrive\Http\Admin\ViewController::run();
+\KnotholeDisk\Http\Admin\ViewController::run();

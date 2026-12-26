@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileSharePolicy;
-use RainbowDrive\File\FileShareUpdate;
-use RainbowDrive\File\FileShareService;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\Tests\Support\FakeConnection;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\File\FileShareUpdate;
+use KnotholeDisk\File\FileShareService;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\Tests\Support\FakeConnection;
 
 final class FileSharePolicyTest extends TestCase
 {
@@ -22,6 +23,7 @@ final class FileSharePolicyTest extends TestCase
 
     public function testDirectAndNormalShareAccessControl(): void
     {
+        $session = new ArraySessionStore();
         $file = FileRecord::fromRow([
             'id' => 100,
             'share_key' => 'abc12345',
@@ -30,12 +32,12 @@ final class FileSharePolicyTest extends TestCase
             'share_expires_at' => date('Y-m-d H:i:s', time() + 3600),
         ]);
 
-        $this->assertTrue(FileSharePolicy::isAccessAllowed($file, true, 'direct'));
-        $this->assertFalse(FileSharePolicy::isAccessAllowed($file, false, 'direct'));
-        $this->assertTrue(FileSharePolicy::isAccessAllowed($file, false, 'normal'));
+        $this->assertTrue(FileSharePolicy::isAccessAllowed($file, true, 'direct', $session));
+        $this->assertFalse(FileSharePolicy::isAccessAllowed($file, false, 'direct', $session));
+        $this->assertTrue(FileSharePolicy::isAccessAllowed($file, false, 'normal', $session));
 
-        FileSharePolicy::grantNormalAccess($file);
-        $this->assertTrue(FileSharePolicy::isAccessAllowed($file, false, 'direct'));
+        FileSharePolicy::grantNormalAccess($file, $session);
+        $this->assertTrue(FileSharePolicy::isAccessAllowed($file, false, 'direct', $session));
     }
 
     public function testShareServiceUpdatesAndFormatsShareState(): void
@@ -55,7 +57,7 @@ final class FileSharePolicyTest extends TestCase
         $this->assertSame(1, $updated->normalShareEnabled);
         $this->assertNotEmpty($updated->shareKey);
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
-        $this->assertStringContainsString('UPDATE pre_file SET share_key=:k', $execCalls[0][1]);
+        $this->assertStringContainsString('UPDATE kd_file SET share_key=:k', $execCalls[0][1]);
         $this->assertSame(1, $execCalls[0][2][':normal']);
         $info = $share->fileShareInfo($updated, 'https://example.com/');
         $this->assertStringContainsString('share.php?key=' . $updated->shareKey, (string) $info['share_link']);
@@ -64,6 +66,7 @@ final class FileSharePolicyTest extends TestCase
 
     public function testExpiredShareDeniesNonOwner(): void
     {
+        $session = new ArraySessionStore();
         $expired = FileRecord::fromRow([
             'id' => 101,
             'share_key' => 'abc12345',
@@ -73,8 +76,8 @@ final class FileSharePolicyTest extends TestCase
         ]);
 
         $this->assertTrue(FileSharePolicy::isExpired($expired));
-        $this->assertFalse(FileSharePolicy::isAccessAllowed($expired, false, 'direct'));
-        $this->assertFalse(FileSharePolicy::isAccessAllowed($expired, false, 'normal'));
-        $this->assertTrue(FileSharePolicy::isAccessAllowed($expired, true, 'direct'));
+        $this->assertFalse(FileSharePolicy::isAccessAllowed($expired, false, 'direct', $session));
+        $this->assertFalse(FileSharePolicy::isAccessAllowed($expired, false, 'normal', $session));
+        $this->assertTrue(FileSharePolicy::isAccessAllowed($expired, true, 'direct', $session));
     }
 }

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
-use RainbowDrive\Core\AuditLogger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\User\QuotaService;
+use KnotholeDisk\Core\AuditLogger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\User\QuotaService;
 
 final class FileLifecycleService
 {

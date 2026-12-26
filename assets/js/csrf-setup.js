@@ -1,4 +1,3 @@
-/* 全局前端公共工具命名空间（window.KD）与自动 CSRF Token 注入器 */
 (function (window, document) {
     'use strict';
 

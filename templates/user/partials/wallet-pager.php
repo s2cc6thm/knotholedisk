@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $pager = is_array($data['pager'] ?? null) ? $data['pager'] : [];

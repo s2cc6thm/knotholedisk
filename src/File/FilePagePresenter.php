@@ -2,22 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
-use RainbowDrive\User\QuotaCheckResult;
+use KnotholeDisk\User\QuotaCheckResult;
 
 final class FilePagePresenter
 {
-    /**
-     * @param array<string, mixed> $conf
-     */
+
     public function __construct(private array $conf)
     {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function build(
         FileRecord $row,
         QuotaCheckResult $quotaOwner,
@@ -112,9 +107,6 @@ final class FilePagePresenter
         ];
     }
 
-    /**
-     * @return array{0: array<string, mixed>, 1: string, 2: string, 3: string, 4: string}
-     */
     private function buildViewer(
         string|false $viewType,
         string $type,
@@ -166,9 +158,6 @@ final class FilePagePresenter
         ], $htmlCode, $htmlCode2, $ubbCode, $officeUrl];
     }
 
-    /**
-     * @return array{0: list<string>, 1: list<string>, 2: list<string>, 3: string}
-     */
     private function buildAssets(string|false $viewType, string $type, int $block, bool $playerEnabled): array
     {
         $plug = '';

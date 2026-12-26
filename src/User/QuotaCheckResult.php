@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-/* 用户配额检查结果 DTO，清晰表达配额放行或超限原因。 */
+namespace KnotholeDisk\User;
 
-namespace RainbowDrive\User;
-
-use RainbowDrive\Core\ApiCode;
+use KnotholeDisk\Core\ApiCode;
 
 final class QuotaCheckResult
 {
@@ -31,9 +29,6 @@ final class QuotaCheckResult
         return $this->code === ApiCode::OK->value;
     }
 
-    /**
-     * @return array{code: int, msg?: string}
-     */
     public function toArray(): array
     {
         if ($this->isAllowed()) {

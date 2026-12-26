@@ -2,25 +2,20 @@
 
 declare(strict_types=1);
 
-/* 预上传校验服务：归一化文件名并校验目录、哈希、密码、格式、大小与每日次数限制。 */
+namespace KnotholeDisk\File\Upload;
 
-namespace RainbowDrive\File\Upload;
-
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\File\UploadPolicy;
-use RainbowDrive\File\UploadSession;
-use RainbowDrive\User\Upload\UploadPrecheckInput;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\UploadPolicy;
+use KnotholeDisk\File\UploadSession;
+use KnotholeDisk\User\Upload\UploadPrecheckInput;
 
 final class UploadPayloadValidator
 {
     private const HASH_PATTERN = '/^[0-9a-z]{32}$/i';
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public function __construct(
         private UploadPolicy $policy,
         private array $conf

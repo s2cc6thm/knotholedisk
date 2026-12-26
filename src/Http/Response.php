@@ -2,24 +2,19 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http;
+namespace KnotholeDisk\Http;
 
 final class Response
 {
-    /** @var callable(): void|null */
-    private $stream;
+    private ?\Closure $stream = null;
 
-    /**
-     * @param array<string, string> $headers
-     * @param (callable(): void)|null $stream
-     */
     private function __construct(
         private string $body,
         private int $status,
         private array $headers,
         ?callable $stream = null
     ) {
-        $this->stream = $stream;
+        $this->stream = $stream !== null ? \Closure::fromCallable($stream) : null;
     }
 
     public static function html(string $body, int $status = 200): self
@@ -27,9 +22,6 @@ final class Response
         return new self($body, $status, ['Content-Type' => 'text/html; charset=UTF-8']);
     }
 
-    /**
-     * @param array<int|string, mixed> $payload
-     */
     public static function json(array $payload, int $status = 200): self
     {
         $encoded = json_encode(
@@ -63,18 +55,11 @@ final class Response
         return new self('', $status, ['Location' => $location]);
     }
 
-    /**
-     * @param array<string, string> $headers
-     */
     public static function empty(int $status = 204, array $headers = []): self
     {
         return new self('', $status, $headers);
     }
 
-    /**
-     * @param array<string, string> $headers
-     * @param callable(): void $writer
-     */
     public static function stream(callable $writer, int $status = 200, array $headers = []): self
     {
         return new self('', $status, $headers, $writer);

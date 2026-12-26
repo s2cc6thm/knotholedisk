@@ -2,14 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Billing\OrderService;
-use RainbowDrive\Billing\EpaySigner;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Billing\OrderService;
+use KnotholeDisk\Billing\EpaySigner;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopProductRecord;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class OrderServiceTest extends TestCase
 {
@@ -80,6 +82,16 @@ final class OrderServiceTest extends TestCase
                 return $name;
             }
 
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            public function transaction(callable $callback): mixed
+            {
+                return $callback($this);
+            }
+
             public function beginTransaction(): bool
             {
                 return true;
@@ -100,10 +112,10 @@ final class OrderServiceTest extends TestCase
             public function getRow(string $sql, ?array $params = null): array|false
             {
                 $this->calls[] = ['getRow', $sql, $params];
-                if (str_contains($sql, 'pre_shop_order')) {
+                if (str_contains($sql, 'kd_shop_order')) {
                     return $this->order ?? false;
                 }
-                if (str_contains($sql, 'pre_user')) {
+                if (str_contains($sql, 'kd_user')) {
                     return $this->user ?? false;
                 }
                 return false;
@@ -179,5 +191,98 @@ final class OrderServiceTest extends TestCase
         $this->assertSame(ApiCode::OK->value, $res->code);
         $this->assertTrue($db->committed);
         $this->assertFalse($db->rolledBack);
+    }
+
+    public function testCreateOrderUsesCryptographicallyRandomOrderNumber(): void
+    {
+        $db = $this->fakeDb([
+            'id' => 31,
+            'order_no' => '',
+            'uid' => 8,
+            'product_id' => 4,
+            'product_title' => '配额包',
+            'product_type' => 'storage',
+            'storage_quota' => 1024,
+            'traffic_quota' => 0,
+            'amount' => 1,
+            'payment_type' => 'epay',
+            'status' => 'pending_payment',
+        ]);
+        $product = ShopProductRecord::fromRow(['id' => 4, 'title' => '配额包', 'product_type' => 'storage', 'storage_quota' => 1024, 'price' => 1, 'status' => 1]);
+
+        (new OrderService($db))->createOrder(8, $product, PaymentType::EPAY, 'alipay');
+
+        $insert = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec' && str_contains($call[1], 'INSERT INTO kd_shop_order')))[0];
+        $this->assertMatchesRegularExpression('/^Q\d{14}[A-F0-9]{12}$/', $insert[2][':order_no']);
+    }
+
+    public function testSubmitDelayOrderForReviewUsesSharedStateTransition(): void
+    {
+        $order = [
+            'id' => 41,
+            'order_no' => 'Q202612250000AABBCCDDEEFF',
+            'uid' => 8,
+            'product_id' => 4,
+            'product_title' => '配额包',
+            'product_type' => 'storage',
+            'storage_quota' => 1024,
+            'traffic_quota' => 0,
+            'amount' => 1,
+            'payment_type' => 'delay',
+            'status' => 'pending_payment',
+        ];
+        $db = $this->fakeDb($order, ['uid' => 8]);
+
+        $result = (new OrderService($db))->submitDelayOrderForReview(\KnotholeDisk\Billing\ShopOrderRecord::fromRow($order), 'alice');
+
+        $this->assertTrue($result->isOk());
+        $this->assertTrue($db->committed);
+        $this->assertTrue((bool) array_filter($db->calls, static fn (array $call): bool => $call[0] === 'execAffected' && str_contains($call[1], 'delay_email_sent_at=NOW()')));
+    }
+
+    public function testSubmitDelayOrderForReviewRejectsTenMinuteRateLimit(): void
+    {
+        $db = new class implements ConnectionInterface {
+            public bool $rolledBack = false;
+            public function insert(string $table, array $data): string|int|false { return false; }
+            public function update(string $table, array|string $data, array|string $where): int|bool { return false; }
+            public function delete(string $table, array|string $where): int|bool { return false; }
+            public function rowCount(): int { return 0; }
+            public function query(string $sql, ?array $params = null): \PDOStatement|false { return false; }
+            public function getAll(string $sql, ?array $params = null): array { return []; }
+            public function getColumn(string $sql, ?array $params = null): mixed { return str_contains($sql, 'delay_email_sent_at') ? 1 : 0; }
+            public function lastInsertId(): int { return 0; }
+            public function error(): ?string { return null; }
+            public function table(string $name): string { return $name; }
+
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            public function transaction(callable $callback): mixed
+            {
+                return $callback($this);
+            }
+
+            public function beginTransaction(): bool { return true; }
+            public function commit(): bool { return true; }
+            public function rollBack(): bool { $this->rolledBack = true; return true; }
+            public function getRow(string $sql, ?array $params = null): array { return ['uid' => 8]; }
+            public function exec(string $sql, ?array $params = null): int|bool { return true; }
+            public function execAffected(string $sql, ?array $params = null): int { return 1; }
+        };
+        $order = \KnotholeDisk\Billing\ShopOrderRecord::fromRow([
+            'id' => 42,
+            'uid' => 8,
+            'payment_type' => 'delay',
+            'status' => 'pending_payment',
+        ]);
+
+        $result = (new OrderService($db))->submitDelayOrderForReview($order, 'alice');
+
+        $this->assertFalse($result->isOk());
+        $this->assertSame(-7, $result->code);
+        $this->assertTrue($db->rolledBack);
     }
 }

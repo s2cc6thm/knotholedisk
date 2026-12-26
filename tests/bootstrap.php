@@ -7,8 +7,8 @@ if (is_file($vendorAutoload)) {
     require_once $vendorAutoload;
 } else {
     require_once dirname(__DIR__) . '/src/Support/Psr4Autoloader.php';
-    $loader = new \RainbowDrive\Support\Psr4Autoloader();
-    $loader->addNamespace('RainbowDrive\\', dirname(__DIR__) . '/src');
+    $loader = new \KnotholeDisk\Support\Psr4Autoloader();
+    $loader->addNamespace('KnotholeDisk\\', dirname(__DIR__) . '/src');
     $loader->register();
 }
 

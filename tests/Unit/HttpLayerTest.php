@@ -2,26 +2,22 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Core\AuthContext;
-use RainbowDrive\Http\ApplicationContext;
-use RainbowDrive\Http\FileRequestParser;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\Http\FileRequestParser;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
 
 final class HttpLayerTest extends TestCase
 {
-    /**
-     * @param array<string, mixed> $query
-     * @param array<string, mixed> $post
-     * @param array<string, mixed> $server
-     */
+
     private function makeRequest(
         array $query = [],
         array $post = [],
@@ -46,9 +42,6 @@ final class HttpLayerTest extends TestCase
         );
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     private function makeContext(
         Request $request,
         ?FakeConnection $db = null,
@@ -65,6 +58,53 @@ final class HttpLayerTest extends TestCase
             $request->session,
             'test-salt'
         );
+    }
+
+    public function testAdminLoginPageRendersCsrfToken(): void
+    {
+        $request = $this->makeRequest([], [], ['SCRIPT_NAME' => '/admin/login.php']);
+        $context = $this->makeContext($request, null, ['title' => '测试站'], false);
+        $token = $context->csrf()->token();
+        $response = (new \KnotholeDisk\Http\Admin\LoginController($context))->handle();
+        $this->assertSame(200, $response->status());
+        $this->assertStringContainsString('name="csrf_token" value="' . $token . '"', $response->body());
+        $this->assertStringNotContainsString('code.php', $response->body());
+    }
+
+    public function testUserLogoutRequiresValidCsrfPost(): void
+    {
+        $session = new ArraySessionStore();
+        $_COOKIE['user_token'] = 'retained';
+        $getRequest = new Request('GET', '/user/login.php', '/user/login.php?logout=1', '', ['logout' => '1'], [], [], [], ['HTTP_HOST' => 'example.com'], $session, '127.0.0.1', 'https://example.com/');
+        $getContext = $this->makeContext($getRequest, null, ['userlogin' => 1], false, true);
+        $response = (new \KnotholeDisk\Http\User\LoginController($getContext))->handle();
+        $this->assertSame(200, $response->status());
+        $this->assertSame('retained', $_COOKIE['user_token']);
+
+        $session->set('csrf_token', 'logout-token');
+        $postRequest = new Request('POST', '/user/login.php', '/user/login.php', '', [], ['logout' => '1', 'csrf_token' => 'logout-token'], [], [], ['HTTP_HOST' => 'example.com'], $session, '127.0.0.1', 'https://example.com/');
+        $postContext = $this->makeContext($postRequest, null, ['userlogin' => 1], false, true);
+        $postResponse = (new \KnotholeDisk\Http\User\LoginController($postContext))->handle();
+        $this->assertSame(200, $postResponse->status());
+        $this->assertArrayNotHasKey('user_token', $_COOKIE);
+    }
+
+    public function testAdminLogoutRequiresValidCsrfPost(): void
+    {
+        $session = new ArraySessionStore();
+        $_COOKIE['admin_token'] = 'retained';
+        $getRequest = new Request('GET', '/admin/login.php', '/admin/login.php?logout=1', '', ['logout' => '1'], [], [], [], ['HTTP_HOST' => 'example.com'], $session, '127.0.0.1', 'https://example.com/');
+        $getContext = $this->makeContext($getRequest, null, [], true);
+        $getResponse = (new \KnotholeDisk\Http\Admin\LoginController($getContext))->handle();
+        $this->assertSame(200, $getResponse->status());
+        $this->assertSame('retained', $_COOKIE['admin_token']);
+
+        $session->set('csrf_token', 'admin-logout-token');
+        $postRequest = new Request('POST', '/admin/login.php', '/admin/login.php', '', [], ['logout' => '1', 'csrf_token' => 'admin-logout-token'], [], [], ['HTTP_HOST' => 'example.com'], $session, '127.0.0.1', 'https://example.com/');
+        $postContext = $this->makeContext($postRequest, null, [], true);
+        $postResponse = (new \KnotholeDisk\Http\Admin\LoginController($postContext))->handle();
+        $this->assertSame(200, $postResponse->status());
+        $this->assertArrayNotHasKey('admin_token', $_COOKIE);
     }
 
     public function testRequestAccessorsNormalizeTypesAndHeaders(): void
@@ -138,19 +178,27 @@ final class HttpLayerTest extends TestCase
         $this->assertSame('pass', $pwd3);
     }
 
-    public function testUserIndexRedirectsByAuthenticationState(): void
+    public function testCenterControllerResolvesRequestedView(): void
     {
-        $guest = new \RainbowDrive\Http\User\IndexController($this->makeContext($this->makeRequest()));
-        $this->assertSame(302, $guest->handle()->status());
-
-        $authed = new \RainbowDrive\Http\User\IndexController($this->makeContext($this->makeRequest(), null, [], false, true));
-        $this->assertSame(302, $authed->handle()->status());
+        $controller = new \KnotholeDisk\Http\User\CenterController($this->makeContext($this->makeRequest()));
+        $method = new \ReflectionMethod($controller, 'resolveView');
+        $method->setAccessible(true);
+        foreach ([
+            [[], 'dashboard'],
+            [['view' => 'profile'], 'profile'],
+            [['view' => 'quota'], 'quota'],
+            [['view' => 'redeem'], 'redeem'],
+            [['view' => 'security'], 'security'],
+            [['view' => 'unknown'], 'dashboard'],
+        ] as [$query, $expected]) {
+            $this->assertSame($expected, $method->invoke($controller, $this->makeRequest($query)));
+        }
     }
 
     public function testCronRecycleRejectsInvalidToken(): void
     {
         $request = $this->makeRequest(['token' => 'wrong']);
-        $controller = new \RainbowDrive\Http\Web\CronRecycleController($this->makeContext($request, null, ['recycle_cron_token' => 'expected']));
+        $controller = new \KnotholeDisk\Http\Web\CronRecycleController($this->makeContext($request, null, ['recycle_cron_token' => 'expected']));
         $response = $controller->handle();
         $this->assertSame(403, $response->status());
         $this->assertStringContainsString('Forbidden', $response->body());
@@ -158,13 +206,13 @@ final class HttpLayerTest extends TestCase
 
     public function testAjaxControllerRejectsUnknownAndNonPostWriteActions(): void
     {
-        $unknown = new \RainbowDrive\Http\Web\AjaxController(
+        $unknown = new \KnotholeDisk\Http\Web\AjaxController(
             $this->makeContext($this->makeRequest(['act' => 'not_exists']))
         );
         $unknownResponse = $unknown->handle();
         $this->assertSame(-4, json_decode($unknownResponse->body(), true)['code']);
 
-        $writeOnGet = new \RainbowDrive\Http\Web\AjaxController(
+        $writeOnGet = new \KnotholeDisk\Http\Web\AjaxController(
             $this->makeContext($this->makeRequest(['act' => 'deleteFile']))
         );
         $writeResponse = $writeOnGet->handle();
@@ -176,7 +224,7 @@ final class HttpLayerTest extends TestCase
         $getRequest = $this->makeRequest(['act' => 'sort_items']);
         App::setSession($getRequest->session);
         App::setRequest($getRequest);
-        $get = new \RainbowDrive\Http\Web\AjaxController($this->makeContext($getRequest));
+        $get = new \KnotholeDisk\Http\Web\AjaxController($this->makeContext($getRequest));
         $this->assertSame('仅支持 POST 请求', json_decode($get->handle()->body(), true)['msg']);
 
         $session = new ArraySessionStore();
@@ -189,7 +237,7 @@ final class HttpLayerTest extends TestCase
         );
         App::setSession($session);
         App::setRequest($postRequest);
-        $controller = new \RainbowDrive\Http\Web\AjaxController($this->makeContext($postRequest));
+        $controller = new \KnotholeDisk\Http\Web\AjaxController($this->makeContext($postRequest));
         $response = $controller->handle();
         $this->assertSame('请先登录', json_decode($response->body(), true)['msg']);
 
@@ -200,10 +248,10 @@ final class HttpLayerTest extends TestCase
             '127.0.0.1', 'https://example.com/'
         );
         App::setRequest($invalidCsrfRequest);
-        $csrfController = new \RainbowDrive\Http\Web\AjaxController($this->makeContext($invalidCsrfRequest));
+        $csrfController = new \KnotholeDisk\Http\Web\AjaxController($this->makeContext($invalidCsrfRequest));
         $this->assertSame('CSRF TOKEN ERROR', json_decode($csrfController->handle()->body(), true)['msg']);
 
-        $guestAction = new \RainbowDrive\Http\Actions\FilesActionController($this->makeContext($postRequest));
+        $guestAction = new \KnotholeDisk\Http\Actions\FilesActionController($this->makeContext($postRequest));
         $this->assertSame('请先登录', json_decode($guestAction->dispatch('sort_items')->body(), true)['msg']);
 
         $userSession = new ArraySessionStore();
@@ -215,18 +263,40 @@ final class HttpLayerTest extends TestCase
             '127.0.0.1', 'https://example.com/'
         );
         $sortDb = new FakeConnection();
-        $sortDb->allRows['SELECT id FROM pre_file'] = [['id' => 4], ['id' => 8]];
+        $sortDb->allRows['SELECT id FROM kd_file'] = [['id' => 4], ['id' => 8]];
         App::setSession($userSession);
         App::setRequest($userRequest);
-        $sortController = new \RainbowDrive\Http\Web\AjaxController($this->makeContext($userRequest, $sortDb, [], false, true));
+        $sortController = new \KnotholeDisk\Http\Web\AjaxController($this->makeContext($userRequest, $sortDb, [], false, true));
         $sortResponse = $sortController->handle();
         $this->assertSame('排序已保存', json_decode($sortResponse->body(), true)['msg']);
         App::reset();
     }
 
+    public function testAdminUserAndAnnouncementPostsRequireSameOriginCsrf(): void
+    {
+        $session = new ArraySessionStore();
+        $session->set('csrf_token', 'valid-token');
+        $userRequest = new Request(
+            'POST', '/admin/user.php', '/admin/user.php', '', [], ['do' => 'batch', 'csrf_token' => 'valid-token'], [], [],
+            ['HTTP_HOST' => 'example.com', 'HTTP_ORIGIN' => 'https://attacker.test'], $session,
+            '127.0.0.1', 'https://example.com/'
+        );
+        $user = new \KnotholeDisk\Http\Admin\UserController($this->makeContext($userRequest, null, [], true));
+        $this->assertSame(403, $user->handle()->status());
+
+        $announcementRequest = new Request(
+            'POST', '/admin/set.php', '/admin/set.php?mode=announcement', '', ['mode' => 'announcement'],
+            ['do' => 'delete', 'id' => '1', 'csrf_token' => 'invalid-token'], [], [],
+            ['HTTP_HOST' => 'example.com', 'HTTP_ORIGIN' => 'https://example.com'], $session,
+            '127.0.0.1', 'https://example.com/'
+        );
+        $announcement = new \KnotholeDisk\Http\Admin\SetController($this->makeContext($announcementRequest, null, [], true));
+        $this->assertSame(403, $announcement->handle()->status());
+    }
+
     public function testDownloadControllerReturnsNotFoundForUnknownHash(): void
     {
-        $controller = new \RainbowDrive\Http\Web\DownloadController(
+        $controller = new \KnotholeDisk\Http\Web\DownloadController(
             $this->makeContext($this->makeRequest(['hash' => '0123456789abcdef0123456789abcdef']))
         );
         $response = $controller->handle();
@@ -236,31 +306,31 @@ final class HttpLayerTest extends TestCase
 
     public function testFileControllerRedirectsWithoutHashAndFilePayRequiresLogin(): void
     {
-        $fileController = new \RainbowDrive\Http\Web\FileController($this->makeContext($this->makeRequest()));
+        $fileController = new \KnotholeDisk\Http\Web\FileController($this->makeContext($this->makeRequest()));
         $this->assertSame(302, $fileController->handle()->status());
 
-        $payController = new \RainbowDrive\Http\Pay\CreateOrderController($this->makeContext($this->makeRequest()));
+        $payController = new \KnotholeDisk\Http\Pay\CreateOrderController($this->makeContext($this->makeRequest()));
         $this->assertSame(302, $payController->handle()->status());
     }
 
     public function testAdminFileControllerRejectsGuest(): void
     {
-        $controller = new \RainbowDrive\Http\Admin\FileController($this->makeContext($this->makeRequest()));
-        $this->expectException(\RainbowDrive\Core\UnauthenticatedException::class);
+        $controller = new \KnotholeDisk\Http\Admin\FileController($this->makeContext($this->makeRequest()));
+        $this->expectException(\KnotholeDisk\Core\UnauthenticatedException::class);
         $controller->handle();
     }
 
     public function testToastRedirectReturnedWhenUserSystemDisabled(): void
     {
         foreach ([
-            new \RainbowDrive\Http\User\LoginController($this->makeContext($this->makeRequest(), null, [])),
-            new \RainbowDrive\Http\Web\RedeemController($this->makeContext($this->makeRequest(), null, [])),
+            new \KnotholeDisk\Http\User\LoginController($this->makeContext($this->makeRequest(), null, [])),
+            new \KnotholeDisk\Http\Web\RedeemController($this->makeContext($this->makeRequest(), null, [])),
         ] as $controller) {
             $response = $controller->handle();
             $this->assertSame(200, $response->status());
             $this->assertStringContainsString('未开启用户', $response->body());
         }
-        $center = new \RainbowDrive\Http\User\DashboardController($this->makeContext($this->makeRequest(), null, []));
+        $center = new \KnotholeDisk\Http\User\CenterController($this->makeContext($this->makeRequest(), null, []));
         $this->assertSame(302, $center->handle()->status());
     }
 }

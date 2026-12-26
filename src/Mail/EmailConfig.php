@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Mail;
+namespace KnotholeDisk\Mail;
 
 use Throwable;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class EmailConfig
 {
@@ -44,7 +44,7 @@ final class EmailConfig
     public static function fromDatabase(ConnectionInterface $db): self
     {
         try {
-            $config = $db->getRow('SELECT * FROM pre_email_config WHERE id=1 LIMIT 1');
+            $config = $db->getRow('SELECT * FROM kd_email_config WHERE id=1 LIMIT 1');
         } catch (Throwable) {
             $config = false;
         }

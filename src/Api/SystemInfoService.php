@@ -2,17 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Mail\EmailSender;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Mail\EmailSender;
 
 final class SystemInfoService
 {
-    /**
-     * @param array<string, mixed> $conf
-     * @param array<string, mixed> $manifest
-     */
+
     public function __construct(
         private ConnectionInterface $db,
         private array $conf,
@@ -20,9 +17,6 @@ final class SystemInfoService
     ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function systemInfo(): array
     {
         $modules = [];

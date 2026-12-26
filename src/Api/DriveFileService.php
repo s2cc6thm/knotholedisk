@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
 use InvalidArgumentException;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\File\FileLifecycle;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileShareService;
-use RainbowDrive\File\FileShareUpdate;
-use RainbowDrive\File\FileWriteRepository;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileLifecycle;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileShareService;
+use KnotholeDisk\File\FileShareUpdate;
+use KnotholeDisk\File\FileWriteRepository;
 
 final class DriveFileService
 {
@@ -148,7 +148,7 @@ final class DriveFileService
     {
         $fileId = $this->requireFileId($params);
         $file = $this->ctx->access->activeFile($fileId);
-        return ['file_id' => $fileId, 'password' => FilePasswordService::readablePassword($file->pwd)];
+        return ['file_id' => $fileId, 'has_password' => $file->hasPassword()];
     }
 
     public function fileSetPassword(ApiInput $params): array

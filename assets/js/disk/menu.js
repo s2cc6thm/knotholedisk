@@ -23,9 +23,12 @@
         menuAction(action);
     }
 
-    function buildPasswordModalHtml() {
+    function buildPasswordModalHtml(hasPassword) {
+        const oldField = hasPassword
+            ? '<input type="password" id="old_pwd" class="form-control" placeholder="原密码（当前已设密，修改或清除请先输入原密码）">'
+            : '<input type="password" id="old_pwd" class="form-control" placeholder="原密码（当前未设密，无需填写）" disabled>';
         return '<div class="disk-password-modal">' +
-            '<input type="text" id="old_pwd" class="form-control" placeholder="原密码(若无留空)">' +
+            oldField +
             '<br>' +
             '<input type="password" id="new_pwd" class="form-control" placeholder="新密码(留空则清除)">' +
             '</div>';
@@ -33,18 +36,15 @@
 
     function openPasswordDialog(fileId) {
         KD.postJson('../ajax.php?act=get_password', { file_id: fileId }).done(function (res) {
-            const oldPwdVal = res.code === 0 && res.password ? String(res.password) : '';
+            const hasPassword = Number(res.code) === 0 && res.has_password === true;
             layer.open({
                 type: 1,
                 title: '设置/修改密码',
-                content: buildPasswordModalHtml(),
+                content: buildPasswordModalHtml(hasPassword),
                 btn: ['确定', '取消'],
-                success: function (layero) {
-                    layero.find('#old_pwd').val(oldPwdVal);
-                },
                 yes: function (index) {
-                    const oldPwd = $('#old_pwd').val();
-                    const newPwd = $('#new_pwd').val();
+                    const oldPwd = hasPassword ? String($('#old_pwd').val() || '') : '';
+                    const newPwd = String($('#new_pwd').val() || '');
                     KD.postJson('../ajax.php?act=set_password', {
                         file_id: fileId,
                         password: newPwd,
@@ -66,7 +66,7 @@
     function moveOrCopyItem(action, item) {
         openFolderSelector(function (targetId) {
             if (action === 'move') {
-                const data = { target_id: targetId };
+                const data = { target_folder_id: targetId };
                 if (item.type === 'folder') data.folder_ids = [item.id];
                 else data.file_ids = [item.id];
                 KD.postJson('../ajax.php?act=move', data).done(function (res) {
@@ -83,7 +83,7 @@
             if (item.type === 'file') {
                 KD.postJson('../ajax.php?act=batch_copy', {
                     file_ids: [item.id],
-                    target_id: targetId
+                    target_folder_id: targetId
                 }).done(function (res) {
                     if (res.code === 0) {
                         KD.notifySuccess('复制成功', { time: 1200 });

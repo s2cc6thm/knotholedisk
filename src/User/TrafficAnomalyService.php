@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class TrafficAnomalyService
 {
@@ -26,7 +26,7 @@ final class TrafficAnomalyService
         }
 
         $banRecord = $this->db->getRow(
-            'SELECT * FROM pre_ip_ban WHERE ip = :ip AND status = :status',
+            'SELECT * FROM kd_ip_ban WHERE ip = :ip AND status = :status',
             [':ip' => $ip, ':status' => self::STATUS_ACTIVE]
         );
         if (!$banRecord) {
@@ -35,7 +35,7 @@ final class TrafficAnomalyService
 
         if ($banRecord['ban_end'] !== null && strtotime((string) $banRecord['ban_end']) < time()) {
             $this->db->exec(
-                'UPDATE pre_ip_ban SET status = :status, unbanned_at = NOW(), updated_at = NOW() WHERE id = :id',
+                'UPDATE kd_ip_ban SET status = :status, unbanned_at = NOW(), updated_at = NOW() WHERE id = :id',
                 [':status' => self::STATUS_INACTIVE, ':id' => $banRecord['id']]
             );
             return ['banned' => false];
@@ -64,7 +64,7 @@ final class TrafficAnomalyService
             return false;
         }
 
-        $existing = $this->db->getRow('SELECT * FROM pre_ip_ban WHERE ip = :ip LIMIT 1', [':ip' => $ip]);
+        $existing = $this->db->getRow('SELECT * FROM kd_ip_ban WHERE ip = :ip LIMIT 1', [':ip' => $ip]);
         if ($existing && intval($existing['status']) === self::STATUS_ACTIVE) {
             if ($existing['ban_end'] === null || strtotime((string) $existing['ban_end']) >= time()) {
                 return false;
@@ -84,7 +84,7 @@ final class TrafficAnomalyService
 
         if ($existing) {
             $result = $this->db->exec(
-                'UPDATE pre_ip_ban SET ip_type=:ip_type, ban_type=:ban_type, ban_reason=:ban_reason, ban_start=:ban_start, ban_end=:ban_end, trigger_count=trigger_count+:trigger_inc, traffic_limit=:traffic_limit, traffic_used=:traffic_used, status=:status, created_by=:created_by, unbanned_at=NULL, unban_reason=NULL, updated_at=NOW() WHERE id=:id',
+                'UPDATE kd_ip_ban SET ip_type=:ip_type, ban_type=:ban_type, ban_reason=:ban_reason, ban_start=:ban_start, ban_end=:ban_end, trigger_count=trigger_count+:trigger_inc, traffic_limit=:traffic_limit, traffic_used=:traffic_used, status=:status, created_by=:created_by, unbanned_at=NULL, unban_reason=NULL, updated_at=NOW() WHERE id=:id',
                 [
                     ':ip_type' => $ipType,
                     ':ban_type' => $banType->value,
@@ -101,7 +101,7 @@ final class TrafficAnomalyService
             );
         } else {
             $result = $this->db->exec(
-                'INSERT INTO pre_ip_ban (ip, ip_type, ban_type, ban_reason, ban_start, ban_end, trigger_count, traffic_limit, traffic_used, status, created_by, created_at, updated_at) VALUES (:ip, :ip_type, :ban_type, :ban_reason, :ban_start, :ban_end, :trigger_count, :traffic_limit, :traffic_used, :status, :created_by, NOW(), NOW())',
+                'INSERT INTO kd_ip_ban (ip, ip_type, ban_type, ban_reason, ban_start, ban_end, trigger_count, traffic_limit, traffic_used, status, created_by, created_at, updated_at) VALUES (:ip, :ip_type, :ban_type, :ban_reason, :ban_start, :ban_end, :trigger_count, :traffic_limit, :traffic_used, :status, :created_by, NOW(), NOW())',
                 [
                     ':ip' => $ip,
                     ':ip_type' => $ipType,
@@ -121,7 +121,7 @@ final class TrafficAnomalyService
         if ($result !== false) {
             $operatorName = $operatorUid > 0 ? '管理员' : '系统';
             $this->db->exec(
-                "INSERT INTO pre_ip_ban_log (ip, action, ban_type, ban_reason, ban_end, operator_uid, operator_name, created_at) VALUES (:ip, 'ban', :ban_type, :ban_reason, :ban_end, :operator_uid, :operator_name, NOW())",
+                "INSERT INTO kd_ip_ban_log (ip, action, ban_type, ban_reason, ban_end, operator_uid, operator_name, created_at) VALUES (:ip, 'ban', :ban_type, :ban_reason, :ban_end, :operator_uid, :operator_name, NOW())",
                 [
                     ':ip' => $ip,
                     ':ban_type' => $banType->value,
@@ -187,7 +187,7 @@ final class TrafficAnomalyService
         }
 
         $timeAgo = date('Y-m-d H:i:s', time() - $windowMinutes * 60);
-        $sql = 'SELECT COUNT(*) as access_count, COALESCE(SUM(traffic_size), 0) as total_traffic FROM pre_traffic_log WHERE created_at >= :time_ago';
+        $sql = 'SELECT COUNT(*) as access_count, COALESCE(SUM(traffic_size), 0) as total_traffic FROM kd_traffic_log WHERE created_at >= :time_ago';
         $params = [':time_ago' => $timeAgo];
 
         if ($ownerUid !== null && $ownerUid > 0) {

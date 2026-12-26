@@ -2,19 +2,15 @@
 
 declare(strict_types=1);
 
-/* 用户账号密码登录服务：负责限流、人机校验、自动解封、游客文件认领与会话签发。 */
+namespace KnotholeDisk\User;
 
-namespace RainbowDrive\User;
-
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Core\SessionToken;
-use RainbowDrive\User\Input\UserLoginInput;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\GuestSession;
-use RainbowDrive\Security\LoginRateLimiter;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Core\SessionToken;
+use KnotholeDisk\User\Input\UserLoginInput;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\GuestSession;
+use KnotholeDisk\Security\LoginRateLimiter;
+use KnotholeDisk\Support\Security;
 
 final class UserLoginService
 {
@@ -29,22 +25,17 @@ final class UserLoginService
     public function __construct(
         ConnectionInterface $db,
         private string $passwordHash,
-        ?SessionStoreInterface $session = null
+        SessionStoreInterface $session,
+        private string $systemKey
     ) {
         $this->repo = new UserAuthRepository($db);
-        $this->session = $session ?? App::session();
+        $this->session = $session;
     }
 
     public function handleLogin(UserLoginInput $input, string $clientIp): array
     {
-        if (!Http::checkRefererHost()) {
-            return ['code' => -1, 'msg' => '请求来源非法'];
-        }
         $username = trim($input->username);
         $password = $input->password;
-        if (!Security::csrfVerify()) {
-            return ['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'];
-        }
         if (!LoginRateLimiter::isAllowed('user', $clientIp, self::RATE_LIMIT, self::RATE_WINDOW)) {
             return ['code' => -1, 'msg' => '登录尝试过多，请 15 分钟后重试', '_http_status' => 429];
         }
@@ -87,7 +78,7 @@ final class UserLoginService
 
     private function claimGuestFiles(int $uid): void
     {
-        $guestIds = GuestSession::getGuestFileIds($this->session);
+        $guestIds = GuestSession::getGuestFileIds($this->session, $this->systemKey);
         $sessionIds = $this->sessionFileIds();
         $mergeIds = array_values(array_unique(array_merge($guestIds, $sessionIds)));
         $guestToken = GuestSession::getGuestToken($this->session);
@@ -97,22 +88,15 @@ final class UserLoginService
         if ($guestToken !== '') {
             $this->repo->claimFilesByGuestToken($uid, $guestToken);
         }
-        GuestSession::setGuestFileIds([], $this->session);
+        GuestSession::setGuestFileIds([], $this->session, $this->systemKey);
     }
 
-    /**
-     * @return list<mixed>
-     */
     private function sessionFileIds(): array
     {
         $ids = $this->session->get('fileids', []);
         return is_array($ids) ? array_values($ids) : [];
     }
 
-    /**
-     * @param list<mixed> $ids
-     * @return list<int>
-     */
     private function normalizeFileIds(array $ids): array
     {
         $clean = array_values(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0));

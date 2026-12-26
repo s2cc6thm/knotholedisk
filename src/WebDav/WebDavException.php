@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\WebDav;
+namespace KnotholeDisk\WebDav;
 
 use RuntimeException;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Http\Response;
 
 final class WebDavException extends RuntimeException
 {

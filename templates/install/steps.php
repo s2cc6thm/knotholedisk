@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Install\Installer;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Install\Installer;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $step = (int) ($data['step'] ?? Installer::STEP_ENVIRONMENT);
@@ -79,25 +79,6 @@ return static function (array $data): void {
                     <?php endif; ?>
                   </div>
                 <?php elseif ($step === Installer::STEP_DATABASE): ?>
-                  <?php if (defined('SAE_ACCESSKEY')): ?>
-                  <div class="cb-install-alert is-info" role="status">
-                    <i class="fa fa-cloud cb-install-alert-icon" aria-hidden="true"></i>
-                    <div class="cb-install-alert-content">
-                      <span class="cb-install-alert-title">检测到当前为 SAE 环境</span>
-                      请先手动编辑网站根目录的 <strong>config.php</strong> 填好数据库连接信息，然后直接继续检测安装。
-                    </div>
-                  </div>
-                  <div class="cb-install-actions">
-                    <a class="cb-btn cb-btn-alt-secondary" href="?step=<?= Installer::STEP_ENVIRONMENT ?>">
-                      <i class="fa fa-arrow-left" aria-hidden="true"></i>
-                      <span>上一步</span>
-                    </a>
-                    <a class="cb-btn cb-btn-primary" href="?step=<?= Installer::STEP_VERIFY ?>&amp;jump=1">
-                      <span>检测已有配置</span>
-                      <i class="fa fa-arrow-right" aria-hidden="true"></i>
-                    </a>
-                  </div>
-                  <?php else: ?>
                   <form class="cb-install-form" id="installDbForm" action="?step=<?= Installer::STEP_VERIFY ?>" method="post">
                     <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
                     <div class="cb-form-row cb-form-row--host">
@@ -144,7 +125,6 @@ return static function (array $data): void {
                     <span>已提前手动填写好 config.php？</span>
                     <a href="?step=<?= Installer::STEP_VERIFY ?>&amp;jump=1">跳过配置直接检测 <i class="fa fa-angle-right" aria-hidden="true"></i></a>
                   </div>
-                  <?php endif; ?>
                 <?php elseif ($step === Installer::STEP_VERIFY): ?>
                   <?php if ($errorMsg !== ''): ?>
                   <div class="cb-install-alert is-danger" role="alert">

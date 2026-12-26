@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
-use RainbowDrive\File\FileRecord;
+use KnotholeDisk\File\FileRecord;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\App;
-use RainbowDrive\File\BlobStorageService;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\File\BlobStorageService;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
 
 final class FileLifecycleServiceTest extends TestCase
 {
@@ -38,7 +38,7 @@ final class FileLifecycleServiceTest extends TestCase
         $this->assertSame([':id' => 10, ':uid' => 2], $execCalls[0][2]);
         $this->assertStringContainsString('GREATEST(0, storage_used-:delta)', $execCalls[1][1]);
         $this->assertSame([':delta' => 500, ':uid' => 2], $execCalls[1][2]);
-        $this->assertStringContainsString('INSERT INTO pre_business_event', $execCalls[2][1]);
+        $this->assertStringContainsString('INSERT INTO kd_business_event', $execCalls[2][1]);
         $this->assertSame('file.deleted', $execCalls[2][2][':action']);
     }
 
@@ -68,10 +68,10 @@ final class FileLifecycleServiceTest extends TestCase
         $row = FileRecord::fromRow(['id' => 11, 'uid' => 3, 'size' => 700, 'hash' => $hash]);
         $this->assertTrue($service->hardDelete($row, 'admin', 1, 'file.deleted_by_admin'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
-        $this->assertStringContainsString('DELETE FROM pre_file', $execCalls[0][1]);
+        $this->assertStringContainsString('DELETE FROM kd_file', $execCalls[0][1]);
         $this->assertSame([':id' => 11], $execCalls[0][2]);
         $this->assertSame([$hash], $stor->deleted);
-        $this->assertStringContainsString('UPDATE pre_user SET storage_used=:used', $execCalls[1][1]);
+        $this->assertStringContainsString('UPDATE kd_user SET storage_used=:used', $execCalls[1][1]);
         $this->assertSame([':used' => 0, ':uid' => 3], $execCalls[1][2]);
         $this->assertSame('file.deleted_by_admin', $execCalls[2][2][':action']);
     }
@@ -92,15 +92,15 @@ final class FileLifecycleServiceTest extends TestCase
     public function testSoftDeleteFolderDeletesTreeAndFiles(): void
     {
         $db = new FakeConnection();
-        $db->rows['pre_folder WHERE folder_id=:id'] = ['folder_id' => 5, 'uid' => 2, 'parent_id' => 0, 'name' => 'docs'];
-        $db->allRows['SELECT folder_id FROM pre_folder WHERE uid=:uid AND parent_id=:pid'] = [['folder_id' => 6]];
+        $db->rows['kd_folder WHERE folder_id=:id'] = ['folder_id' => 5, 'uid' => 2, 'parent_id' => 0, 'name' => 'docs'];
+        $db->allRows['SELECT folder_id FROM kd_folder WHERE uid=:uid AND parent_id=:pid'] = [['folder_id' => 6]];
         $db->allRows['folder_id IN'] = [['id' => 21, 'uid' => 2, 'size' => 100, 'hash' => str_repeat('d', 32)]];
         $service = new FileLifecycleService($db, new FakeStorage());
         $result = $service->softDeleteFolder(5, 2, 2, 'user');
         $this->assertSame(['files' => 1, 'folders' => 2], $result);
         $deleteFolder = array_values(array_filter(
             $db->calls,
-            static fn (array $c): bool => $c[0] === 'exec' && str_contains((string) $c[1], 'DELETE FROM pre_folder')
+            static fn (array $c): bool => $c[0] === 'exec' && str_contains((string) $c[1], 'DELETE FROM kd_folder')
         ));
         $this->assertCount(1, $deleteFolder);
     }
@@ -122,7 +122,7 @@ final class FileLifecycleServiceTest extends TestCase
     public function testFileRepositorySearchAndUniqueName(): void
     {
         $db = new FakeConnection();
-        $db->allRows['pre_file WHERE uid=:uid AND lifecycle_status'] = [['id' => 1, 'name' => 'a.pdf']];
+        $db->allRows['kd_file WHERE uid=:uid AND lifecycle_status'] = [['id' => 1, 'name' => 'a.pdf']];
         $db->columnValue = 1;
         $repo = new FileRepository($db);
         $rows = $repo->searchActive(5, 0, '', ['pdf'], 'downloads', 'ASC', 0, 20);

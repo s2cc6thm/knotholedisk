@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class DiskController extends Controller
 {
@@ -15,9 +15,9 @@ final class DiskController extends Controller
     {
         $this->ctx->auth->requireUser('login.php');
         $conf = $this->ctx->conf;
-        return Response::html(View::htmlPage('user/disk', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/disk', [
             'title' => '我的网盘 - ' . (string) ($conf['title'] ?? ''),
-            'csrfToken' => Security::csrfToken(),
+            'csrfToken' => $this->ctx->csrf()->token(),
             'pageCss' => [
                 'disk/layout.css',
                 'disk/dialogs.css',

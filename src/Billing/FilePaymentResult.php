@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Billing;
+namespace KnotholeDisk\Billing;
 
-use RainbowDrive\Core\ApiCode;
+use KnotholeDisk\Core\ApiCode;
 
 final class FilePaymentResult
 {

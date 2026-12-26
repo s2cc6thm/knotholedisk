@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* 用户存储与流量配额汇总 DTO，替代 14 个无类型键的裸数组。 */
-
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
 final class QuotaSummary
 {
@@ -26,24 +24,6 @@ final class QuotaSummary
     ) {
     }
 
-    /**
-     * @return array{
-     *     storage_used: int,
-     *     storage_total: int,
-     *     storage_remaining: int,
-     *     storage_percentage: float,
-     *     storage_unlimited: bool,
-     *     traffic_used: int,
-     *     traffic_total: int,
-     *     traffic_remaining: int,
-     *     traffic_percentage: float,
-     *     traffic_unlimited: bool,
-     *     storage_extra: int,
-     *     traffic_extra: int,
-     *     storage_expire: ?string,
-     *     traffic_expire: ?string
-     * }
-     */
     public function toArray(): array
     {
         return [

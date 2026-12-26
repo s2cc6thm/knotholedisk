@@ -2,25 +2,25 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Services;
+namespace KnotholeDisk\Http\Services;
 
-use RainbowDrive\Admin\FileAdminService;
-use RainbowDrive\Admin\FileAdminViewService;
-use RainbowDrive\Billing\FilePaymentService;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FilePageRepository;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileShareService;
-use RainbowDrive\File\FileSortService;
-use RainbowDrive\File\FileStatsRepository;
-use RainbowDrive\File\FileTrafficGuard;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\File\PublicFileRepository;
-use RainbowDrive\File\UploadService;
-use RainbowDrive\Http\ApplicationContext;
-use RainbowDrive\User\FileActionService;
-use RainbowDrive\User\UserRecord;
+use KnotholeDisk\Admin\FileAdminService;
+use KnotholeDisk\Admin\FileAdminViewService;
+use KnotholeDisk\Billing\FilePaymentService;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FilePageRepository;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileShareService;
+use KnotholeDisk\File\FileSortService;
+use KnotholeDisk\File\FileStatsRepository;
+use KnotholeDisk\File\FileTrafficGuard;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\File\PublicFileRepository;
+use KnotholeDisk\File\UploadService;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\User\FileActionService;
+use KnotholeDisk\User\UserRecord;
 
 final class FileServices
 {
@@ -29,6 +29,7 @@ final class FileServices
     private ?FileWriteRepository $fileWrites = null;
     private ?FilePageRepository $filePages = null;
     private ?FileStatsRepository $fileStats = null;
+    private ?PublicFileRepository $publicFiles = null;
     private ?FileTrafficGuard $fileTrafficGuard = null;
     private ?FileLifecycleService $fileLifecycle = null;
     private ?FilePaymentService $filePayment = null;
@@ -70,7 +71,7 @@ final class FileServices
 
     public function publicFiles(): PublicFileRepository
     {
-        return new PublicFileRepository($this->ctx->db);
+        return $this->publicFiles ??= new PublicFileRepository($this->ctx->db);
     }
 
     public function fileTrafficGuard(): FileTrafficGuard
@@ -93,7 +94,9 @@ final class FileServices
         return $this->filePayment ??= new FilePaymentService(
             $this->ctx->db,
             $this->ctx->conf,
-            $this->ctx->isLoggedIn()
+            $this->ctx->isLoggedIn(),
+            $this->ctx->siteUrl(),
+            $this->ctx->session
         );
     }
 
@@ -129,7 +132,8 @@ final class FileServices
                 $this->ctx->clientIp(),
                 $this->ctx->isLoggedIn(),
                 $userRow !== null ? UserRecord::fromRow($userRow) : null,
-                $this->ctx->session
+                $this->ctx->session,
+                $this->ctx->siteUrl()
             );
         }
         return $this->upload;

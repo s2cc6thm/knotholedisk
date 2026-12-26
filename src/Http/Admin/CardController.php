@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminCardBulkInput;
-use RainbowDrive\Admin\Input\AdminCardGenerateInput;
-use RainbowDrive\Admin\Input\AdminCardQuery;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminCardBulkInput;
+use KnotholeDisk\Admin\Input\AdminCardGenerateInput;
+use KnotholeDisk\Admin\Input\AdminCardQuery;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class CardController extends Controller
 {
@@ -24,13 +24,13 @@ final class CardController extends Controller
             }
             $this->ctx->auth->requireAdmin('login.php');
         }
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         $service = $this->ctx->services()->admin()->cardAdmin();
         if ($request->queryString('do') === 'del') {
             return Response::json(['code' => -1, 'msg' => '请使用受保护的 POST 请求'], 405);
         }
         if ($request->isPost()) {
-            if (!Http::checkRefererHost() || !hash_equals($csrf, $request->postString('csrf_token'))) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return Response::json(['code' => -1, 'msg' => '请求验证失败，请刷新页面后重试'], 403);
             }
             if ($request->hasPost('ids') && $request->postString('do') === 'del') {
@@ -56,7 +56,7 @@ final class CardController extends Controller
             return Response::json(['code' => -1, 'msg' => '无效操作'], 400);
         }
         $data = $service->pageData(AdminCardQuery::fromRequest($request));
-        return Response::html(View::htmlAdmin('admin/pages/card', array_merge($data, [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/card', array_merge($data, [
             'title' => '卡密管理',
             'pageCss' => ['admin-pages/common.css'],
             'pageJs' => ['admin-card.js'],

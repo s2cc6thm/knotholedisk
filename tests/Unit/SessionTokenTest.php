@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\SessionToken;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Core\SessionToken;
+use KnotholeDisk\Support\Security;
 
 final class SessionTokenTest extends TestCase
 {
@@ -34,14 +34,14 @@ final class SessionTokenTest extends TestCase
     {
         $expire = time() + 3600;
         $sig = $this->expectedSignature("bob\tpass", 'salt');
-        $_COOKIE['user_token'] = Security::authcode("9\t{$sig}\t{$expire}", 'ENCODE', SYS_KEY);
+        $_COOKIE['user_token'] = Security::encryptToken("9\t{$sig}\t{$expire}", SYS_KEY);
 
         $parsed = SessionToken::readUser();
         $this->assertIsArray($parsed);
         $this->assertSame(9, $parsed['uid']);
         $this->assertSame($sig, $parsed['signature']);
 
-        $_COOKIE['user_token'] = Security::authcode("9\t{$sig}\t" . (time() - 10), 'ENCODE', SYS_KEY);
+        $_COOKIE['user_token'] = Security::encryptToken("9\t{$sig}\t" . (time() - 10), SYS_KEY);
         $this->assertNull(SessionToken::readUser());
     }
 
@@ -55,7 +55,7 @@ final class SessionTokenTest extends TestCase
     {
         $expire = time() + 3600;
         $sig = $this->expectedSignature("admin\tsecret", 'salt');
-        $_COOKIE['admin_token'] = Security::authcode("admin\t{$sig}\t{$expire}", 'ENCODE', SYS_KEY);
+        $_COOKIE['admin_token'] = Security::encryptToken("admin\t{$sig}\t{$expire}", SYS_KEY);
 
         $parsed = SessionToken::readAdmin();
         $this->assertIsArray($parsed);

@@ -2,40 +2,53 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use ReflectionClass;
 use RuntimeException;
-use RainbowDrive\File\FileRecord;
+use KnotholeDisk\File\FileRecord;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Api\AccountProfileService;
-use RainbowDrive\Api\ApiAuthService;
-use RainbowDrive\Api\ApiInput;
-use RainbowDrive\Api\ApiRouter;
-use RainbowDrive\Api\ApiServiceFactory;
-use RainbowDrive\Api\CloudApiException;
-use RainbowDrive\Api\CloudApiFileOrder;
-use RainbowDrive\Api\CloudApiShop;
-use RainbowDrive\Api\CloudApiWallet;
-use RainbowDrive\Api\DriveAccess;
-use RainbowDrive\Api\DriveContext;
-use RainbowDrive\Api\DriveFileWriter;
-use RainbowDrive\Api\DriveFormatter;
-use RainbowDrive\Api\DriveStorage;
-use RainbowDrive\Api\SystemInfoService;
-use RainbowDrive\Api\UploadedFiles;
-use RainbowDrive\Api\Manifest\ApiManifest;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\User\Upload\UploadedFile;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
+use KnotholeDisk\Api\AccountProfileService;
+use KnotholeDisk\Api\ApiHelper;
+use KnotholeDisk\Api\ApiAuthService;
+use KnotholeDisk\Api\ApiInput;
+use KnotholeDisk\Api\ApiRouter;
+use KnotholeDisk\Api\ApiServiceFactory;
+use KnotholeDisk\Api\CloudApiException;
+use KnotholeDisk\Api\CloudApiFileOrder;
+use KnotholeDisk\Api\CloudApiShop;
+use KnotholeDisk\Api\CloudApiWallet;
+use KnotholeDisk\Api\DriveAccess;
+use KnotholeDisk\Api\DriveContext;
+use KnotholeDisk\Api\DriveFileWriter;
+use KnotholeDisk\Api\DriveFormatter;
+use KnotholeDisk\Api\DriveStorage;
+use KnotholeDisk\Api\SystemInfoService;
+use KnotholeDisk\Api\UploadedFiles;
+use KnotholeDisk\Api\Manifest\ApiManifest;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Http\Api\ApiController;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\User\Upload\UploadedFile;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
 
 final class ApiRefactorTest extends TestCase
 {
     protected function setUp(): void
     {
         $_SERVER['HTTP_HOST'] = 'api.example.com';
+        ApiRouter::resetCustomRoutes();
+    }
+
+    protected function tearDown(): void
+    {
+        ApiRouter::resetCustomRoutes();
     }
 
     public function testApiInputExposesTypedAccessors(): void
@@ -134,7 +147,7 @@ final class ApiRefactorTest extends TestCase
         $router = new ApiRouter($db, [
             'api_open' => '1',
             'userlogin' => '1',
-        ], '127.0.0.1', new FakeStorage());
+        ], '127.0.0.1', new FakeStorage(), new ArraySessionStore(), 'https://site.example/');
 
         try {
             $router->dispatch('register_send_code', ['email' => 'invalid']);
@@ -157,7 +170,7 @@ final class ApiRefactorTest extends TestCase
         $router = new ApiRouter(new FakeConnection(), [
             'api_open' => '1',
             'api_module_account' => '0',
-        ], '127.0.0.1', new FakeStorage());
+        ], '127.0.0.1', new FakeStorage(), new ArraySessionStore(), 'https://site.example/');
 
         try {
             $router->dispatch('register_send_code', ['email' => 'a@b.com']);
@@ -249,7 +262,8 @@ final class ApiRefactorTest extends TestCase
     public function testShopOrderCreateReturnsWrappedOrderAndPaidFlag(): void
     {
         $db = new FakeConnection();
-        $db->rows['FROM pre_shop_product'] = [
+        $db->rows['FROM kd_user WHERE uid=:uid FOR UPDATE'] = ['uid' => 7];
+        $db->rows['FROM kd_shop_product'] = [
             'id' => 5,
             'title' => '月卡',
             'product_type' => 'storage',
@@ -258,7 +272,7 @@ final class ApiRefactorTest extends TestCase
             'price' => '9.90',
             'sort' => 1,
         ];
-        $db->rows['FROM pre_shop_order WHERE order_no'] = [
+        $db->rows['FROM kd_shop_order WHERE order_no'] = [
             'id' => 77,
             'order_no' => 'Q20260101000000ABCDEF12',
             'uid' => 7,
@@ -273,7 +287,7 @@ final class ApiRefactorTest extends TestCase
             'status' => 'pending_payment',
             'created_at' => '2026-01-01 00:00:00',
         ];
-        $ctx = new DriveContext($db, new FakeStorage(), 7, [], ['username' => 'tester', 'uid' => 7], '127.0.0.1');
+        $ctx = new DriveContext($db, new FakeStorage(), 7, [], ['username' => 'tester', 'uid' => 7], '127.0.0.1', 'https://site.example/', new ArraySessionStore());
         $shop = new CloudApiShop($db, 7, [
             'shop_delay_enabled' => '1',
             'shop_delay_alipay_qr' => 'uploads/alipay.png',
@@ -289,7 +303,7 @@ final class ApiRefactorTest extends TestCase
         $this->assertArrayNotHasKey('paid', $result['order']);
         $this->assertSame('Q20260101000000ABCDEF12', $result['order']['order_no']);
         $this->assertSame('delay', $result['order']['payment_type']);
-        $this->assertSame('http://localhost/uploads/alipay.png', $result['order']['qr_url']);
+        $this->assertSame('https://site.example/uploads/alipay.png', $result['order']['qr_url']);
         $this->assertSame('shop_order_submit_paid', $result['order']['submit_endpoint']);
     }
 
@@ -297,7 +311,7 @@ final class ApiRefactorTest extends TestCase
     {
         $db = new FakeConnection();
         $db->columnValue = 1;
-        $db->rows['FROM pre_file WHERE hash=:hash'] = [
+        $db->rows['FROM kd_file WHERE hash=:hash'] = [
             'id' => 42,
             'uid' => 99,
             'name' => 'paid.zip',
@@ -309,7 +323,7 @@ final class ApiRefactorTest extends TestCase
             'pay_price' => '3.00',
             'lifecycle_status' => 'active',
         ];
-        $ctx = new DriveContext($db, new FakeStorage(), 7, [], ['username' => 'buyer'], '127.0.0.1');
+        $ctx = new DriveContext($db, new FakeStorage(), 7, [], ['username' => 'buyer'], '127.0.0.1', 'https://site.example/', new ArraySessionStore());
         $service = new CloudApiFileOrder($db, 7, [], $ctx, ['username' => 'buyer']);
 
         $result = $service->fileOrderCreate(ApiInput::fromArray([
@@ -356,7 +370,7 @@ final class ApiRefactorTest extends TestCase
     public function testDriveContextFormattedOutputMatchesPresenterComponent(): void
     {
         $db = new FakeConnection();
-        $ctx = new DriveContext($db, new FakeStorage(), 7, ['type_image' => 'png'], null, '127.0.0.1');
+        $ctx = new DriveContext($db, new FakeStorage(), 7, ['type_image' => 'png'], null, '127.0.0.1', 'https://site.example/', new ArraySessionStore());
         $row = FileRecord::fromRow([
             'id' => 12,
             'name' => 'demo.png',
@@ -368,12 +382,167 @@ final class ApiRefactorTest extends TestCase
         ]);
 
         $this->assertSame($ctx->formatter->formatFile($row), $ctx->formatter->formatFile($row));
-        $this->assertSame(\RainbowDrive\Api\DriveNameValidator::validate(' demo.png '), 'demo.png');
+        $this->assertSame(\KnotholeDisk\Api\DriveNameValidator::validate(' demo.png '), 'demo.png');
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
+    public function testJsonRequestFlowsThroughApiHelperReadParamsAndCorsResponseHeaders(): void
+    {
+        $request = new Request(
+            'POST',
+            '/api.php',
+            '/api.php',
+            '',
+            ['from_query' => 'q'],
+            ['from_post' => 'p'],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'https://client.example'],
+            new ArraySessionStore(),
+            '127.0.0.1',
+            'https://site.example/',
+            '{"action":"custom_echo","message":"hi"}'
+        );
+        $params = ApiHelper::readParams($request);
+        $this->assertSame('q', $params['from_query']);
+        $this->assertSame('p', $params['from_post']);
+        $this->assertSame('custom_echo', $params['action']);
+        $this->assertSame('hi', $params['message']);
+
+        $options = new Request(
+            'OPTIONS',
+            '/api.php',
+            '/api.php',
+            '',
+            [],
+            [],
+            [],
+            [],
+            ['HTTP_ORIGIN' => 'https://client.example'],
+            new ArraySessionStore(),
+            '127.0.0.1',
+            'https://site.example/'
+        );
+        $optionsCtx = new ApplicationContext(
+            $options,
+            new FakeConnection(),
+            ['api_open' => '1', 'api_referer' => 'client.example'],
+            new FakeStorage(),
+            new AuthContext(),
+            $options->session,
+            'salt'
+        );
+        $optionsResponse = (new ApiController($optionsCtx))->handle();
+        $this->assertSame(204, $optionsResponse->status());
+        $this->assertSame('https://client.example', $this->responseHeaders($optionsResponse)['Access-Control-Allow-Origin'] ?? null);
+
+        ApiRouter::registerRoute('custom_echo', ['title' => 'Echo', 'public' => true], static function (ApiInput $input): array {
+            return ['message' => $input->text('message')];
+        });
+        $json = new Request(
+            'POST',
+            '/api.php',
+            '/api.php',
+            '',
+            [],
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'https://client.example'],
+            new ArraySessionStore(),
+            '127.0.0.1',
+            'https://site.example/',
+            '{"action":"custom_echo","message":"hi"}'
+        );
+        $jsonCtx = new ApplicationContext(
+            $json,
+            new FakeConnection(),
+            ['api_open' => '1', 'api_referer' => 'client.example'],
+            new FakeStorage(),
+            new AuthContext(),
+            $json->session,
+            'salt'
+        );
+        $jsonResponse = (new ApiController($jsonCtx))->handle();
+        $this->assertSame(200, $jsonResponse->status());
+        $decoded = json_decode($jsonResponse->body(), true);
+        $this->assertSame(ApiCode::OK->value, $decoded['code'] ?? null);
+        $this->assertSame('hi', $decoded['data']['message'] ?? null);
+        $headers = $this->responseHeaders($jsonResponse);
+        $this->assertSame('https://client.example', $headers['Access-Control-Allow-Origin'] ?? null);
+        $this->assertSame('Origin', $headers['Vary'] ?? null);
+
+        $blocked = new Request(
+            'OPTIONS',
+            '/api.php',
+            '/api.php',
+            '',
+            [],
+            [],
+            [],
+            [],
+            ['HTTP_ORIGIN' => 'https://evil.example'],
+            new ArraySessionStore(),
+            '127.0.0.1',
+            'https://site.example/'
+        );
+        $blockedCtx = new ApplicationContext(
+            $blocked,
+            new FakeConnection(),
+            ['api_open' => '1', 'api_referer' => 'client.example'],
+            new FakeStorage(),
+            new AuthContext(),
+            $blocked->session,
+            'salt'
+        );
+        $blockedResponse = (new ApiController($blockedCtx))->handle();
+        $this->assertSame(200, $blockedResponse->status());
+        $blockedBody = json_decode($blockedResponse->body(), true);
+        $this->assertSame('来源域名不在白名单中', $blockedBody['msg'] ?? null);
+        $this->assertArrayNotHasKey('Access-Control-Allow-Origin', $this->responseHeaders($blockedResponse));
+    }
+
+    public function testRouterRegistersAndResetsCustomRoutes(): void
+    {
+        $router = new ApiRouter(
+            new FakeConnection(),
+            ['api_open' => '1'],
+            '127.0.0.1',
+            new FakeStorage(),
+            new ArraySessionStore(),
+            'https://site.example/'
+        );
+        ApiRouter::registerRoute('custom_echo', ['title' => 'Echo', 'public' => true], static function (ApiInput $input, ?array $authUser): array {
+            return ['echo' => $input->text('message'), 'uid' => $authUser['uid'] ?? 0];
+        });
+        $this->assertContains('custom_echo', ApiRouter::registeredActions());
+        $result = $router->dispatch('custom_echo', ['message' => ' hi ']);
+        $this->assertSame(['echo' => 'hi', 'uid' => 0], $result);
+
+        ApiRouter::registerRoute('custom_wrap', ['title' => 'Wrap', 'public' => true, 'wrap' => 'payload'], static function (ApiInput $input): string {
+            return $input->text('message');
+        });
+        $this->assertSame(['payload' => 'done'], $router->dispatch('custom_wrap', ['message' => 'done']));
+
+        ApiRouter::resetCustomRoutes();
+        $this->assertNotContains('custom_echo', ApiRouter::registeredActions());
+        $this->assertNotContains('custom_wrap', ApiRouter::registeredActions());
+        try {
+            $router->dispatch('custom_echo', []);
+            $this->fail('Expected unknown action exception');
+        } catch (CloudApiException $e) {
+            $this->assertSame(ApiCode::INVALID_PARAM->value, $e->getCode());
+        }
+    }
+
+    private function responseHeaders(Response $response): array
+    {
+        $reflection = new ReflectionClass($response);
+        $property = $reflection->getProperty('headers');
+        $property->setAccessible(true);
+        $headers = $property->getValue($response);
+        return is_array($headers) ? $headers : [];
+    }
+
     private function makeFactory(FakeConnection $db, array $conf): ApiServiceFactory
     {
         $auth = new ApiAuthService($db, $conf, '127.0.0.1');
@@ -385,7 +554,9 @@ final class ApiRefactorTest extends TestCase
             7,
             ['uid' => 7, 'username' => 'tester'],
             ApiManifest::all(),
-            $auth
+            $auth,
+            new ArraySessionStore(),
+            'https://site.example/'
         );
     }
 }

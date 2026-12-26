@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\User\QuotaPeriod;
-use RainbowDrive\User\TrafficService;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\User\QuotaPeriod;
+use KnotholeDisk\User\TrafficService;
 
 final class TrafficServiceTest extends TestCase
 {
@@ -67,6 +67,16 @@ final class TrafficServiceTest extends TestCase
                 return $name;
             }
 
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            public function transaction(callable $callback): mixed
+            {
+                return $callback($this);
+            }
+
             public function beginTransaction(): bool
             {
                 return true;
@@ -114,9 +124,9 @@ final class TrafficServiceTest extends TestCase
 
         $this->assertTrue($service->refundUserTraffic(5, 4096));
         $this->assertCount(2, $db->calls);
-        $this->assertStringContainsString('UPDATE pre_user SET traffic_used = GREATEST', $db->calls[0][0]);
+        $this->assertStringContainsString('UPDATE kd_user SET traffic_used = GREATEST', $db->calls[0][0]);
         $this->assertSame([':size' => 4096, ':uid' => 5], $db->calls[0][1]);
-        $this->assertStringContainsString('INSERT INTO pre_usage_ledger', $db->calls[1][0]);
+        $this->assertStringContainsString('INSERT INTO kd_usage_ledger', $db->calls[1][0]);
         $this->assertSame(-4096, $db->calls[1][1][':delta']);
 
         $this->assertFalse($service->refundUserTraffic(0, 4096));

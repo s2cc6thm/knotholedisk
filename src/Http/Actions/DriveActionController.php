@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Actions;
+namespace KnotholeDisk\Http\Actions;
 
 use Throwable;
-use RainbowDrive\Api\ApiInput;
-use RainbowDrive\Api\CloudApiException;
-use RainbowDrive\Api\DriveActionDispatcher;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Api\ApiInput;
+use KnotholeDisk\Api\CloudApiException;
+use KnotholeDisk\Api\DriveActionDispatcher;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
 
 final class DriveActionController extends Controller
 {
@@ -32,7 +32,8 @@ final class DriveActionController extends Controller
                 $this->ctx->isLoggedIn(),
                 $this->ctx->uid(),
                 $this->ctx->auth->userRow(),
-                $this->ctx->session
+                $this->ctx->session,
+                $this->ctx->siteUrl()
             );
             return Response::json($dispatcher->dispatch($action, $input));
         } catch (CloudApiException $e) {

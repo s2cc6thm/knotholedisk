@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
 
 final class SessionToken
 {
@@ -16,7 +16,7 @@ final class SessionToken
     {
         $expire = time() + $ttlSeconds;
         $signature = self::sign($adminUser . "\t" . $adminSecret, $passwordHash);
-        $token = Security::authcode($adminUser . "\t" . $signature . "\t" . $expire, 'ENCODE', self::key());
+        $token = Security::encryptToken($adminUser . "\t" . $signature . "\t" . $expire, self::key(), $ttlSeconds);
         self::writeCookie(self::ADMIN_COOKIE, $token, $expire, 'Strict');
         return $expire;
     }
@@ -25,7 +25,7 @@ final class SessionToken
     {
         $expire = time() + $ttlSeconds;
         $signature = self::sign($username . "\t" . $userSecret, $passwordHash);
-        $token = Security::authcode($uid . "\t" . $signature . "\t" . $expire, 'ENCODE', self::key());
+        $token = Security::encryptToken($uid . "\t" . $signature . "\t" . $expire, self::key(), $ttlSeconds);
         self::writeCookie(self::USER_COOKIE, $token, $expire, 'Lax');
         return $expire;
     }
@@ -83,7 +83,7 @@ final class SessionToken
         if (!isset($_COOKIE[$cookieName]) || !is_string($_COOKIE[$cookieName])) {
             return null;
         }
-        $raw = Security::authcode($_COOKIE[$cookieName], 'DECODE', self::key());
+        $raw = Security::decryptToken($_COOKIE[$cookieName], self::key());
         if ($raw === '') {
             return null;
         }

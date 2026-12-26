@@ -2,16 +2,14 @@
 
 declare(strict_types=1);
 
-/* API 注册服务：负责注册验证码发送、邮箱校验与用户创建，并返回含会话令牌的注册结果。 */
+namespace KnotholeDisk\Api\Auth;
 
-namespace RainbowDrive\Api\Auth;
-
-use RainbowDrive\Api\ApiHelper;
-use RainbowDrive\Api\ApiInput;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Mail\EmailSender;
-use RainbowDrive\Mail\EmailVerify;
+use KnotholeDisk\Api\ApiHelper;
+use KnotholeDisk\Api\ApiInput;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Mail\EmailSender;
+use KnotholeDisk\Mail\EmailVerify;
 
 final class ApiRegistrationService
 {
@@ -23,9 +21,6 @@ final class ApiRegistrationService
     ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function registerSendCode(ApiInput $input): array
     {
         ApiHelper::requireUserSystemEnabled($this->conf);
@@ -52,9 +47,6 @@ final class ApiRegistrationService
         }
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function registerUser(ApiInput $params): array
     {
         ApiHelper::requireUserSystemEnabled($this->conf);
@@ -103,19 +95,19 @@ final class ApiRegistrationService
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 ApiHelper::fail('邮箱格式不正确', ApiCode::INVALID_PARAM->value);
             }
-            $existsEmail = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_user WHERE email=:email', [':email' => $email]));
+            $existsEmail = intval($this->db->getColumn('SELECT COUNT(*) FROM kd_user WHERE email=:email', [':email' => $email]));
             if ($existsEmail > 0) {
                 ApiHelper::fail('该邮箱已被使用', ApiCode::ERROR->value);
             }
         }
 
-        $exists = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_user WHERE username=:username', [':username' => $username]));
+        $exists = intval($this->db->getColumn('SELECT COUNT(*) FROM kd_user WHERE username=:username', [':username' => $username]));
         if ($exists > 0) {
             ApiHelper::fail('用户名已存在', ApiCode::ERROR->value);
         }
 
         $ok = $this->db->exec(
-            'INSERT INTO pre_user (username,password,email,nickname,enable,regip,loginip,addtime,lasttime) VALUES (:username,:password,:email,:nickname,1,:regip,:loginip,NOW(),NOW())',
+            'INSERT INTO kd_user (username,password,email,nickname,enable,regip,loginip,addtime,lasttime) VALUES (:username,:password,:email,:nickname,1,:regip,:loginip,NOW(),NOW())',
             [
                 ':username' => $username,
                 ':password' => password_hash($password, PASSWORD_DEFAULT),
@@ -129,7 +121,7 @@ final class ApiRegistrationService
             ApiHelper::fail('注册失败，请稍后重试', ApiCode::INTERNAL_ERROR->value);
         }
         $newUid = intval($this->db->lastInsertId());
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $newUid]);
+        $user = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $newUid]);
         if (!is_array($user)) {
             ApiHelper::fail('注册失败，请稍后重试', ApiCode::INTERNAL_ERROR->value);
         }

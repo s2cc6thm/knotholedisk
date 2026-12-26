@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin\Input;
+namespace KnotholeDisk\Admin\Input;
 
-use RainbowDrive\Http\Input\RequestValues;
-use RainbowDrive\Billing\CardType;
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Input\RequestValues;
+use KnotholeDisk\Billing\CardType;
+use KnotholeDisk\Http\Request;
 
 final class AdminCardCustomInput
 {

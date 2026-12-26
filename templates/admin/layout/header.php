@@ -2,27 +2,19 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Core\Auth;
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
-    if (!Auth::isAdmin()) {
-        if (!headers_sent()) {
-            header('Location: login.php');
-        }
-        exit;
-    }
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
     $title = (string) ($data['title'] ?? '');
     $pageCss = is_array($data['pageCss'] ?? null) ? $data['pageCss'] : [];
     $cdnCss = is_array($data['cdnCss'] ?? null) ? $data['cdnCss'] : [];
     $siteIcon = (string) ($conf['site_icon'] ?? '');
     $siteTitle = (string) ($conf['title'] ?? '');
-    $currentPage = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '.php');
-    $currentMode = isset($_GET['mode']) && is_string($_GET['mode']) ? $_GET['mode'] : '';
+    $currentPage = (string) ($data['currentPage'] ?? '');
+    $currentMode = (string) ($data['currentMode'] ?? '');
     if ($currentPage === 'set' && $currentMode === '') {
         $currentMode = 'site';
     }
@@ -35,16 +27,16 @@ return static function (array $data): void {
         }
         return $currentMode === $mode ? 'active' : '';
     };
-    $settingsActive = $currentPage === 'set' || in_array($currentPage, ['set_stor', 'set_email', 'payment', 'recycle_cron', 'operations', 'update'], true) ? 'active' : '';
-    $mainActive = static fn (string $pages): string => (string) (Http::checkIfActive($pages) ?? '');
+    $settingsActive = (string) ($data['settingsActive'] ?? '');
+    $mainActive = static fn (string $pages): string => in_array($currentPage, explode(',', $pages), true) ? 'active' : '';
 ?>
 <!DOCTYPE html>
 <html lang="zh-cn">
 <head>
   <meta charset="utf-8"/>
   <meta name="renderer" content="webkit">
-  <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
-  <meta name="csrf-token" content="<?= View::e(Security::csrfToken()) ?>"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="<?= View::e($data['csrfToken'] ?? '') ?>"/>
   <title><?= View::e($title) ?></title>
   <link href="<?= View::e(Asset::cdn('bootstrap_css')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::cdn('font_awesome_css')) ?>" rel="stylesheet"/>
@@ -56,10 +48,6 @@ return static function (array $data): void {
   <link href="<?= View::e(Asset::url('css/admin/layout-components.css', '../assets/')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::url('css/admin/tables-modals.css', '../assets/')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::url('css/admin/responsive-grid.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/dashboard-cards.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/dashboard-charts.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/dashboard-tables.css', '../assets/')) ?>" rel="stylesheet"/>
-  <link href="<?= View::e(Asset::url('css/admin/dashboard-responsive.css', '../assets/')) ?>" rel="stylesheet"/>
   <link href="<?= View::e(Asset::url('css/layer-theme.css', '../assets/')) ?>" rel="stylesheet"/>
   <?php foreach ($pageCss as $cssFile): ?>
   <link href="<?= View::e(Asset::url('css/' . (string) $cssFile, '../assets/')) ?>" rel="stylesheet"/>
@@ -80,10 +68,14 @@ return static function (array $data): void {
         <a class="topbar-brand" href="./"><?php if ($siteIcon !== ''): ?><i class="fa <?= View::e($siteIcon) ?>"></i><?php endif; ?> <?= View::e($siteTitle) ?></a>
       </div>
       <div class="topbar-right">
-        <a href="./login.php?logout=1" class="logout-btn" data-confirm="是否确定退出登录？" title="退出登录">
-          <i class="fa fa-sign-out"></i>
-          <span class="logout-text">退出</span>
-        </a>
+        <form method="post" action="./login.php" data-confirm="是否确定退出登录？">
+          <input type="hidden" name="csrf_token" value="<?= View::e($data['csrfToken'] ?? '') ?>">
+          <input type="hidden" name="logout" value="1">
+          <button type="submit" class="logout-btn" title="退出登录">
+            <i class="fa fa-sign-out"></i>
+            <span class="logout-text">退出</span>
+          </button>
+        </form>
       </div>
     </div>
   </nav>
@@ -157,7 +149,7 @@ return static function (array $data): void {
           </a>
         </li>
         <li class="sidebar-item has-submenu <?= View::e($settingsActive) ?>">
-          <a href="javascript:void(0);" class="sidebar-link">
+          <a href="./set.php?mode=site" class="sidebar-link" data-submenu-toggle="1">
             <i class="fa fa-cog"></i>
             <span class="sidebar-text">系统设置</span>
             <i class="fa fa-angle-right submenu-arrow"></i>

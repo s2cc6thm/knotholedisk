@@ -129,7 +129,7 @@
     }
 
     function requestRename(id, value, index) {
-        postFileAction('renameFile', {
+        postFileAction('rename_file', {
             file_id: id,
             new_name: value
         }, {
@@ -153,16 +153,19 @@
         });
     }
 
-    function buildPasswordModalHtml() {
+    function buildPasswordModalHtml(hasPassword) {
+        const oldField = hasPassword
+            ? '<input type="password" id="old_pwd" class="form-control" placeholder="原密码（当前已设密，修改或清除请先输入原密码）">'
+            : '<input type="password" id="old_pwd" class="form-control" placeholder="原密码（当前未设密，无需填写）" disabled>';
         return '<div class="file-modal-body">' +
-            '<input type="text" id="old_pwd" class="form-control" placeholder="原密码(若无留空)">' +
+            oldField +
             '<br>' +
             '<input type="password" id="new_pwd" class="form-control" placeholder="新密码(留空则清除)">' +
             '</div>';
     }
 
     function savePassword(id, index, oldPasswordValue, newPasswordValue) {
-        postFileAction('setPassword', {
+        postFileAction('set_password', {
             file_id: id,
             password: newPasswordValue,
             old_password: oldPasswordValue
@@ -179,18 +182,15 @@
         });
     }
 
-    function openPasswordModal(id, oldPassword) {
+    function openPasswordModal(id, hasPassword) {
         layer.open({
             type: 1,
             title: '设置/修改密码',
-            content: buildPasswordModalHtml(),
+            content: buildPasswordModalHtml(hasPassword),
             btn: ['确定', '取消'],
-            success: function (layero) {
-                layero.find('#old_pwd').val(oldPassword);
-            },
             yes: function (index) {
-                const oldPasswordValue = $('#old_pwd').val();
-                const newPasswordValue = $('#new_pwd').val();
+                const oldPasswordValue = hasPassword ? String($('#old_pwd').val() || '') : '';
+                const newPasswordValue = String($('#new_pwd').val() || '');
                 savePassword(id, index, oldPasswordValue, newPasswordValue);
             }
         });
@@ -199,8 +199,8 @@
     function setPassword(id) {
         postFileAction('get_password', { file_id: id }, {
             success: function (res) {
-                const oldPassword = Number(res.code) === 0 && res.password ? String(res.password) : '';
-                openPasswordModal(id, oldPassword);
+                const hasPassword = Number(res.code) === 0 && res.has_password === true;
+                openPasswordModal(id, hasPassword);
             },
             failMessage: '请求失败，请检查网络'
         });
@@ -274,12 +274,12 @@
     }
 
     function saveShareSettings(id, index, directEnabled, normalEnabled) {
-        postFileAction('setFileShare', {
+        postFileAction('set_file_share', {
             file_id: id,
             share_notice: $('#share_notice').val(),
             direct_share_enabled: directEnabled,
             normal_share_enabled: normalEnabled,
-            share_expiry: $('#share_expiry').val()
+            expiry: $('#share_expiry').val()
         }, {
             success: function (saveRes) {
                 if (Number(saveRes.code) === 0) {
@@ -340,7 +340,7 @@
     }
 
     function toggleHide(id) {
-        postFileAction('toggleHide', {
+        postFileAction('toggle_hide', {
             id: id,
             csrf_token: $('#csrf_token').val()
         }, {
@@ -361,7 +361,7 @@
     function moveFile(id) {
         openFolderSelector(function (targetId) {
             postFileAction('move', {
-                target_id: targetId,
+                target_folder_id: targetId,
                 file_ids: [id]
             }, {
                 success: function (res) {
@@ -382,7 +382,7 @@
         openFolderSelector(function (targetId) {
             postFileAction('batch_copy', {
                 file_ids: [id],
-                target_id: targetId
+                target_folder_id: targetId
             }, {
                 success: function (res) {
                     if (Number(res.code) === 0) {

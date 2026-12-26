@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Message\UserConversationRecord;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\Input\UserInboxPostInput;
-use RainbowDrive\User\UserRecord;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Message\UserConversationRecord;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\Input\UserInboxPostInput;
+use KnotholeDisk\User\UserRecord;
 
 final class InboxController extends Controller
 {
@@ -31,16 +31,23 @@ final class InboxController extends Controller
         $service = $this->ctx->services()->user()->userInbox();
         $flash = '';
         if ($request->isPost()) {
-            $outcome = $service->handlePost($uid, $user, UserInboxPostInput::fromRequest($request), $isAjaxPost);
-            $type = (string) ($outcome['type'] ?? '');
-            if ($type === 'json') {
-                $payload = is_array($outcome['payload'] ?? null) ? $outcome['payload'] : [];
-                return Response::json($payload, intval($outcome['status'] ?? 200));
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                $flash = '请求已失效，请刷新页面后重试。';
+                if ($isAjaxPost) {
+                    return Response::json(['ok' => false, 'msg' => $flash], 403);
+                }
+            } else {
+                $outcome = $service->handlePost($uid, $user, UserInboxPostInput::fromRequest($request), $isAjaxPost);
+                $type = (string) ($outcome['type'] ?? '');
+                if ($type === 'json') {
+                    $payload = is_array($outcome['payload'] ?? null) ? $outcome['payload'] : [];
+                    return Response::json($payload, intval($outcome['status'] ?? 200));
+                }
+                if ($type === 'redirect') {
+                    return Response::redirect((string) ($outcome['location'] ?? 'inbox.php'));
+                }
+                $flash = (string) ($outcome['flash'] ?? '');
             }
-            if ($type === 'redirect') {
-                return Response::redirect((string) ($outcome['location'] ?? 'inbox.php'));
-            }
-            $flash = (string) ($outcome['flash'] ?? '');
         }
         if ($request->queryString('ajax') === 'thread') {
             $result = $service->threadPayload($uid, $user, $request->queryInt('id'));
@@ -56,9 +63,9 @@ final class InboxController extends Controller
         $conversationRecords = $service->conversations($uid);
         $conversations = array_map(static fn (UserConversationRecord $record): array => $record->toArray(), $conversationRecords);
         $conversationCount = count($conversationRecords);
-        return Response::html(View::htmlPage('user/inbox', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/inbox', [
             'title' => '消息 - ' . (string) ($conf['title'] ?? ''),
-            'csrf' => Security::csrfToken(),
+            'csrf' => $this->ctx->csrf()->token(),
             'flash' => $flash,
             'conversations' => $conversations,
             'conversationCount' => $conversationCount,
@@ -78,9 +85,6 @@ final class InboxController extends Controller
                 'messages/compose.js',
                 'messages/app.js',
                 'inbox/core.js',
-                'inbox/list.js',
-                'inbox/thread.js',
-                'inbox/compose.js',
             ],
         ]));
     }

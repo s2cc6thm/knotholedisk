@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage;
+namespace KnotholeDisk\Storage;
 
 interface StorageInterface
 {

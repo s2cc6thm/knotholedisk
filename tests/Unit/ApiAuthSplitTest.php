@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Api\ApiAuthService;
-use RainbowDrive\Api\ApiInput;
-use RainbowDrive\Api\Auth\ApiRegistrationService;
-use RainbowDrive\Api\Auth\ApiTokenService;
-use RainbowDrive\Api\CloudApiException;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\AuthContext;
-use RainbowDrive\Security\LoginRateLimiter;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Tests\Support\FakeConnection;
+use KnotholeDisk\Api\ApiAuthService;
+use KnotholeDisk\Api\ApiInput;
+use KnotholeDisk\Api\Auth\ApiRegistrationService;
+use KnotholeDisk\Api\Auth\ApiTokenService;
+use KnotholeDisk\Api\CloudApiException;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Security\LoginRateLimiter;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Tests\Support\FakeConnection;
 
 final class ApiAuthSplitTest extends TestCase
 {
@@ -32,18 +32,18 @@ final class ApiAuthSplitTest extends TestCase
     public function testTokenServiceIssuesDecodableBearerToken(): void
     {
         $db = new FakeConnection();
-        $service = new ApiTokenService($db, ['syskey' => 'salt']);
+        $service = new ApiTokenService($db, ['syskey' => 'salt'], SYS_KEY);
         $user = ['uid' => 9, 'username' => 'alice', 'password' => 'stored-pass', 'enable' => 1];
 
         $issued = $service->issue($user);
 
         $this->assertSame(2592000, $issued['expires_in']);
         $this->assertGreaterThan(time() + 2591990, $issued['expires_at']);
-        $decoded = Security::authcode($issued['token'], 'DECODE', SYS_KEY);
+        $decoded = Security::decryptToken($issued['token'], SYS_KEY);
         $parts = explode("\t", $decoded);
         $this->assertCount(3, $parts);
         $this->assertSame('9', $parts[0]);
-        $this->assertSame(md5('alice' . 'stored-pass' . 'salt'), $parts[1]);
+        $this->assertSame(hash_hmac('sha256', "alice\tstored-pass", 'salt'), $parts[1]);
         $this->assertSame((string) $issued['expires_at'], $parts[2]);
     }
 
@@ -56,11 +56,11 @@ final class ApiAuthSplitTest extends TestCase
             'password' => 'stored-pass',
             'enable' => 1,
         ];
-        $db->rows['FROM pre_user WHERE uid=:uid'] = $row;
-        $service = new ApiTokenService($db, ['syskey' => 'salt']);
+        $db->rows['FROM kd_user WHERE uid=:uid'] = $row;
+        $service = new ApiTokenService($db, ['syskey' => 'unit-test-sys-key'], SYS_KEY);
         $token = $service->issue($row)['token'];
 
-        $auth = new ApiAuthService($db, ['syskey' => 'salt'], '127.0.0.1');
+        $auth = new ApiAuthService($db, ['syskey' => SYS_KEY], '127.0.0.1');
         $user = $auth->authenticate('Bearer ' . $token);
         $this->assertSame(9, intval($user['uid']));
         $this->assertTrue(AuthContext::current()->isUser());
@@ -97,17 +97,17 @@ final class ApiAuthSplitTest extends TestCase
             'password' => 'stored-pass',
             'enable' => 1,
         ];
-        $db->rows['FROM pre_user WHERE uid=:uid'] = $row;
-        $service = new ApiTokenService($db, ['syskey' => 'salt']);
+        $db->rows['FROM kd_user WHERE uid=:uid'] = $row;
+        $service = new ApiTokenService($db, ['syskey' => 'salt'], SYS_KEY);
 
-        $expired = Security::authcode("9\t" . md5('alice' . 'stored-pass' . 'salt') . "\t" . (time() - 10), 'ENCODE', SYS_KEY);
+        $expired = Security::encryptToken("9\t" . hash_hmac('sha256', "alice\tstored-pass", 'salt') . "\t" . (time() - 10), SYS_KEY);
         $this->assertApiError(
             fn () => $service->authenticate('Bearer ' . $expired),
             'Token 无效或已过期，请重新登录',
             ApiCode::UNAUTHORIZED->value
         );
 
-        $badSig = Security::authcode("9\twrong-sid\t" . (time() + 600), 'ENCODE', SYS_KEY);
+        $badSig = Security::encryptToken("9\twrong-sid\t" . (time() + 600), SYS_KEY);
         $this->assertApiError(
             fn () => $service->authenticate('Bearer ' . $badSig),
             'Token 无效或已过期，请重新登录',
@@ -115,13 +115,13 @@ final class ApiAuthSplitTest extends TestCase
         );
 
         $disabledDb = new FakeConnection();
-        $disabledDb->rows['FROM pre_user WHERE uid=:uid'] = [
+        $disabledDb->rows['FROM kd_user WHERE uid=:uid'] = [
             'uid' => 9,
             'username' => 'alice',
             'password' => 'stored-pass',
             'enable' => 0,
         ];
-        $disabledService = new ApiTokenService($disabledDb, ['syskey' => 'salt']);
+        $disabledService = new ApiTokenService($disabledDb, ['syskey' => 'salt'], SYS_KEY);
         $token = $disabledService->issue($row)['token'];
         $this->assertApiError(
             fn () => $disabledService->authenticate('Bearer ' . $token),
@@ -133,7 +133,7 @@ final class ApiAuthSplitTest extends TestCase
     public function testRegistrationSendCodeValidationAndDisabledMail(): void
     {
         $db = new FakeConnection();
-        $tokens = new ApiTokenService($db, []);
+        $tokens = new ApiTokenService($db, [], 'unit-test-sys-key');
         $closed = new ApiRegistrationService($db, [], '127.0.0.1', $tokens);
         $this->assertApiError(
             fn () => $closed->registerSendCode(ApiInput::fromArray(['email' => 'user@example.com'])),
@@ -157,7 +157,7 @@ final class ApiAuthSplitTest extends TestCase
     public function testRegistrationValidatesUserFieldsAndDuplicateUsername(): void
     {
         $db = new FakeConnection();
-        $service = new ApiRegistrationService($db, ['userlogin' => '1'], '127.0.0.1', new ApiTokenService($db, []));
+        $service = new ApiRegistrationService($db, ['userlogin' => '1'], '127.0.0.1', new ApiTokenService($db, [], 'unit-test-sys-key'));
 
         $this->assertApiError(
             fn () => $service->registerUser(ApiInput::fromArray(['username' => '', 'password' => 'secret1'])),
@@ -205,14 +205,14 @@ final class ApiAuthSplitTest extends TestCase
         $db = new FakeConnection();
         $db->columnValue = 0;
         $db->insertId = 202;
-        $db->rows['FROM pre_user WHERE uid=:uid'] = [
+        $db->rows['FROM kd_user WHERE uid=:uid'] = [
             'uid' => 202,
             'username' => 'alice',
             'password' => 'stored-pass',
             'enable' => 1,
         ];
         $conf = ['userlogin' => '1', 'syskey' => 'salt'];
-        $service = new ApiRegistrationService($db, $conf, '127.0.0.1', new ApiTokenService($db, $conf));
+        $service = new ApiRegistrationService($db, $conf, '127.0.0.1', new ApiTokenService($db, $conf, 'unit-test-sys-key'));
 
         $result = $service->registerUser(ApiInput::fromArray([
             'username' => 'alice',
@@ -226,11 +226,11 @@ final class ApiAuthSplitTest extends TestCase
         $this->assertSame('Alice', $result['nickname']);
         $this->assertSame(2592000, $result['expires_in']);
         $this->assertIsString($result['token']);
-        $decoded = Security::authcode($result['token'], 'DECODE', SYS_KEY);
-        $this->assertStringStartsWith("202\t", $decoded);
-        $this->assertStringContainsString(md5('alice' . 'stored-pass' . 'salt'), $decoded);
+        $decoded = Security::decryptToken($result['token'], 'unit-test-sys-key');
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('INSERT INTO pre_user', (string) $execCalls[0][1]);
+        $this->assertStringStartsWith("202\t", $decoded);
+        $this->assertStringContainsString(hash_hmac('sha256', "alice\tstored-pass", 'salt'), $decoded);
+        $this->assertStringContainsString('INSERT INTO kd_user', (string) $execCalls[0][1]);
         $this->assertTrue(password_verify('secret1', (string) $execCalls[0][2][':password']));
     }
 
@@ -239,7 +239,7 @@ final class ApiAuthSplitTest extends TestCase
         $failDb = new FakeConnection();
         $failDb->columnValue = 0;
         $failDb->execResult = false;
-        $service = new ApiRegistrationService($failDb, ['userlogin' => '1'], '127.0.0.1', new ApiTokenService($failDb, []));
+        $service = new ApiRegistrationService($failDb, ['userlogin' => '1'], '127.0.0.1', new ApiTokenService($failDb, [], 'unit-test-sys-key'));
         $this->assertApiError(
             fn () => $service->registerUser(ApiInput::fromArray(['username' => 'alice', 'password' => 'secret1'])),
             '注册失败，请稍后重试',
@@ -247,7 +247,7 @@ final class ApiAuthSplitTest extends TestCase
         );
 
         $loginDb = new FakeConnection();
-        $loginDb->rows['FROM pre_user WHERE username=:username'] = [
+        $loginDb->rows['FROM kd_user WHERE username=:username'] = [
             'uid' => 7,
             'username' => 'alice',
             'password' => password_hash('secret1', PASSWORD_DEFAULT),

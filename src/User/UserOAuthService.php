@@ -2,17 +2,14 @@
 
 declare(strict_types=1);
 
-/* 第三方快捷登录（QQ/微信）发起与回调编排服务，通过 SessionStoreInterface 隔离会话状态。 */
+namespace KnotholeDisk\User;
 
-namespace RainbowDrive\User;
-
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\User\Input\OAuthCallbackInput;
-use RainbowDrive\User\OAuth\OAuthAccountLinker;
-use RainbowDrive\User\OAuth\OAuthProfileClient;
-use RainbowDrive\User\OAuth\OAuthStateService;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\User\Input\OAuthCallbackInput;
+use KnotholeDisk\User\OAuth\OAuthAccountLinker;
+use KnotholeDisk\User\OAuth\OAuthProfileClient;
+use KnotholeDisk\User\OAuth\OAuthStateService;
 
 final class UserOAuthService
 {
@@ -21,32 +18,28 @@ final class UserOAuthService
     private OAuthAccountLinker $accounts;
     private string $siteUrl;
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public function __construct(
         ConnectionInterface $db,
         array $conf,
         string $siteUrl,
         string $passwordHash,
-        ?SessionStoreInterface $session = null
+        SessionStoreInterface $session,
+        string $systemKey
     ) {
-        $store = $session ?? App::session();
+        $store = $session;
         $this->siteUrl = $siteUrl;
-        $this->state = new OAuthStateService($store);
+        $this->state = new OAuthStateService($store, $systemKey);
         $this->profiles = new OAuthProfileClient($conf, $siteUrl, $store);
         $this->accounts = new OAuthAccountLinker(
             new UserAuthRepository($db),
             $store,
             $conf,
             $passwordHash,
-            $this->state
+            $this->state,
+            $systemKey
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function connect(string $type, ?string $bindMode, ?string $flow): array
     {
         if ($type === '') {

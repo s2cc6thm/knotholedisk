@@ -2,18 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileShareService;
-use RainbowDrive\File\FolderRecord;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileShareService;
+use KnotholeDisk\File\FolderRecord;
 
 final class DriveFormatter
 {
-    /**
-     * @param array<string, mixed> $conf
-     */
+
     public function __construct(
         private FileShareService $share,
         private array $conf,
@@ -21,9 +19,6 @@ final class DriveFormatter
     ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function formatFile(FileRecord $record): array
     {
         $base = $this->base;
@@ -67,9 +62,6 @@ final class DriveFormatter
         return $item;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function formatFolder(FolderRecord $record, bool $withShareSecret = false): array
     {
         return $record->toApiArray($this->base, $withShareSecret);

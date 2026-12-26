@@ -2,23 +2,26 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Pay;
+namespace KnotholeDisk\Http\Pay;
 
-use RainbowDrive\Billing\EpaySigner;
-use RainbowDrive\Billing\FilePaymentRepository;
-use RainbowDrive\Billing\FilePaymentService;
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Http\Pay\Input\PaymentNotifyInput;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Billing\EpaySigner;
+use KnotholeDisk\Billing\FilePaymentRepository;
+use KnotholeDisk\Billing\FilePaymentService;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Http\Pay\Input\PaymentNotifyInput;
+use KnotholeDisk\Http\Response;
 
 final class FilePaymentNotifyService
 {
     public function __construct(
         private ConnectionInterface $db,
-        private array $conf
+        private array $conf,
+        private string $siteUrl,
+        private SessionStoreInterface $session
     ) {
     }
 
@@ -47,7 +50,7 @@ final class FilePaymentNotifyService
         if ($order->status === OrderStatus::PAID) {
             return Response::text('success');
         }
-        $payments = new FilePaymentService($this->db, $this->conf, false);
+        $payments = new FilePaymentService($this->db, $this->conf, false, $this->siteUrl, $this->session);
         $result = $payments->creditOrder($order->id, '易支付');
         if ($result->isOk()) {
             $repository->saveEpayTradeNo($order->id, $input->tradeNo);

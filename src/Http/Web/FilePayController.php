@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class FilePayController extends Controller
 {
@@ -52,7 +52,7 @@ final class FilePayController extends Controller
             && (string) $shop->setting('epay_key') !== '';
         $walletBalance = $isLoggedIn ? ($this->ctx->services()->billing()->wallet())->balance($uid) : 0.0;
 
-        return Response::html(View::htmlPage('pages/file_pay', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/file_pay', [
             'title' => '付费解锁文件 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => ['shop.css'],
             'pageJs' => ['shop.js'],
@@ -62,7 +62,7 @@ final class FilePayController extends Controller
             'epay' => $epay,
             'isLoggedIn' => $isLoggedIn,
             'walletBalance' => $walletBalance,
-            'csrfToken' => Security::csrfToken(),
+            'csrfToken' => $this->ctx->csrf()->token(),
         ]));
     }
 }

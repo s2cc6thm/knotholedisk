@@ -2,29 +2,28 @@
 
 declare(strict_types=1);
 
-/* 测试用内存数据库连接替身，支持预设查询结果与模拟 DatabaseException。 */
-
-namespace RainbowDrive\Tests\Support;
+namespace KnotholeDisk\Tests\Support;
 
 use PDOStatement;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Database\DatabaseException;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Database\DatabaseException;
 
 final class FakeConnection implements ConnectionInterface
 {
-    /** @var list<array<int, mixed>> */
+
     public array $calls = [];
-    /** @var array<string, mixed> */
+
     public array $rows = [];
-    /** @var array<string, mixed> */
+
     public array $allRows = [];
     public mixed $columnValue = 0;
     public int $insertId = 101;
     public bool $execResult = true;
     public bool $transactionResult = true;
+    public bool $transactionActive = false;
     public int $affectedRows = 1;
     public ?string $lastError = null;
-    public string $prefix = 'pre_';
+    public string $prefix = 'kd_';
     public ?DatabaseException $throwOnExec = null;
     public ?DatabaseException $throwOnQuery = null;
 
@@ -134,21 +133,47 @@ final class FakeConnection implements ConnectionInterface
         return $this->lastError;
     }
 
+    public function inTransaction(): bool
+    {
+        return $this->transactionActive;
+    }
+
+    public function transaction(callable $callback): mixed
+    {
+        if ($this->inTransaction()) {
+            return $callback($this);
+        }
+        $this->beginTransaction();
+        try {
+            $result = $callback($this);
+            $this->commit();
+            return $result;
+        } catch (\Throwable $exception) {
+            if ($this->inTransaction()) {
+                $this->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public function beginTransaction(): bool
     {
         $this->calls[] = ['beginTransaction'];
+        $this->transactionActive = $this->transactionResult;
         return $this->transactionResult;
     }
 
     public function commit(): bool
     {
         $this->calls[] = ['commit'];
+        $this->transactionActive = false;
         return true;
     }
 
     public function rollBack(): bool
     {
         $this->calls[] = ['rollBack'];
+        $this->transactionActive = false;
         return true;
     }
 

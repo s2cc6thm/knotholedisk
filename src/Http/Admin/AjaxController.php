@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Http\Admin\Actions\CardsActionController;
-use RainbowDrive\Http\Admin\Actions\OverviewActionController;
-use RainbowDrive\Http\Admin\Actions\SettingsActionController;
-use RainbowDrive\Http\Admin\Actions\TrafficActionController;
-use RainbowDrive\Http\Admin\Actions\UsersActionController;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Http\Admin\Actions\CardsActionController;
+use KnotholeDisk\Http\Admin\Actions\OverviewActionController;
+use KnotholeDisk\Http\Admin\Actions\SettingsActionController;
+use KnotholeDisk\Http\Admin\Actions\TrafficActionController;
+use KnotholeDisk\Http\Admin\Actions\UsersActionController;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
 
 final class AjaxController extends Controller
 {
@@ -70,7 +70,7 @@ final class AjaxController extends Controller
             if (!$request->isPost()) {
                 return Response::jsonError('仅支持 POST 请求');
             }
-            if (!Security::csrfVerify()) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return Response::jsonError('CSRF TOKEN ERROR');
             }
         }

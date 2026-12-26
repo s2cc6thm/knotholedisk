@@ -2,12 +2,10 @@
 
 declare(strict_types=1);
 
-/* 文件与文件夹分享状态组装、开关更新、有效期计算与撤销服务。 */
+namespace KnotholeDisk\File;
 
-namespace RainbowDrive\File;
-
-use RainbowDrive\Api\ApiHelper;
-use RainbowDrive\Core\ApiCode;
+use KnotholeDisk\Api\ApiHelper;
+use KnotholeDisk\Core\ApiCode;
 
 final class FileShareService
 {
@@ -42,9 +40,6 @@ final class FileShareService
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function fileShareInfo(FileRecord $file, string $base): array
     {
         return $this->buildFileShareInfo($file, $base)->toArray();

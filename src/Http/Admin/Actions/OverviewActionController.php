@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin\Actions;
+namespace KnotholeDisk\Http\Admin\Actions;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Update\GitHubUpdateClient;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Update\GitHubUpdateClient;
 
 final class OverviewActionController extends Controller
 {

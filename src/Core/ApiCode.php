@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 enum ApiCode: int
 {

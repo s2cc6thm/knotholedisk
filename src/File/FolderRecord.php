@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* pre_folder 数据表记录的强类型只读 DTO。 */
-
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 final class FolderRecord
 {
@@ -23,9 +21,6 @@ final class FolderRecord
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $row
-     */
     public static function fromRow(array $row): self
     {
         $shareKey = isset($row['share_key']) && (string) $row['share_key'] !== '' ? (string) $row['share_key'] : null;
@@ -45,9 +40,6 @@ final class FolderRecord
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function toRow(): array
     {
         return [
@@ -65,9 +57,6 @@ final class FolderRecord
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function toApiArray(string $baseUrl, bool $withShareSecret = false): array
     {
         $item = [

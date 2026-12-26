@@ -2,12 +2,10 @@
 
 declare(strict_types=1);
 
-/* OAuth 平台接口客户端封装：发起登录请求并把第三方返回资料归一化为内部结构。 */
+namespace KnotholeDisk\User\OAuth;
 
-namespace RainbowDrive\User\OAuth;
-
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Security\OauthClient;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Security\OauthClient;
 
 final class OAuthProfileClient
 {
@@ -27,26 +25,16 @@ final class OAuthProfileClient
         return $this->apiUrl() !== '' && $this->appId() !== '' && $this->appKey() !== '';
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function login(string $type, string $callback, string $state): array
     {
         return $this->client()->login($type, $callback, $state);
     }
 
-    /**
-     * @return array{openid?: string, nickname?: string, faceimg?: string, error?: string}
-     */
     public function fetchProfile(string $code, string $typename): array
     {
         return $this->normalizeProfile($this->client()->callback($code), $typename);
     }
 
-    /**
-     * @param array<string, mixed> $arr
-     * @return array{openid?: string, nickname?: string, faceimg?: string, error?: string}
-     */
     public function normalizeProfile(array $arr, string $typename): array
     {
         if (isset($arr['code']) && intval($arr['code']) === 0) {

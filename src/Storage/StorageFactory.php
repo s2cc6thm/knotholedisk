@@ -2,24 +2,65 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage;
+namespace KnotholeDisk\Storage;
 
-use RainbowDrive\Storage\Driver\AceStorage;
-use RainbowDrive\Storage\Driver\LocalStorage;
-use RainbowDrive\Storage\Driver\ObsStorage;
-use RainbowDrive\Storage\Driver\OssStorage;
-use RainbowDrive\Storage\Driver\QcloudStorage;
-use RainbowDrive\Storage\Driver\QiniuStorage;
-use RainbowDrive\Storage\Driver\RainyunStorage;
-use RainbowDrive\Storage\Driver\SaeStorage;
-use RainbowDrive\Storage\Driver\UpyunStorage;
+use Closure;
+use InvalidArgumentException;
+use KnotholeDisk\Storage\Driver\LocalStorage;
+use KnotholeDisk\Storage\Driver\ObsStorage;
+use KnotholeDisk\Storage\Driver\OssStorage;
+use KnotholeDisk\Storage\Driver\QcloudStorage;
+use KnotholeDisk\Storage\Driver\QiniuStorage;
+use KnotholeDisk\Storage\Driver\RainyunStorage;
+use KnotholeDisk\Storage\Driver\UpyunStorage;
 
 final class StorageFactory
 {
+    private static array $customDrivers = [];
+
+    public static function registerDriver(
+        string $name,
+        Closure $factory,
+        ?Closure $configValidator = null,
+        bool $isCloud = true,
+        bool $supportsRange = false
+    ): void {
+        $normalized = self::normalizeName($name);
+        if ($normalized === '') {
+            throw new InvalidArgumentException('Storage driver name cannot be empty');
+        }
+        self::$customDrivers[$normalized] = [
+            'factory' => $factory,
+            'validator' => $configValidator,
+            'isCloud' => $isCloud,
+            'supportsRange' => $supportsRange,
+        ];
+    }
+
+    public static function unregisterDriver(string $name): void
+    {
+        unset(self::$customDrivers[self::normalizeName($name)]);
+    }
+
+    public static function resetCustomDrivers(): void
+    {
+        self::$customDrivers = [];
+    }
+
     public static function create(string $storage, array $conf): StorageInterface
     {
-        $driver = StorageDriver::tryFrom($storage);
-        if ($driver === null || !self::isConfigValid($driver->value, $conf)) {
+        $name = self::normalizeName($storage);
+        if (isset(self::$customDrivers[$name])) {
+            if (self::isConfigValid($name, $conf)) {
+                $instance = (self::$customDrivers[$name]['factory'])($conf);
+                if ($instance instanceof StorageInterface) {
+                    return $instance;
+                }
+            }
+            return new LocalStorage((string) ($conf['filepath'] ?? ''));
+        }
+        $driver = StorageDriver::tryFrom($name);
+        if ($driver === null || !self::isConfigValid($name, $conf)) {
             $driver = StorageDriver::LOCAL;
         }
         $downfileConfig = [
@@ -28,8 +69,6 @@ final class StorageFactory
             'downfile_protocol' => $conf['downfile_protocol'] ?? 0,
         ];
         return match ($driver) {
-            StorageDriver::SAE => new SaeStorage((string) ($conf['storagename'] ?? '')),
-            StorageDriver::ACE => new AceStorage((string) ($conf['storagename'] ?? '')),
             StorageDriver::OSS => new OssStorage([
                 'accessKeyId' => (string) ($conf['oss_ak'] ?? ''),
                 'accessKeySecret' => (string) ($conf['oss_sk'] ?? ''),
@@ -71,27 +110,45 @@ final class StorageFactory
 
     public static function isConfigValid(string $storage, array $conf): bool
     {
-        return match (StorageDriver::tryFrom($storage)) {
+        $name = self::normalizeName($storage);
+        if (isset(self::$customDrivers[$name])) {
+            $validator = self::$customDrivers[$name]['validator'];
+            return $validator === null ? true : (bool) $validator($conf);
+        }
+        return match (StorageDriver::tryFrom($name)) {
             StorageDriver::OSS => !empty($conf['oss_ak']) && !empty($conf['oss_sk']) && !empty($conf['oss_endpoint']) && !empty($conf['oss_bucket']),
             StorageDriver::QCLOUD => !empty($conf['qcloud_id']) && !empty($conf['qcloud_key']) && !empty($conf['qcloud_region']) && !empty($conf['qcloud_bucket']),
             StorageDriver::OBS => !empty($conf['obs_ak']) && !empty($conf['obs_sk']) && !empty($conf['obs_endpoint']) && !empty($conf['obs_bucket']),
             StorageDriver::UPYUN => !empty($conf['upyun_user']) && !empty($conf['upyun_pwd']) && !empty($conf['upyun_name']),
             StorageDriver::QINIU => !empty($conf['qiniu_ak']) && !empty($conf['qiniu_sk']) && !empty($conf['qiniu_bucket']),
             StorageDriver::RAINYUN => !empty($conf['rainyun_ak']) && !empty($conf['rainyun_sk']) && !empty($conf['rainyun_bucket']) && !empty($conf['rainyun_endpoint']),
-            StorageDriver::LOCAL, StorageDriver::SAE, StorageDriver::ACE => true,
+            StorageDriver::LOCAL => true,
             default => false,
         };
     }
 
     public static function isCloud(array $conf): bool
     {
-        $driver = StorageDriver::tryFrom((string) ($conf['storage'] ?? ''));
+        $name = self::normalizeName((string) ($conf['storage'] ?? ''));
+        if (isset(self::$customDrivers[$name])) {
+            return (bool) self::$customDrivers[$name]['isCloud'];
+        }
+        $driver = StorageDriver::tryFrom($name);
         return $driver !== null && $driver->isCloud();
     }
 
     public static function isRangeSupported(array $conf): bool
     {
-        $driver = StorageDriver::tryFrom((string) ($conf['storage'] ?? ''));
+        $name = self::normalizeName((string) ($conf['storage'] ?? ''));
+        if (isset(self::$customDrivers[$name])) {
+            return (bool) self::$customDrivers[$name]['supportsRange'];
+        }
+        $driver = StorageDriver::tryFrom($name);
         return $driver !== null && $driver->supportsRange();
+    }
+
+    private static function normalizeName(string $name): string
+    {
+        return strtolower(trim($name));
     }
 }

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileRecord;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileRecord;
 
 final class FileActionService
 {
@@ -15,20 +15,20 @@ final class FileActionService
 
     public function findById(int $id): ?FileRecord
     {
-        $row = $this->db->getRow('SELECT * FROM pre_file WHERE id=:id', [':id' => $id]);
+        $row = $this->db->getRow('SELECT * FROM kd_file WHERE id=:id', [':id' => $id]);
         return is_array($row) ? FileRecord::fromRow($row) : null;
     }
 
     public function findByHash(string $hash): ?FileRecord
     {
-        $row = $this->db->getRow('SELECT * FROM pre_file WHERE hash=:hash', [':hash' => $hash]);
+        $row = $this->db->getRow('SELECT * FROM kd_file WHERE hash=:hash', [':hash' => $hash]);
         return is_array($row) ? FileRecord::fromRow($row) : null;
     }
 
     public function findOwnedByHash(string $hash, int $uid): ?FileRecord
     {
         $row = $this->db->getRow(
-            'SELECT id FROM pre_file WHERE hash=:hash AND uid=:uid LIMIT 1',
+            'SELECT id FROM kd_file WHERE hash=:hash AND uid=:uid LIMIT 1',
             [':hash' => $hash, ':uid' => $uid]
         );
         return is_array($row) ? FileRecord::fromRow($row) : null;
@@ -38,7 +38,7 @@ final class FileActionService
     {
         $newHide = $row->hide === 1 ? 0 : 1;
         $this->db->exec(
-            'UPDATE pre_file SET hide=:hide WHERE id=:id',
+            'UPDATE kd_file SET hide=:hide WHERE id=:id',
             [':hide' => $newHide, ':id' => $row->id]
         );
         return $newHide;
@@ -48,7 +48,7 @@ final class FileActionService
     {
         $enabled = $price > 0 ? 1 : 0;
         return $this->db->exec(
-            'UPDATE pre_file SET pay_enabled=:enabled,pay_price=:price,hide=:hide WHERE id=:id',
+            'UPDATE kd_file SET pay_enabled=:enabled,pay_price=:price,hide=:hide WHERE id=:id',
             [':enabled' => $enabled, ':price' => $price, ':hide' => $enabled, ':id' => $fileId]
         ) !== false;
     }

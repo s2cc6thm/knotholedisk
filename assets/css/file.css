@@ -1,4 +1,4 @@
-/* 文件详情与在线预览主页面样式 */
+
 .fv-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -618,7 +618,6 @@ html.cb-dark .file-tab.active {
   }
 }
 
-/* 文件详情页布局、弹窗与分享设置样式 */
 .pwd-modal .error-msg.is-visible {
   display: block;
 }

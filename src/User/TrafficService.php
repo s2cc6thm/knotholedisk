@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\AuditLogger;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\AuditLogger;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class TrafficService
 {
@@ -43,7 +43,7 @@ final class TrafficService
         ?int $rangeEnd = null
     ): bool {
         return $this->db->exec(
-            'INSERT INTO `pre_traffic_log` (`file_id`, `file_hash`, `file_name`, `file_size`, `file_type`, `owner_uid`, `visitor_uid`, `visitor_ip`, `access_type`, `traffic_size`, `range_start`, `range_end`, `created_at`) VALUES (:file_id, :file_hash, :file_name, :file_size, :file_type, :owner_uid, :visitor_uid, :visitor_ip, :access_type, :traffic_size, :range_start, :range_end, NOW())',
+            'INSERT INTO `kd_traffic_log` (`file_id`, `file_hash`, `file_name`, `file_size`, `file_type`, `owner_uid`, `visitor_uid`, `visitor_ip`, `access_type`, `traffic_size`, `range_start`, `range_end`, `created_at`) VALUES (:file_id, :file_hash, :file_name, :file_size, :file_type, :owner_uid, :visitor_uid, :visitor_ip, :access_type, :traffic_size, :range_start, :range_end, NOW())',
             [
                 ':file_id' => $fileId,
                 ':file_hash' => $fileHash,
@@ -64,7 +64,7 @@ final class TrafficService
     public function getGuestTrafficUsed(string $ip, QuotaPeriod $period = QuotaPeriod::DAILY): int
     {
         return intval($this->db->getColumn(
-            'SELECT COALESCE(SUM(traffic_size), 0) FROM pre_traffic_log WHERE visitor_uid=0 AND visitor_ip=:ip AND created_at>=:period_start',
+            'SELECT COALESCE(SUM(traffic_size), 0) FROM kd_traffic_log WHERE visitor_uid=0 AND visitor_ip=:ip AND created_at>=:period_start',
             [':ip' => $ip, ':period_start' => $period->startTimestamp()]
         ));
     }
@@ -72,7 +72,7 @@ final class TrafficService
     public function getTrafficQuota(int $uid, ?string $ip = null): array
     {
         if ($uid > 0) {
-            $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+            $user = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
             if (!$user) {
                 return ['quota_limit' => 0, 'quota_used' => 0, 'quota_type' => 'unified', 'quota_percentage' => 0];
             }
@@ -106,7 +106,7 @@ final class TrafficService
             return ['code' => ApiCode::OK->value];
         }
 
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $user = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if (!$user) {
             return ['code' => ApiCode::OK->value];
         }
@@ -118,7 +118,7 @@ final class TrafficService
 
         $limit = $this->quota->getUserTrafficLimitBytes($user);
         if ($limit > 0) {
-            $affected = $this->db->execAffected('UPDATE pre_user SET traffic_used = traffic_used + :size WHERE uid = :uid AND traffic_used + :size_check <= :limit',
+            $affected = $this->db->execAffected('UPDATE kd_user SET traffic_used = traffic_used + :size WHERE uid = :uid AND traffic_used + :size_check <= :limit',
                 [':size' => $trafficSize, ':size_check' => $trafficSize, ':uid' => $uid, ':limit' => $limit]
             );
             if ($affected === false || $affected < 1) {
@@ -126,7 +126,7 @@ final class TrafficService
             }
         } else {
             $this->db->exec(
-                'UPDATE pre_user SET traffic_used = traffic_used + :size WHERE uid = :uid',
+                'UPDATE kd_user SET traffic_used = traffic_used + :size WHERE uid = :uid',
                 [':size' => $trafficSize, ':uid' => $uid]
             );
         }
@@ -142,7 +142,7 @@ final class TrafficService
             return false;
         }
         $this->db->exec(
-            'UPDATE pre_user SET traffic_used = GREATEST(0, CAST(traffic_used AS SIGNED) - :size) WHERE uid = :uid',
+            'UPDATE kd_user SET traffic_used = GREATEST(0, CAST(traffic_used AS SIGNED) - :size) WHERE uid = :uid',
             [':size' => $trafficSize, ':uid' => $uid]
         );
         $this->audit->recordUsage($uid, self::USAGE_TRAFFIC, -$trafficSize, self::REASON_DOWNLOAD_ROLLBACK);
@@ -158,7 +158,7 @@ final class TrafficService
         $startDate ??= date('Y-m-d 00:00:00', time() - 86400 * 7);
         $endDate ??= date('Y-m-d 23:59:59');
 
-        $sql = 'SELECT COUNT(*) as total_requests, SUM(traffic_size) as total_traffic, AVG(traffic_size) as avg_traffic, COUNT(DISTINCT visitor_uid) as unique_visitors, COUNT(DISTINCT visitor_ip) as unique_ips, COUNT(DISTINCT owner_uid) as unique_owners FROM pre_traffic_log WHERE created_at BETWEEN :start_date AND :end_date';
+        $sql = 'SELECT COUNT(*) as total_requests, SUM(traffic_size) as total_traffic, AVG(traffic_size) as avg_traffic, COUNT(DISTINCT visitor_uid) as unique_visitors, COUNT(DISTINCT visitor_ip) as unique_ips, COUNT(DISTINCT owner_uid) as unique_owners FROM kd_traffic_log WHERE created_at BETWEEN :start_date AND :end_date';
         $params = [
             ':start_date' => $startDate,
             ':end_date' => $endDate,

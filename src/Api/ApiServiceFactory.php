@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Storage\StorageInterface;
 
 final class ApiServiceFactory
 {
@@ -21,11 +22,6 @@ final class ApiServiceFactory
     private ?CloudApiWallet $wallet = null;
     private ?CloudApiMessages $messages = null;
 
-    /**
-     * @param array<string, mixed> $conf
-     * @param array<string, mixed>|null $authUser
-     * @param array<string, mixed> $manifest
-     */
     public function __construct(
         private ConnectionInterface $db,
         private StorageInterface $stor,
@@ -34,7 +30,9 @@ final class ApiServiceFactory
         private int $authUid,
         private ?array $authUser,
         private array $manifest,
-        private ApiAuthService $apiAuth
+        private ApiAuthService $apiAuth,
+        private SessionStoreInterface $session,
+        private string $siteUrl
     ) {
     }
 
@@ -60,7 +58,7 @@ final class ApiServiceFactory
 
     public function context(): DriveContext
     {
-        return $this->ctx ??= new DriveContext($this->db, $this->stor, $this->authUid, $this->conf, $this->authUser, $this->clientIp);
+        return $this->ctx ??= new DriveContext($this->db, $this->stor, $this->authUid, $this->conf, $this->authUser, $this->clientIp, $this->siteUrl, $this->session);
     }
 
     public function drive(): DriveServiceFactory
@@ -80,7 +78,7 @@ final class ApiServiceFactory
 
     public function upload(): CloudApiUpload
     {
-        return $this->upload ??= new CloudApiUpload($this->db, $this->authUid, $this->conf, $this->stor, $this->context(), $this->authUser);
+        return $this->upload ??= new CloudApiUpload($this->db, $this->authUid, $this->conf, $this->stor, $this->context(), (string) ($this->conf['syskey'] ?? ''), $this->authUser);
     }
 
     public function quota(): CloudApiQuota

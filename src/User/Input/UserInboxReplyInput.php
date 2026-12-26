@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User\Input;
+namespace KnotholeDisk\User\Input;
 
 final class UserInboxReplyInput
 {

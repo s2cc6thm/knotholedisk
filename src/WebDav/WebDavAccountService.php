@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\WebDav;
+namespace KnotholeDisk\WebDav;
 
 use RuntimeException;
 use InvalidArgumentException;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FolderRepository;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FolderRepository;
 
 final class WebDavAccountService
 {

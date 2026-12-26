@@ -2,22 +2,22 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\User\AnomalyRole;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaCheckResult;
-use RainbowDrive\User\QuotaResource;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\User\TrafficAccessType;
-use RainbowDrive\User\TrafficAnomalyService;
-use RainbowDrive\User\TrafficBanType;
-use RainbowDrive\User\TrafficService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\User\AnomalyRole;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaCheckResult;
+use KnotholeDisk\User\QuotaResource;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\User\TrafficAccessType;
+use KnotholeDisk\User\TrafficAnomalyService;
+use KnotholeDisk\User\TrafficBanType;
+use KnotholeDisk\User\TrafficService;
 
 final class FileTrafficGuard
 {

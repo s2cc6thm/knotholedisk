@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User\Input;
+namespace KnotholeDisk\User\Input;
 
-use RainbowDrive\Http\Input\RequestValues;
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Input\RequestValues;
+use KnotholeDisk\Http\Request;
 
 final class UserLoginInput
 {

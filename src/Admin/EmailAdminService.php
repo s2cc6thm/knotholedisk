@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Admin\Input\AdminEmailConfigInput;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Mail\EmailVerify;
+use KnotholeDisk\Admin\Input\AdminEmailConfigInput;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Mail\EmailVerify;
 
 final class EmailAdminService
 {
@@ -16,12 +16,12 @@ final class EmailAdminService
 
     public function ensureConfig(): EmailConfigRecord
     {
-        $config = $this->db->getRow('SELECT * FROM pre_email_config WHERE id=1 LIMIT 1');
+        $config = $this->db->getRow('SELECT * FROM kd_email_config WHERE id=1 LIMIT 1');
         if (!is_array($config)) {
             $this->db->exec(
-                "INSERT INTO pre_email_config (id, smtp_server, smtp_port, smtp_user, smtp_pass, smtp_secure, from_email, from_name, is_enabled, updated_at) VALUES (1, 'smtp.qq.com', 587, '', '', 'tls', '', '树洞网盘', 0, NOW())"
+                "INSERT INTO kd_email_config (id, smtp_server, smtp_port, smtp_user, smtp_pass, smtp_secure, from_email, from_name, is_enabled, updated_at) VALUES (1, 'smtp.qq.com', 587, '', '', 'tls', '', '树洞网盘', 0, NOW())"
             );
-            $config = $this->db->getRow('SELECT * FROM pre_email_config WHERE id=1 LIMIT 1');
+            $config = $this->db->getRow('SELECT * FROM kd_email_config WHERE id=1 LIMIT 1');
         }
         if (!is_array($config)) {
             return new EmailConfigRecord(1, 'smtp.qq.com', 587, '', '', 'tls', '', '树洞网盘', 0, '');
@@ -32,10 +32,10 @@ final class EmailAdminService
     public function stats(): array
     {
         return [
-            'total' => $this->db->getColumn('SELECT COUNT(*) FROM pre_email_verify'),
-            'used' => $this->db->getColumn('SELECT COUNT(*) FROM pre_email_verify WHERE is_used=1'),
-            'unused' => $this->db->getColumn('SELECT COUNT(*) FROM pre_email_verify WHERE is_used=0'),
-            'expired' => $this->db->getColumn('SELECT COUNT(*) FROM pre_email_verify WHERE expire_at < NOW() AND is_used=0'),
+            'total' => $this->db->getColumn('SELECT COUNT(*) FROM kd_email_verify'),
+            'used' => $this->db->getColumn('SELECT COUNT(*) FROM kd_email_verify WHERE is_used=1'),
+            'unused' => $this->db->getColumn('SELECT COUNT(*) FROM kd_email_verify WHERE is_used=0'),
+            'expired' => $this->db->getColumn('SELECT COUNT(*) FROM kd_email_verify WHERE expire_at < NOW() AND is_used=0'),
         ];
     }
 
@@ -56,7 +56,7 @@ final class EmailAdminService
             return ['code' => -1, 'msg' => 'SMTP端口不正确'];
         }
         $result = $this->db->exec(
-            'UPDATE pre_email_config SET smtp_server=:smtp_server, smtp_port=:smtp_port, smtp_user=:smtp_user, smtp_pass=:smtp_pass, smtp_secure=:smtp_secure, from_email=:from_email, from_name=:from_name, is_enabled=:is_enabled, updated_at=NOW() WHERE id=1',
+            'UPDATE kd_email_config SET smtp_server=:smtp_server, smtp_port=:smtp_port, smtp_user=:smtp_user, smtp_pass=:smtp_pass, smtp_secure=:smtp_secure, from_email=:from_email, from_name=:from_name, is_enabled=:is_enabled, updated_at=NOW() WHERE id=1',
             [
                 ':smtp_server' => $server,
                 ':smtp_port' => $port,

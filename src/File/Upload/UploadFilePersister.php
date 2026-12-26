@@ -2,24 +2,22 @@
 
 declare(strict_types=1);
 
-/* 上传完成落库服务：负责秒传/完成记录入库、所有权归属与配额扣减告警。 */
+namespace KnotholeDisk\File\Upload;
 
-namespace RainbowDrive\File\Upload;
-
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\GuestSession;
-use RainbowDrive\File\UploadPolicy;
-use RainbowDrive\File\UploadSession;
-use RainbowDrive\File\UploadSessionStore;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaResource;
-use RainbowDrive\User\QuotaService;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\GuestSession;
+use KnotholeDisk\File\UploadPolicy;
+use KnotholeDisk\File\UploadSession;
+use KnotholeDisk\File\UploadSessionStore;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaResource;
+use KnotholeDisk\User\QuotaService;
 
 final class UploadFilePersister
 {
@@ -33,7 +31,8 @@ final class UploadFilePersister
         private UploadPolicy $policy,
         private SessionStoreInterface $session,
         private int $uid,
-        private string $clientIp
+        private string $clientIp,
+        private string $systemKey
     ) {
     }
 
@@ -42,7 +41,7 @@ final class UploadFilePersister
         if ($this->uid <= 0) {
             return;
         }
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $this->uid]);
+        $user = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $this->uid]);
         if (!is_array($user)) {
             return;
         }
@@ -52,9 +51,6 @@ final class UploadFilePersister
         }
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function createInstantUploadRecord(UploadSession $draft, string $uniqueName, FileRecord $existing): array
     {
         $id = $this->writes->insert([
@@ -85,9 +81,6 @@ final class UploadFilePersister
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function finalizeUpload(UploadSession $uploadSession): array
     {
         UploadPayloadValidator::assertValidHash($uploadSession->hash);
@@ -137,6 +130,6 @@ final class UploadFilePersister
         }
         $fileIds[] = $fileId;
         $this->session->set('fileids', $fileIds);
-        GuestSession::addGuestFileId($fileId, $this->session);
+        GuestSession::addGuestFileId($fileId, $this->session, $this->systemKey);
     }
 }

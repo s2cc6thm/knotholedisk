@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
-/* 人机验证统一服务端校验器，支持 Cloudflare Turnstile、极验与顶象。 */
+namespace KnotholeDisk\Security;
 
-namespace RainbowDrive\Security;
-
-use RainbowDrive\Support\Http;
+use KnotholeDisk\Support\Http;
 
 class HumanVerify
 {
     private const GEETEST_VALIDATE_URL = 'https://gcaptcha4.geetest.com/validate';
     private const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+
+    private static array $customVerifiers = [];
+    private static array $customClientConfigBuilders = [];
 
     public function __construct(
         private VerifyConfig $config,
@@ -19,32 +20,87 @@ class HumanVerify
     ) {
     }
 
+    public static function registerVerifier(string $provider, \Closure $verifier, ?\Closure $clientConfigBuilder = null): void
+    {
+        $normalized = self::normalizeProvider($provider);
+        if ($normalized === '') {
+            throw new \InvalidArgumentException('验证器提供商名称不能为空');
+        }
+        self::$customVerifiers[$normalized] = $verifier;
+        if ($clientConfigBuilder !== null) {
+            self::$customClientConfigBuilders[$normalized] = $clientConfigBuilder;
+        } else {
+            unset(self::$customClientConfigBuilders[$normalized]);
+        }
+    }
+
+    public static function unregisterVerifier(string $provider): void
+    {
+        $normalized = self::normalizeProvider($provider);
+        unset(self::$customVerifiers[$normalized], self::$customClientConfigBuilders[$normalized]);
+    }
+
+    public static function resetCustomVerifiers(): void
+    {
+        self::$customVerifiers = [];
+        self::$customClientConfigBuilders = [];
+    }
+
+    public static function hasCustomVerifier(string $provider): bool
+    {
+        $normalized = self::normalizeProvider($provider);
+        return isset(self::$customVerifiers[$normalized]);
+    }
+
+    public static function verifyWithProvider(string $provider, mixed $payload, string $action = '', ?string $clientIp = null): bool
+    {
+        return self::invokeVerifier(self::normalizeProvider($provider), $payload, $action, $clientIp, null);
+    }
+
     public function provider(): string
     {
-        return $this->config->provider()->value;
+        return $this->customProviderName() ?? $this->config->provider()->value;
     }
 
     public function isConfigured(string $provider): bool
     {
+        if (self::hasCustomVerifier($provider)) {
+            return true;
+        }
         $resolved = VerifyProvider::tryFrom($provider);
         return $resolved !== null && $this->config->isConfigured($resolved);
     }
 
     public function isEnabled(): bool
     {
-        return $this->config->isEnabled();
+        return $this->customProviderName() !== null || $this->config->isEnabled();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function clientConfig(): array
     {
-        return $this->config->clientConfig();
+        $custom = $this->customProviderName();
+        if ($custom === null) {
+            return $this->config->clientConfig();
+        }
+        $config = ['enabled' => true, 'provider' => $custom];
+        $builder = self::$customClientConfigBuilders[$custom] ?? null;
+        if ($builder instanceof \Closure) {
+            $extra = $builder($this->config, $this);
+            if (is_array($extra)) {
+                $config = array_merge($config, $extra);
+                $config['enabled'] = true;
+                $config['provider'] = $custom;
+            }
+        }
+        return $config;
     }
 
     public function verify(mixed $payload, string $action = ''): bool
     {
+        $custom = $this->customProviderName();
+        if ($custom !== null) {
+            return self::invokeVerifier($custom, $payload, $action, $this->clientIp, $this);
+        }
         if (!$this->isEnabled()) {
             return true;
         }
@@ -62,9 +118,7 @@ class HumanVerify
             return false;
         }
         if ($provider === VerifyProvider::TURNSTILE) {
-            $token = isset($data['token'])
-                ? (string) $data['token']
-                : (isset($data['turnstile_token']) ? (string) $data['turnstile_token'] : '');
+            $token = isset($data['token']) ? (string) $data['token'] : '';
             return $this->verifyTurnstile($token, $action);
         }
         if ($provider === VerifyProvider::GEETEST) {
@@ -77,9 +131,33 @@ class HumanVerify
         return false;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
+    private function customProviderName(): ?string
+    {
+        $raw = self::normalizeProvider($this->config->rawProvider);
+        if ($raw !== '' && isset(self::$customVerifiers[$raw])) {
+            return $raw;
+        }
+        return null;
+    }
+
+    private static function invokeVerifier(string $provider, mixed $payload, string $action, ?string $clientIp, ?self $instance): bool
+    {
+        $verifier = self::$customVerifiers[$provider] ?? null;
+        if (!$verifier instanceof \Closure) {
+            return false;
+        }
+        try {
+            return (bool) $verifier($payload, $action, $clientIp, $instance);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private static function normalizeProvider(string $provider): string
+    {
+        return strtolower(trim($provider));
+    }
+
     private static function normalizePayload(mixed $payload): ?array
     {
         if (is_array($payload)) {
@@ -132,9 +210,6 @@ class HumanVerify
         return true;
     }
 
-    /**
-     * @param array<string, mixed> $data
-     */
     private function verifyGeetest(array $data): bool
     {
         $lotNumber = isset($data['lot_number']) ? trim((string) $data['lot_number']) : '';

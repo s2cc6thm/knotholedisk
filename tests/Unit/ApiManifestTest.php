@@ -2,15 +2,11 @@
 
 declare(strict_types=1);
 
-/* 校验 API 清单结构完整性、ApiRouter 双向同步性以及 Web AJAX 参数别名归一化。 */
-
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Api\ApiInput;
-use RainbowDrive\Api\ApiRouter;
-use RainbowDrive\Api\DriveActionDispatcher;
-use RainbowDrive\Api\Manifest\ApiManifest;
+use KnotholeDisk\Api\ApiRouter;
+use KnotholeDisk\Api\Manifest\ApiManifest;
 
 final class ApiManifestTest extends TestCase
 {
@@ -48,19 +44,12 @@ final class ApiManifestTest extends TestCase
         );
     }
 
-    public function testDriveActionDispatcherNormalizesLegacyFieldAliases(): void
+    public function testFileGetPasswordManifestExposesEncryptedStateOnly(): void
     {
-        $mapped = DriveActionDispatcher::normalizeAliases(ApiInput::fromArray([
-            'target_id' => 12,
-            'share_expiry' => '7d',
-        ]));
-        $this->assertSame(12, $mapped->int('target_folder_id'));
-        $this->assertSame('7d', $mapped->text('expiry'));
-
-        $prefersCanonical = DriveActionDispatcher::normalizeAliases(ApiInput::fromArray([
-            'target_folder_id' => 99,
-            'target_folder' => 12,
-        ]));
-        $this->assertSame(99, $prefersCanonical->int('target_folder_id'));
+        $definition = ApiManifest::all()['actions']['file_get_password'];
+        $returns = array_map(static fn (array $item): string => (string) $item[0], $definition['returns']);
+        $this->assertContains('file_id', $returns);
+        $this->assertContains('has_password', $returns);
+        $this->assertNotContains('password', $returns);
     }
 }

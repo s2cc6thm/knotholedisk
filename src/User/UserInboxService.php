@@ -2,21 +2,19 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Message\MessageAvatar;
-use RainbowDrive\Message\MessageFormatter;
-use RainbowDrive\Message\MessageRole;
-use RainbowDrive\Message\MessageService;
-use RainbowDrive\Message\MessageThread;
-use RainbowDrive\Message\UserConversationRecord;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\Input\UserInboxComposeInput;
-use RainbowDrive\User\Input\UserInboxDeleteInput;
-use RainbowDrive\User\Input\UserInboxPostInput;
-use RainbowDrive\User\Input\UserInboxReplyInput;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Message\MessageAvatar;
+use KnotholeDisk\Message\MessageFormatter;
+use KnotholeDisk\Message\MessageRole;
+use KnotholeDisk\Message\MessageService;
+use KnotholeDisk\Message\MessageThread;
+use KnotholeDisk\Message\UserConversationRecord;
+use KnotholeDisk\User\Input\UserInboxComposeInput;
+use KnotholeDisk\User\Input\UserInboxDeleteInput;
+use KnotholeDisk\User\Input\UserInboxPostInput;
+use KnotholeDisk\User\Input\UserInboxReplyInput;
 
 final class UserInboxService
 {
@@ -29,14 +27,6 @@ final class UserInboxService
 
     public function handlePost(int $uid, UserRecord $user, UserInboxPostInput $input, bool $isAjaxPost): array
     {
-        if (!Http::checkRefererHost()) {
-            $error = '请求来源无效，请刷新页面后重试。';
-            return $isAjaxPost ? $this->json(['ok' => false, 'msg' => $error], 403) : $this->flash($error);
-        }
-        if (!Security::csrfVerify($input->csrfToken)) {
-            $error = '请求已失效，请刷新页面后重试。';
-            return $isAjaxPost ? $this->json(['ok' => false, 'msg' => $error], 403) : $this->flash($error);
-        }
         if ($input->action === 'compose') {
             return $this->compose($uid, $input->composeInput(), $isAjaxPost);
         }

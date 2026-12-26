@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* 基于 PHP 原生 $_SESSION 与 $_COOKIE 的会话存储适配器，仅在 HTTP 运行时使用。 */
-
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 final class NativeSessionStore implements SessionStoreInterface
 {

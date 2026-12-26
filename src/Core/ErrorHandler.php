@@ -2,14 +2,12 @@
 
 declare(strict_types=1);
 
-/* 全局错误与异常处理器：统一处理 UnauthenticatedException HTTP 响应，并对生产环境隐藏敏感堆栈。 */
-
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 use Throwable;
-use RainbowDrive\Http\HttpException;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\StatusPage;
+use KnotholeDisk\Http\HttpException;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\StatusPage;
 
 final class ErrorHandler
 {

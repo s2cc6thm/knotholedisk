@@ -2,18 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
 use Throwable;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Billing\WithdrawQrService;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\Input\UserWalletPageQuery;
-use RainbowDrive\User\Input\WithdrawalRequestInput;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Billing\WithdrawQrService;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\User\Input\UserWalletPageQuery;
+use KnotholeDisk\User\Input\WithdrawalRequestInput;
 
 final class UserWalletService
 {
@@ -38,12 +36,6 @@ final class UserWalletService
     ): string {
         $qrFile = null;
         try {
-            if (!Http::checkRefererHost()) {
-                throw new BusinessException('请求来源无效，请刷新页面后重试');
-            }
-            if (!Security::csrfVerify($input->csrfToken)) {
-                throw new BusinessException('请求已失效，请刷新页面后重试');
-            }
             if (!hash_equals($expectedCaptcha, $input->captcha)) {
                 throw new BusinessException('验证码错误');
             }
@@ -57,46 +49,8 @@ final class UserWalletService
             }
             $path = WithdrawQrService::storeUpload($qr);
             $qrFile = ROOT . $path;
-            if (!$this->db->beginTransaction()) {
-                throw new BusinessException('无法开启提现事务');
-            }
-            $this->wallet->ensureAccount($uid);
-            $account = $this->repo->walletAccountForUpdate($uid);
-            if ($account === null || $account->balance < $amount) {
-                throw new BusinessException('钱包余额不足');
-            }
-            $after = round($account->balance - $amount, 2);
-            $this->wallet->execOrFail(
-                'UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
-                [':balance' => $after, ':uid' => $uid],
-                '提现冻结失败'
-            );
-            $this->wallet->execOrFail(
-                "INSERT INTO pre_withdrawal (uid,amount,qr_path,status,created_at) VALUES (:uid,:amount,:qr,'pending_review',NOW())",
-                [':uid' => $uid, ':amount' => $amount, ':qr' => $path],
-                '提现申请创建失败'
-            );
-            $wid = intval($this->db->lastInsertId());
-            $this->wallet->addLedger(
-                $uid,
-                WalletDirection::OUT,
-                WalletTransactionType::WITHDRAWAL_HOLD,
-                $amount,
-                $after,
-                null,
-                'withdrawal',
-                $wid,
-                '提现审核中'
-            );
-            $this->db->commit();
-            $mail = $this->shop->setting('delay_admin_email');
-            if (!empty($mail)) {
-                $this->shop->sendEmail(
-                    (string) $mail,
-                    '新的提现申请 - ' . (string) ($this->conf['title'] ?? ''),
-                    '<p>用户 ' . htmlspecialchars($username, ENT_QUOTES, 'UTF-8') . ' 申请提现 ¥' . number_format($amount, 2) . '，请前往后台审核。</p>'
-                );
-            }
+            $this->wallet->createWithdrawal($uid, $amount, $path);
+            $this->shop->sendWithdrawalReviewEmail($username, $amount);
             return '提现申请已提交，管理员审核后会通知你。';
         } catch (BusinessException $e) {
             $this->cleanupFailedWithdrawal($qrFile);

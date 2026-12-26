@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $order = is_array($data['order'] ?? null) ? $data['order'] : [];

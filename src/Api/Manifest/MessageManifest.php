@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api\Manifest;
+namespace KnotholeDisk\Api\Manifest;
 
 final class MessageManifest
 {
@@ -52,7 +52,6 @@ final class MessageManifest
                     ['subject', 'string', '是', '主题，最长 100 字符'],
                     ['content', 'string', '是', '正文，最长 2000 字符'],
                     ['verify_payload', 'string', '否', '超出频率限制时需提供人机验证载荷 JSON'],
-                    ['turnstile_token', 'string', '否', '兼容旧版 Turnstile 验证令牌'],
                 ],
                 'returns' => [
                     ['conversation_id', 'int', '会话根 ID'],
@@ -67,7 +66,6 @@ final class MessageManifest
                     ['conversation_id', 'int', '是', '会话 ID'],
                     ['content', 'string', '是', '回复正文，最长 2000 字符'],
                     ['verify_payload', 'string', '否', '超出频率限制时需提供人机验证载荷 JSON'],
-                    ['turnstile_token', 'string', '否', '兼容旧版 Turnstile 验证令牌'],
                 ],
                 'returns' => [
                     ['conversation_id', 'int', '会话根 ID'],

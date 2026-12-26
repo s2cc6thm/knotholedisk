@@ -2,20 +2,19 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Billing\FilePaymentOrderRecord;
-use RainbowDrive\Billing\FilePaymentRepository;
-use RainbowDrive\Billing\FilePaymentService;
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileRepository;
+use KnotholeDisk\Billing\FilePaymentOrderRecord;
+use KnotholeDisk\Billing\FilePaymentRepository;
+use KnotholeDisk\Billing\FilePaymentService;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileRepository;
 
 final class CloudApiFileOrder
 {
@@ -23,7 +22,6 @@ final class CloudApiFileOrder
     private FileRepository $files;
     private FilePaymentService $payments;
     private FilePaymentRepository $repository;
-    private ShopHelper $shop;
     private CloudApiPaymentHelper $paymentHelper;
 
     public function __construct(
@@ -35,9 +33,8 @@ final class CloudApiFileOrder
     ) {
         $this->userrow = $userrow ?? [];
         $this->files = new FileRepository($db);
-        $this->payments = new FilePaymentService($db, $conf, true);
+        $this->payments = new FilePaymentService($db, $conf, true, $drive->base(), $drive->session);
         $this->repository = new FilePaymentRepository($db);
-        $this->shop = new ShopHelper($db, $conf);
         $this->paymentHelper = new CloudApiPaymentHelper($db, $conf);
     }
 
@@ -62,6 +59,9 @@ final class CloudApiFileOrder
         }
         if ($row === null) {
             ApiHelper::fail('文件不存在', ApiCode::NOT_FOUND->value);
+        }
+        if ($row->isBlocked()) {
+            ApiHelper::fail('文件已被管理员屏蔽', ApiCode::ERROR->value);
         }
         return $row;
     }
@@ -195,23 +195,16 @@ final class CloudApiFileOrder
     public function fileOrderList(ApiInput $params): array
     {
         [$page, $limit, $offset] = $params->pagination(20, 100);
-        $where = 'buyer_uid=:uid';
-        $bind = [':uid' => $this->uid];
         $status = $params->text('status');
         if ($status !== '') {
             if (OrderStatus::tryFrom($status) === null) {
                 ApiHelper::fail('status 参数无效', ApiCode::INVALID_PARAM->value);
             }
-            $where .= ' AND status=:status';
-            $bind[':status'] = $status;
         }
-        $total = intval($this->db->getColumn("SELECT COUNT(*) FROM pre_file_payment_order WHERE {$where}", $bind));
-        $rows = $this->db->getAll("SELECT * FROM pre_file_payment_order WHERE {$where} ORDER BY id DESC LIMIT {$offset},{$limit}", $bind);
+        [$total, $orders] = $this->repository->userOrders($this->uid, $status !== '' ? $status : null, $limit, $offset);
         $list = [];
-        foreach ((array) $rows as $row) {
-            if (is_array($row)) {
-                $list[] = $this->formatFileOrder(FilePaymentOrderRecord::fromRow($row));
-            }
+        foreach ($orders as $order) {
+            $list[] = $this->formatFileOrder($order);
         }
         return ['page' => $page, 'limit' => $limit, 'total' => $total, 'total_page' => (int) ceil($total / $limit), 'list' => $list];
     }
@@ -219,23 +212,9 @@ final class CloudApiFileOrder
     public function fileOrderSubmitPaid(ApiInput $params): array
     {
         $order = $this->ownFileOrder($params->text('order_no'));
-        if ($order->paymentType !== PaymentType::DELAY || $order->status !== OrderStatus::PENDING_PAYMENT) {
-            ApiHelper::fail('订单当前不能提交审核', ApiCode::ERROR->value);
-        }
-        if ($this->repository->countRecentDelaySubmissions($this->uid) > 0) {
-            ApiHelper::fail('提交审核过于频繁，请 10 分钟后再试', CloudApiPaymentHelper::CODE_RATE_LIMITED);
-        }
-        if (!$this->repository->markPendingReview($order->id)) {
-            ApiHelper::fail('提交审核失败，请稍后重试', ApiCode::INTERNAL_ERROR->value);
-        }
-        $adminMail = trim((string) $this->shop->setting('delay_admin_email'));
-        if ($adminMail !== '') {
-            $file = $this->db->getRow('SELECT name FROM pre_file WHERE id=:id LIMIT 1', [':id' => $order->fileId]);
-            $body = '<p>有一笔付费文件订单等待审核。</p><p>订单号：' . htmlspecialchars($order->orderNo)
-                . '<br>文件：' . htmlspecialchars((string) (is_array($file) ? ($file['name'] ?? '') : ''))
-                . '<br>金额：¥' . number_format($order->amount, 2, '.', '')
-                . '<br>付款人：' . htmlspecialchars($this->username()) . '</p>';
-            $this->shop->sendEmail($adminMail, '待审核付费文件订单 - ' . ($this->conf['title'] ?? ''), $body);
+        $result = $this->payments->submitDelayOrderForReview($order, $this->username());
+        if (!$result->isOk()) {
+            ApiHelper::fail($result->msg, $result->code);
         }
         $updated = $order->withStatus(OrderStatus::PENDING_REVIEW);
         return $this->withFilePayInfo($this->formatFileOrder($updated), $updated);

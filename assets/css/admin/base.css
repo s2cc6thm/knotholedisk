@@ -1,4 +1,4 @@
-/* 管理后台基础重置、字体与主题变量样式 */
+
 :root {
   --primary-color: #0d9488;
   --primary-light: #14b8a6;
@@ -405,4 +405,9 @@ body.sidebar-collapsed .sidebar-item.active > .sidebar-link {
 
 body.sidebar-collapsed .sidebar-item.active > .sidebar-link i:first-child {
   color: var(--primary-color);
+}
+
+.admin-topbar .topbar-right form {
+  display: inline-flex;
+  margin: 0;
 }

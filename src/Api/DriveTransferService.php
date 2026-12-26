@@ -2,26 +2,30 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileSharePolicy;
-use RainbowDrive\File\FolderRecord;
-use RainbowDrive\File\FolderRepository;
+use KnotholeDisk\Billing\FilePaymentService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\File\FolderRepository;
 
 final class DriveTransferService
 {
     private FileRepository $files;
     private FolderRepository $folders;
+    private FilePaymentService $payments;
 
     public function __construct(private DriveContext $ctx)
     {
         $this->files = $ctx->files;
         $this->folders = $ctx->folders;
+        $this->payments = new FilePaymentService($ctx->db(), [], $ctx->uid() > 0, $ctx->base(), $ctx->session);
     }
 
     public function transferPreview(ApiInput $params): array
@@ -33,12 +37,16 @@ final class DriveTransferService
                 ApiHelper::fail('文件已被屏蔽', ApiCode::NOT_FOUND->value);
             }
             $isOwner = $target->uid === $uid;
+            $payRequired = !$isOwner
+                && FilePaymentPolicy::isRequired($target)
+                && !$this->payments->hasAccess($target, $uid);
             return [
                 'type' => 'file',
                 'name' => $target->name,
                 'size' => $target->size,
                 'size_formatted' => FileFormatter::sizeFormat($target->size),
                 'need_password' => $target->hasPassword() && !$isOwner,
+                'pay_required' => $payRequired,
                 'source' => $target->hash,
             ];
         }
@@ -71,6 +79,9 @@ final class DriveTransferService
             if (!$isOwner && $target->hasPassword() && !FilePasswordService::verify($password, $target->pwd)) {
                 ApiHelper::fail('访问密码错误', ApiCode::ERROR->value);
             }
+            if (!$isOwner && FilePaymentPolicy::isRequired($target) && !$this->payments->hasAccess($target, $uid)) {
+                ApiHelper::fail('付费文件不支持未购转存，请先购买解锁', ApiCode::ERROR->value);
+            }
             $this->ctx->storage->assertRoom($target->size);
             $name = $this->ctx->access->uniqueFileName($targetFolderId, $target->name);
             $newId = $this->ctx->fileWriter->insertActiveFile(
@@ -99,7 +110,7 @@ final class DriveTransferService
         if ($newFolderId === false) {
             ApiHelper::fail('转存失败', ApiCode::INTERNAL_ERROR->value);
         }
-        $stat = ['folders' => 1, 'files' => 0];
+        $stat = ['folders' => 1, 'files' => 0, 'skipped' => 0];
         $this->copyFolderChildren($sourceUid, $sourceFolder->folderId, $newFolderId, $stat);
         $this->ctx->logAction('transfer', "Transferred folder {$sourceFolder->folderId} to folder {$targetFolderId}");
         return [
@@ -109,6 +120,7 @@ final class DriveTransferService
             'name' => $name,
             'folders' => $stat['folders'],
             'files' => $stat['files'],
+            'skipped' => $stat['skipped'],
         ];
     }
 
@@ -137,7 +149,7 @@ final class DriveTransferService
                 ApiHelper::fail('文件不存在或链接已失效', ApiCode::NOT_FOUND->value);
             }
             $isOwner = $row->uid === $uid;
-            if (!$isOwner && !FileSharePolicy::isAccessAllowed($row, false, FileSharePolicy::CHANNEL_DIRECT)) {
+            if (!$isOwner && !FileSharePolicy::isAccessAllowed($row, false, FileSharePolicy::CHANNEL_DIRECT, $this->ctx->session)) {
                 ApiHelper::fail('该文件的直链分享已关闭或已失效', ApiCode::ERROR->value);
             }
             return $row;
@@ -149,7 +161,7 @@ final class DriveTransferService
                 ApiHelper::fail('文件不存在或链接已失效', ApiCode::NOT_FOUND->value);
             }
             $isOwner = $row->uid === $uid;
-            if (!$isOwner && !FileSharePolicy::isAccessAllowed($row, false, FileSharePolicy::CHANNEL_NORMAL)) {
+            if (!$isOwner && !FileSharePolicy::isAccessAllowed($row, false, FileSharePolicy::CHANNEL_NORMAL, $this->ctx->session)) {
                 ApiHelper::fail('该文件的分享链接已关闭或已失效', ApiCode::ERROR->value);
             }
             return $row;
@@ -186,8 +198,17 @@ final class DriveTransferService
     private function copyFolderChildren(int $sourceUid, int $sourceFolderId, int $targetFolderId, array &$stat): void
     {
         $uid = $this->ctx->uid();
+        $isOwner = $sourceUid === $uid;
         $files = $this->files->listActiveInFolder($sourceUid, $sourceFolderId, false);
         foreach ($files as $file) {
+            if ($file->isBlocked()) {
+                $stat['skipped']++;
+                continue;
+            }
+            if (!$isOwner && FilePaymentPolicy::isRequired($file) && !$this->payments->hasAccess($file, $uid)) {
+                $stat['skipped']++;
+                continue;
+            }
             $name = $this->ctx->access->uniqueFileName($targetFolderId, $file->name);
             $newId = $this->ctx->fileWriter->insertActiveFile(
                 $targetFolderId,

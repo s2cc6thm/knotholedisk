@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Mail;
+namespace KnotholeDisk\Mail;
 
 enum EmailCodeType: string
 {

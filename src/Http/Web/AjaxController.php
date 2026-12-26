@@ -2,16 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Http\Actions\CardsActionController;
-use RainbowDrive\Http\Actions\DriveActionController;
-use RainbowDrive\Http\Actions\FilesActionController;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Http\Actions\CardsActionController;
+use KnotholeDisk\Http\Actions\DriveActionController;
+use KnotholeDisk\Http\Actions\FilesActionController;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
 
 final class AjaxController extends Controller
 {
@@ -22,7 +21,6 @@ final class AjaxController extends Controller
         'get_description',
         'get_file_share_info',
         'transfer_preview',
-        'card_statistics',
     ];
 
     private const DRIVE_ACTIONS = [
@@ -35,14 +33,7 @@ final class AjaxController extends Controller
 
     private const FILE_ACTIONS = ['toggle_hide', 'sync_guest_ids', 'setFilePrice', 'deleteFile', 'sort_items'];
 
-    private const CARD_ACTIONS = [
-        'create_card',
-        'disable_card',
-        'enable_card',
-        'delete_card',
-        'card_statistics',
-        'redeem_card',
-    ];
+    private const CARD_ACTIONS = ['redeem_card'];
 
     public function handle(): Response
     {
@@ -65,7 +56,7 @@ final class AjaxController extends Controller
             if (!$request->isPost()) {
                 return Response::jsonError('仅支持 POST 请求');
             }
-            if (!Security::csrfVerify()) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return Response::jsonError('CSRF TOKEN ERROR');
             }
         }

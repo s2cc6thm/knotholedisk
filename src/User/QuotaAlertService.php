@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
 use Exception;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\Message\MessageRole;
-use RainbowDrive\Message\MessageService;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\Message\MessageRole;
+use KnotholeDisk\Message\MessageService;
 
 final class QuotaAlertService
 {
@@ -39,14 +39,14 @@ final class QuotaAlertService
             return false;
         }
 
-        $user = $this->db->getRow('SELECT uid, username, nickname, email FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $user = $this->db->getRow('SELECT uid, username, nickname, email FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if (!$user) {
             return false;
         }
 
         try {
             $inserted = $this->db->exec(
-                'INSERT INTO pre_quota_alert_log (uid, alert_type, period_key, sent_message, sent_email, detail, created_at) VALUES (:uid, :type, :period, 0, 0, :detail, NOW())',
+                'INSERT INTO kd_quota_alert_log (uid, alert_type, period_key, sent_message, sent_email, detail, created_at) VALUES (:uid, :type, :period, 0, 0, :detail, NOW())',
                 [
                     ':uid' => $uid,
                     ':type' => substr($alertType->value, 0, 40),
@@ -83,7 +83,7 @@ final class QuotaAlertService
 
         try {
             $this->db->exec(
-                'UPDATE pre_quota_alert_log SET sent_message=:sm, sent_email=:se WHERE id=:id',
+                'UPDATE kd_quota_alert_log SET sent_message=:sm, sent_email=:se WHERE id=:id',
                 [':sm' => $sentMessage, ':se' => $sentEmail, ':id' => $alertId]
             );
         } catch (Exception) {
@@ -106,7 +106,7 @@ final class QuotaAlertService
             $threshold = 100;
         }
 
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $user = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if (!$user) {
             return false;
         }

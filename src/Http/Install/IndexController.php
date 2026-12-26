@@ -2,22 +2,26 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Install;
+namespace KnotholeDisk\Http\Install;
 
-use RainbowDrive\Core\App;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Install\Installer;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Security\CsrfGuard;
+use KnotholeDisk\Install\Installer;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class IndexController
 {
+    private CsrfGuard $csrf;
+
     public function __construct(
         private Request $request,
         private string $root
     ) {
+        $this->csrf = new CsrfGuard($request, $request->session);
     }
 
     public static function run(): never
@@ -49,7 +53,7 @@ final class IndexController
         $csrfToken = '';
 
         if (!$isLocked) {
-            $csrfToken = Security::csrfToken();
+            $csrfToken = $this->csrf->token();
         }
 
         if (!$isLocked && $step === Installer::STEP_VERIFY) {
@@ -75,7 +79,7 @@ final class IndexController
                 $formPort = $portRaw !== '' ? $portRaw : '3306';
                 $formUser = $user;
                 $formDatabase = $database;
-                if ($request->isPost() && (!Http::checkRefererHost() || !Security::csrfVerify())) {
+                if ($request->isPost() && !$this->csrf->verifyRequest()) {
                     $errorMsg = '请求已失效，请返回重试。';
                 } elseif ($host === '' || $portRaw === '' || $user === '' || $pwd === '' || $database === '') {
                     $errorMsg = '请填写完整所有数据库信息。';
@@ -116,7 +120,7 @@ final class IndexController
             $dbconfig = Installer::loadDbConfig($configFile);
             if (!Installer::isDbConfigFilled($dbconfig)) {
                 $errorMsg = '请先填写并保存数据库配置后再执行安装。';
-            } elseif (!$request->isPost() || !Http::checkRefererHost() || !Security::csrfVerify()) {
+            } elseif (!$request->isPost() || !$this->csrf->verifyRequest()) {
                 $errorMsg = '请求已失效，请返回重试。';
             } else {
                 $connectError = '';

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Core\Settings;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Core\Settings;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class RecycleCronService
 {
@@ -18,7 +18,7 @@ final class RecycleCronService
 
     public function pendingCount(): int
     {
-        return intval($this->db->getColumn("SELECT COUNT(*) FROM pre_file WHERE lifecycle_status='deleted' AND purge_after IS NOT NULL AND purge_after<=NOW()"));
+        return intval($this->db->getColumn("SELECT COUNT(*) FROM kd_file WHERE lifecycle_status='deleted' AND purge_after IS NOT NULL AND purge_after<=NOW()"));
     }
 
     public function rotateToken(): string
@@ -34,22 +34,22 @@ final class RecycleCronService
         return rtrim($siteUrl, '/') . '/cron_recycle_purge.php?token=' . rawurlencode($token);
     }
 
-    public function orderCleanupSettings(): array
+    public function orderCleanupSettings(): OrderCleanupSettings
     {
         return $this->orderCleanup->settings();
     }
 
-    public function orderCleanupOverview(): array
+    public function orderCleanupOverview(): OrderCleanupOverview
     {
         return $this->orderCleanup->overview();
     }
 
-    public function saveOrderCleanupSettings(array $values): void
+    public function saveOrderCleanupSettings(OrderCleanupSettings $settings): void
     {
-        $this->orderCleanup->saveSettings($values);
+        $this->orderCleanup->saveSettings($settings);
     }
 
-    public function cleanupOrders(): array
+    public function cleanupOrders(): OrderCleanupReport
     {
         return $this->orderCleanup->run();
     }

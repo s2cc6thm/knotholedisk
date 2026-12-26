@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin\Actions;
+namespace KnotholeDisk\Http\Admin\Actions;
 
 use InvalidArgumentException;
-use RainbowDrive\Admin\Input\AdminSettingsInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Admin\Input\AdminSettingsInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
 
 final class SettingsActionController extends Controller
 {
@@ -22,7 +22,7 @@ final class SettingsActionController extends Controller
         if ($action !== 'set') {
             return Response::jsonError('No Act', -4);
         }
-        if (!Security::csrfVerify()) {
+        if (!$this->ctx->csrf()->verifyRequest()) {
             return Response::jsonError('CSRF TOKEN ERROR');
         }
         $service = $this->ctx->services()->admin()->settingsAdmin();

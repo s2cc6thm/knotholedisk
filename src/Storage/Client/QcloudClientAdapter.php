@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage\Client;
+namespace KnotholeDisk\Storage\Client;
 
 use GuzzleHttp\Command\ResultInterface;
 use Qcloud\Cos\Client;

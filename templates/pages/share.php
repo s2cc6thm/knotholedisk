@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
@@ -10,6 +10,7 @@ return static function (array $data): void {
     $needPwd = !empty($data['needPwd']);
     $pwdVerified = !empty($data['pwdVerified']);
     $pwdError = !empty($data['pwdError']);
+    $pwdLocked = !empty($data['pwdLocked']);
     $name = (string) ($data['name'] ?? '');
     $type = (string) ($data['type'] ?? '');
     $viewType = (string) ($data['viewType'] ?? '');
@@ -39,16 +40,17 @@ return static function (array $data): void {
                     <span class="share-auth-icon"><i class="fa fa-lock"></i></span>
                     <h2>文件受密码保护</h2>
                     <p>请输入访问密码以查看文件</p>
-                    <form class="share-password-form" method="get" action="">
+                    <form class="share-password-form" method="post" action="share.php?key=<?= View::e(rawurlencode($shareKey)) ?>">
                         <input type="hidden" name="key" value="<?= View::e($shareKey) ?>">
+                        <input type="hidden" name="csrf_token" value="<?= View::e($data['csrfToken'] ?? '') ?>">
                         <input type="password" name="pwd" placeholder="请输入密码" required autofocus>
                         <button type="submit" class="cb-btn cb-btn-alt-primary">
                             <i class="fa fa-unlock"></i> 验证密码
                         </button>
                     </form>
-                    <?php if ($pwdError): ?>
+                    <?php if ($pwdError || $pwdLocked): ?>
                     <div class="share-password-error">
-                        <i class="fa fa-exclamation-circle"></i> 密码错误，请重试
+                        <i class="fa fa-exclamation-circle"></i> <?= $pwdLocked ? '尝试次数过多，请稍后再试' : '密码错误，请重试' ?>
                     </div>
                     <?php endif; ?>
                 </div>

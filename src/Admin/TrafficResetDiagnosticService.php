@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Update\DatabaseMigrator;
-use RainbowDrive\User\QuotaService;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Update\DatabaseMigrator;
+use KnotholeDisk\User\QuotaService;
 
 final class TrafficResetDiagnosticService
 {
@@ -25,7 +25,7 @@ final class TrafficResetDiagnosticService
             'traffic_alert_enabled' => $this->conf['traffic_alert_enabled'] ?? '未设置',
             'traffic_alert_threshold' => $this->conf['traffic_alert_threshold'] ?? '未设置',
         ];
-        $columns = $this->db->getAll('SHOW COLUMNS FROM pre_user');
+        $columns = $this->db->getAll('SHOW COLUMNS FROM kd_user');
         $colNames = [];
         foreach ((is_array($columns) ? $columns : []) as $column) {
             if (isset($column['Field'])) {
@@ -39,7 +39,7 @@ final class TrafficResetDiagnosticService
         }
         $resetInterval = isset($this->conf['traffic_quota_reset_interval']) ? intval($this->conf['traffic_quota_reset_interval']) : 30;
         $users = [];
-        $rows = $this->db->getAll('SELECT uid, username, traffic_used, u_traffic_quota, last_traffic_reset_time FROM pre_user LIMIT 10');
+        $rows = $this->db->getAll('SELECT uid, username, traffic_used, u_traffic_quota, last_traffic_reset_time FROM kd_user LIMIT 10');
         foreach ((is_array($rows) ? $rows : []) as $row) {
             $nextReset = '';
             if (!empty($row['last_traffic_reset_time']) && $resetInterval > 0) {
@@ -56,10 +56,10 @@ final class TrafficResetDiagnosticService
                 'next_reset_text' => $nextReset,
             ];
         }
-        $logCount = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_traffic_log'));
+        $logCount = intval($this->db->getColumn('SELECT COUNT(*) FROM kd_traffic_log'));
         $recentTime = '无';
         if ($logCount > 0) {
-            $recent = $this->db->getRow('SELECT created_at FROM pre_traffic_log ORDER BY id DESC LIMIT 1');
+            $recent = $this->db->getRow('SELECT created_at FROM kd_traffic_log ORDER BY id DESC LIMIT 1');
             if (is_array($recent)) {
                 $recentTime = (string) ($recent['created_at'] ?? '无');
             }
@@ -82,7 +82,7 @@ final class TrafficResetDiagnosticService
 
     public function fillBaseline(): int
     {
-        $result = $this->db->exec('UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE last_traffic_reset_time IS NULL');
+        $result = $this->db->exec('UPDATE kd_user SET last_traffic_reset_time = NOW() WHERE last_traffic_reset_time IS NULL');
         return $result === false ? 0 : intval($result);
     }
 
@@ -94,7 +94,7 @@ final class TrafficResetDiagnosticService
 
     public function resetExpired(): int
     {
-        $all = $this->db->getAll('SELECT uid FROM pre_user');
+        $all = $this->db->getAll('SELECT uid FROM kd_user');
         $quota = new QuotaService($this->db, $this->conf);
         $count = 0;
         foreach ((is_array($all) ? $all : []) as $row) {

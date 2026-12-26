@@ -2,16 +2,14 @@
 
 declare(strict_types=1);
 
-/* WebDAV MKCOL 处理器：校验父目录与重名冲突后创建集合目录。 */
+namespace KnotholeDisk\WebDav\Handler;
 
-namespace RainbowDrive\WebDav\Handler;
-
-use RainbowDrive\File\FileNameHelper;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\Http\Response;
-use RainbowDrive\WebDav\WebDavHttp;
-use RainbowDrive\WebDav\WebDavPathResolver;
+use KnotholeDisk\File\FileNameHelper;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\WebDav\WebDavHttp;
+use KnotholeDisk\WebDav\WebDavPathResolver;
 
 final class MkcolHandler
 {
@@ -22,10 +20,6 @@ final class MkcolHandler
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $account
-     * @param list<string> $parts
-     */
     public function handle(array $account, array $parts): Response
     {
         if ($parts === []) {

@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $shareKey = (string) ($data['shareKey'] ?? '');
+    $pwdError = !empty($data['pwdError']);
+    $pwdLocked = !empty($data['pwdLocked']);
     if (!empty($data['locked'])) {
 ?>
 <div class="folder-pwd-wrap">
@@ -15,11 +17,12 @@ return static function (array $data): void {
         </div>
         <h1 class="pwd-title">访问受限</h1>
         <p class="pwd-subtitle">该文件夹已加密，请输入访问密码</p>
-        <div class="pwd-error<?= !empty($data['pwdError']) ? ' show' : '' ?>" id="error-msg">
-            <i class="fa fa-exclamation-circle"></i> 密码错误，请重试
+        <div class="pwd-error<?= ($pwdError || $pwdLocked) ? ' show' : '' ?>" id="error-msg">
+            <i class="fa fa-exclamation-circle"></i> <?= $pwdLocked ? '尝试次数过多，请稍后再试' : '密码错误，请重试' ?>
         </div>
-        <form method="get" action="">
+        <form method="post" action="folder.php?key=<?= View::e(rawurlencode($shareKey)) ?>">
             <input type="hidden" name="key" value="<?= View::e($shareKey) ?>">
+            <input type="hidden" name="csrf_token" value="<?= View::e($data['csrfToken'] ?? '') ?>">
             <div class="pwd-input-group">
                 <input type="password" name="pwd" class="pwd-input" placeholder="请输入访问密码" required autofocus>
             </div>
@@ -95,13 +98,18 @@ return static function (array $data): void {
                     <?php else: ?>
                     <ul class="file-list">
                         <?php foreach ($folders as $child): ?>
+                        <?php $childUrl = (string) ($child['url'] ?? ''); ?>
                         <li class="file-item is-folder">
                             <div class="file-icon is-folder">
                                 <i class="fa fa-folder"></i>
                             </div>
                             <div class="file-info">
                                 <div class="file-name">
-                                    <a href="<?= View::e($child['url'] ?? '') ?>"><?= View::e($child['name'] ?? '') ?></a>
+                                    <?php if ($childUrl !== ''): ?>
+                                    <a href="<?= View::e($childUrl) ?>"><?= View::e($child['name'] ?? '') ?></a>
+                                    <?php else: ?>
+                                    <span><?= View::e($child['name'] ?? '') ?></span>
+                                    <?php endif; ?>
                                 </div>
                                 <div class="file-meta">
                                     <span><i class="fa fa-folder-o"></i> 文件夹</span>
@@ -109,10 +117,12 @@ return static function (array $data): void {
                                 </div>
                             </div>
                             <div class="file-action">
-                                <a href="<?= View::e($child['url'] ?? '') ?>" class="btn">
+                                <?php if ($childUrl !== ''): ?>
+                                <a href="<?= View::e($childUrl) ?>" class="btn">
                                     <i class="fa fa-arrow-right"></i>
                                     <span>进入</span>
                                 </a>
+                                <?php endif; ?>
                             </div>
                         </li>
                         <?php endforeach; ?>

@@ -6,4 +6,4 @@ define('IN_ADMIN', true);
 $isCli = PHP_SAPI === 'cli';
 $bootOptions = ['session' => !$isCli];
 require dirname(__DIR__) . '/bootstrap.php';
-\RainbowDrive\Http\Admin\TrafficResetDiagnosticController::run();
+\KnotholeDisk\Http\Admin\TrafficResetDiagnosticController::run();

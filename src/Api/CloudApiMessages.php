@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Message\AnnouncementType;
-use RainbowDrive\Message\MessageFormatter;
-use RainbowDrive\Message\MessageRole;
-use RainbowDrive\Message\MessageService;
-use RainbowDrive\Message\MessageThread;
-use RainbowDrive\Message\MessageThreadLookup;
-use RainbowDrive\Message\UserConversationRecord;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Message\AnnouncementType;
+use KnotholeDisk\Message\MessageFormatter;
+use KnotholeDisk\Message\MessageRole;
+use KnotholeDisk\Message\MessageService;
+use KnotholeDisk\Message\MessageThread;
+use KnotholeDisk\Message\MessageThreadLookup;
+use KnotholeDisk\Message\UserConversationRecord;
 
 final class CloudApiMessages
 {
@@ -70,9 +70,7 @@ final class CloudApiMessages
         if (mb_strlen($content, 'UTF-8') > 2000) {
             ApiHelper::fail('content 不能超过 2000 个字符', ApiCode::INVALID_PARAM->value);
         }
-        $verifyPayload = $params->has('verify_payload') && $params->raw('verify_payload') !== null
-            ? $params->string('verify_payload')
-            : $params->string('turnstile_token');
+        $verifyPayload = $params->string('verify_payload');
         $rate = $this->messages->checkUserMessageRate($this->uid, $verifyPayload);
         if (!$rate->allowed) {
             ApiHelper::fail($rate->msg, CloudApiPaymentHelper::CODE_RATE_LIMITED);
@@ -95,9 +93,7 @@ final class CloudApiMessages
         if (mb_strlen($content, 'UTF-8') > 2000) {
             ApiHelper::fail('content 不能超过 2000 个字符', ApiCode::INVALID_PARAM->value);
         }
-        $verifyPayload = $params->has('verify_payload') && $params->raw('verify_payload') !== null
-            ? $params->string('verify_payload')
-            : $params->string('turnstile_token');
+        $verifyPayload = $params->string('verify_payload');
         $rate = $this->messages->checkUserMessageRate($this->uid, $verifyPayload);
         if (!$rate->allowed) {
             ApiHelper::fail($rate->msg, CloudApiPaymentHelper::CODE_RATE_LIMITED);
@@ -141,7 +137,7 @@ final class CloudApiMessages
     public function announcements(ApiInput $params): array
     {
         $rows = $this->db->getAll(
-            'SELECT * FROM pre_user_announcement WHERE status=:status AND (start_time IS NULL OR start_time <= NOW()) AND (end_time IS NULL OR end_time >= NOW()) ORDER BY sort DESC, id DESC LIMIT 50',
+            'SELECT * FROM kd_user_announcement WHERE status=:status AND (start_time IS NULL OR start_time <= NOW()) AND (end_time IS NULL OR end_time >= NOW()) ORDER BY sort DESC, id DESC LIMIT 50',
             [':status' => 1]
         );
         $list = [];

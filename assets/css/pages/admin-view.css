@@ -1,4 +1,0 @@
-/* 管理后台文件预览面板显隐控制样式 */
-.file-preview-panel[hidden] {
-  display: none;
-}

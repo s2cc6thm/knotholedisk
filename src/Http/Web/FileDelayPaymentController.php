@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class FileDelayPaymentController extends Controller
 {
@@ -40,7 +40,7 @@ final class FileDelayPaymentController extends Controller
 
         $buyerUid = $order->buyerUid;
         $canAccess = ($isLoggedIn && $buyerUid === $uid)
-            || ($buyerUid === 0 && hash_equals((string) ($order->buyerToken ?? ''), FilePaymentPolicy::buyerToken()));
+            || ($buyerUid === 0 && hash_equals((string) ($order->buyerToken ?? ''), FilePaymentPolicy::buyerToken($this->ctx->session)));
         if (!$canAccess) {
             return StatusPage::response([
                 'code' => 403,
@@ -67,7 +67,7 @@ final class FileDelayPaymentController extends Controller
             ]);
         }
 
-        $csrfToken = Security::csrfToken();
+        $csrfToken = $this->ctx->csrf()->token();
         $allCaptcha = $this->ctx->session->get('file_delay_captcha');
         $allCaptcha = is_array($allCaptcha) ? $allCaptcha : [];
         $captcha = $allCaptcha[$orderNo] ?? null;
@@ -81,10 +81,8 @@ final class FileDelayPaymentController extends Controller
 
         $flash = '';
         if ($request->isPost()) {
-            if (!Http::checkRefererHost()) {
-                $flash = '请求来源无效，请刷新页面后重试。';
-            } elseif (!Security::csrfVerify()) {
-                $flash = '请求已失效，请刷新页面后重试。';
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                $flash = '请求验证失败，请刷新页面后重试。';
             } elseif ($order->status !== OrderStatus::PENDING_PAYMENT) {
                 $flash = '该订单已提交或已处理。';
             } elseif ($request->postInt('captcha', -1) !== intval($captcha['answer'] ?? -2)) {
@@ -112,7 +110,7 @@ final class FileDelayPaymentController extends Controller
 
         $user = $this->ctx->auth->userRow();
 
-        return Response::html(View::htmlPage('pages/file_delay_payment', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/file_delay_payment', [
             'title' => '人工支付 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => ['shop.css'],
             'bodyClassExtra' => 'delay-payment-page',

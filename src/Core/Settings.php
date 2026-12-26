@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 use Exception;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use Closure;
 
 final class Settings
 {
     private ?array $cache = null;
 
-    public function __construct(private ConnectionInterface $db)
+    public function __construct(private ConnectionInterface $db, private ?Closure $onChange = null)
     {
     }
 
@@ -22,7 +23,7 @@ final class Settings
         }
         $conf = [];
         try {
-            $result = $this->db->getAll('SELECT * FROM pre_config');
+            $result = $this->db->getAll('SELECT * FROM kd_config');
             if (is_array($result)) {
                 foreach ($result as $row) {
                     if (isset($row['k'], $row['v']) && $row['k'] !== 'cache') {
@@ -45,12 +46,12 @@ final class Settings
 
     public function set(string $key, mixed $value): bool
     {
-        $result = $this->db->exec('REPLACE INTO pre_config SET v=:v,k=:k', [':v' => $value, ':k' => $key]);
+        $result = $this->db->exec('REPLACE INTO kd_config SET v=:v,k=:k', [':v' => $value, ':k' => $key]);
         if ($result !== false && $key !== 'cache') {
             if (is_array($this->cache)) {
                 $this->cache[$key] = $value;
             }
-            App::setSettingValue($key, $value);
+            $this->onChange?->__invoke($key, $value);
         }
         return $result !== false;
     }

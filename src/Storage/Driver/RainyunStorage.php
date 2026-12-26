@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage\Driver;
+namespace KnotholeDisk\Storage\Driver;
 
 use GuzzleHttp\Client;
 use Psr\Http\Message\ResponseInterface;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Storage\StorageInterface;
 
 class RainyunStorage implements StorageInterface
 {

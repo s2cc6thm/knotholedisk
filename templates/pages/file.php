@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $showPasswordGate = !empty($data['showPasswordGate']);
     $hash = (string) ($data['hash'] ?? '');
     $pwdError = !empty($data['pwdError']);
+    $pwdLocked = !empty($data['pwdLocked']);
     if ($showPasswordGate) {
 ?>
 <div class="pwd-overlay">
@@ -15,10 +16,11 @@ return static function (array $data): void {
         <div class="icon"><i class="fa fa-lock"></i></div>
         <h3>请输入访问密码</h3>
         <form method="post" action="file.php?hash=<?= View::e(rawurlencode($hash)) ?>">
+            <input type="hidden" name="csrf_token" value="<?= View::e($data['csrfToken'] ?? '') ?>">
             <input type="password" name="pwd" id="pwd-input" placeholder="请输入密码" autofocus required>
             <button type="submit" id="pwd-submit" class="cb-btn cb-btn-alt-primary">确认访问</button>
         </form>
-        <div class="error-msg<?= $pwdError ? ' is-visible' : '' ?>" id="pwd-error"><?= $pwdError ? '密码错误，请重试' : '' ?></div>
+        <div class="error-msg<?= ($pwdError || $pwdLocked) ? ' is-visible' : '' ?>" id="pwd-error"><?= $pwdLocked ? '尝试次数过多，请稍后再试' : ($pwdError ? '密码错误，请重试' : '') ?></div>
     </div>
 </div>
 <?php

@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Support;
+namespace KnotholeDisk\Support;
 
-use RainbowDrive\Core\App;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Http\Request;
 
 final class Http
 {
@@ -14,7 +15,7 @@ final class Http
 
     public static function getIpCity(string $ip): string|false
     {
-        $url = 'http://whois.pconline.com.cn/ipJson.jsp?json=true&ip=' . rawurlencode($ip);
+        $url = 'https://whois.pconline.com.cn/ipJson.jsp?json=true&ip=' . rawurlencode($ip);
         $raw = self::getCurl($url);
         if ($raw === false || $raw === '') {
             return false;
@@ -82,14 +83,32 @@ final class Http
         return $remoteIp;
     }
 
-    public static function checkRefererHost(): bool
+    public static function checkRefererHost(?Request $request = null): bool
     {
-        $httpHost = self::normalizeHost((string) ($_SERVER['HTTP_HOST'] ?? ''));
-        if (!empty($_SERVER['HTTP_ORIGIN'])) {
-            return self::hostMatches(self::originHost((string) $_SERVER['HTTP_ORIGIN']), $httpHost);
+        if ($request !== null) {
+            return self::checkRefererHostValues(
+                $request->header('Host'),
+                $request->header('Origin'),
+                $request->header('Referer')
+            );
         }
-        if (!empty($_SERVER['HTTP_REFERER'])) {
-            return self::hostMatches(self::originHost((string) $_SERVER['HTTP_REFERER']), $httpHost);
+        return self::checkRefererHostValues(
+            (string) ($_SERVER['HTTP_HOST'] ?? ''),
+            (string) ($_SERVER['HTTP_ORIGIN'] ?? ''),
+            (string) ($_SERVER['HTTP_REFERER'] ?? '')
+        );
+    }
+
+    private static function checkRefererHostValues(string $host, string $origin, string $referer): bool
+    {
+        $httpHost = self::normalizeHost($host);
+        $origin = trim($origin);
+        if ($origin !== '') {
+            return self::hostMatches(self::originHost($origin), $httpHost);
+        }
+        $referer = trim($referer);
+        if ($referer !== '') {
+            return self::hostMatches(self::originHost($referer), $httpHost);
         }
         return true;
     }
@@ -151,19 +170,15 @@ final class Http
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             'Accept: */*',
             'Accept-Encoding: gzip,deflate,sdch',
             'Accept-Language: zh-CN,zh;q=0.8',
             'Connection: close',
         ]);
-        curl_setopt(
-            $ch,
-            CURLOPT_USERAGENT,
-            'Mozilla/5.0 (Linux; U; Android 4.0.4; es-mx; HTC_One_X Build/IMM76D) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0'
-        );
+        curl_setopt($ch, CURLOPT_USERAGENT, 'KnotholeDisk-HttpClient/1.0');
         curl_setopt($ch, CURLOPT_ENCODING, 'gzip');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         $ret = curl_exec($ch);

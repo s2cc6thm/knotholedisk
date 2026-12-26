@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 final class FileShareUpdate
 {
@@ -17,9 +17,6 @@ final class FileShareUpdate
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $input
-     */
     public static function fromArray(array $input): self
     {
         $shareType = null;

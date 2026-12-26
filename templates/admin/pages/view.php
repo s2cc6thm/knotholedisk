@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $row = is_array($data['row'] ?? null) ? $data['row'] : [];
@@ -26,7 +26,6 @@ return static function (array $data): void {
     <title><?= View::e($title) ?></title>
     <link href="<?= View::e(Asset::cdn('font_awesome_css')) ?>" rel="stylesheet"/>
     <link href="<?= View::e(Asset::url('css/admin-file-view.css', $assetPrefix)) ?>" rel="stylesheet"/>
-    <link href="<?= View::e(Asset::url('css/pages/admin-view.css', $assetPrefix)) ?>" rel="stylesheet"/>
 </head>
 <body>
     <div class="file-view-container">
@@ -139,7 +138,7 @@ return static function (array $data): void {
                         <div class="info-item">
                             <span class="info-label">下载密码</span>
                             <span class="info-value">
-                                <span class="pwd-badge"><i class="fa fa-key"></i> <?= View::e($row['pwd']) ?></span>
+                                <span class="pwd-badge"><i class="fa fa-key"></i> 已启用加密保护</span>
                             </span>
                         </div>
                     </div>

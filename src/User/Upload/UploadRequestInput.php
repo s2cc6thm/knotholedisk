@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User\Upload;
+namespace KnotholeDisk\User\Upload;
 
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Request;
 
 final class UploadRequestInput
 {

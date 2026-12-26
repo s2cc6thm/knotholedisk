@@ -2,23 +2,14 @@
 
 declare(strict_types=1);
 
-/*
- * 文件上传安全与业务策略校验：
- * 包含 VIP 豁免规则（level > 0 用户豁免每日上传次数、视频审核与黑名单过滤）、
- * 目录归属校验、文件格式/名称黑名单以及内容安全审核。
- */
+namespace KnotholeDisk\File;
 
-namespace RainbowDrive\File;
-
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\User\UserRecord;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\User\UserRecord;
 
 final class UploadPolicy
 {
-    /**
-     * @param array<string, mixed> $conf
-     */
+
     public function __construct(
         private array $conf,
         private int $uid,
@@ -27,7 +18,7 @@ final class UploadPolicy
         private FileRepository $files,
         private FolderRepository $folders,
         private FileWriteRepository $writes,
-        private ?string $baseUrl = null
+        private string $baseUrl
     ) {
     }
 
@@ -88,7 +79,7 @@ final class UploadPolicy
     {
         $typeImage = explode('|', (string) ($this->conf['type_image'] ?? ''));
         $typeVideo = explode('|', (string) ($this->conf['type_video'] ?? ''));
-        $baseUrl = $this->baseUrl ?? ShopFormatter::baseUrl();
+        $baseUrl = $this->baseUrl;
         if ((int) ($this->conf['green_check'] ?? 0) > 0 && in_array($ext, $typeImage, true) && FileDelivery::checkImage($hash, $ext, $this->conf, $baseUrl)) {
             $this->writes->updateBlock($id, FileLimits::BLOCK_BANNED);
         }

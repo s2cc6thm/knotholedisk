@@ -1,4 +1,4 @@
-/* 管理后台通用辅助类与内联表单样式 */
+
 .admin-hidden {
   display: none;
 }
@@ -29,4 +29,12 @@
 
 .ban-remaining.is-active {
   color: #10b981;
+}
+
+.operations-note {
+  margin: 0;
+}
+
+.operations-empty {
+  margin: 12px 0 0;
 }

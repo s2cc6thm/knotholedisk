@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\FileRequestParser;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\StatusPage;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\FileRequestParser;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\StatusPage;
 
 final class DownController extends Controller
 {

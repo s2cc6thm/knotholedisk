@@ -2,68 +2,66 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Support;
+namespace KnotholeDisk\Support;
 
-use RainbowDrive\Core\App;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Security\HumanVerify;
-use RainbowDrive\Security\VerifyConfig;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Security\HumanVerify;
+use KnotholeDisk\Security\VerifyConfig;
 
 final class Security
 {
-    private const OPERATION_DECODE = 'DECODE';
-    private const CSRF_SESSION_KEY = 'csrf_token';
     private const BCRYPT_COST = 12;
-    private const AUTHCODE_KEY_PREFIX_LENGTH = 4;
 
-    public static function authcode(string $string, string $operation = self::OPERATION_DECODE, string $key = '', int $expiry = 0): string
+    public static function encryptToken(string $plaintext, string $key, int $ttlSeconds = 0): string
     {
-        $ckeyLength = self::AUTHCODE_KEY_PREFIX_LENGTH;
-        $key = md5($key);
-        $keya = md5(substr($key, 0, 16));
-        $keyb = md5(substr($key, 16, 16));
-        $keyc = $operation === self::OPERATION_DECODE
-            ? substr($string, 0, $ckeyLength)
-            : bin2hex(random_bytes(2));
-        $cryptkey = $keya . md5($keya . $keyc);
-        $keyLength = strlen($cryptkey);
-        $string = $operation === self::OPERATION_DECODE
-            ? (string) base64_decode(substr($string, $ckeyLength), true)
-            : sprintf('%010d', $expiry > 0 ? $expiry + time() : 0) . substr(md5($string . $keyb), 0, 16) . $string;
-        $stringLength = strlen($string);
-        $result = '';
-        $box = range(0, 255);
-        $rndkey = [];
-        for ($i = 0; $i <= 255; $i++) {
-            $rndkey[$i] = ord($cryptkey[$i % $keyLength]);
-        }
-        for ($j = $i = 0; $i < 256; $i++) {
-            $j = ($j + $box[$i] + $rndkey[$i]) % 256;
-            $tmp = $box[$i];
-            $box[$i] = $box[$j];
-            $box[$j] = $tmp;
-        }
-        for ($a = $j = $i = 0; $i < $stringLength; $i++) {
-            $a = ($a + 1) % 256;
-            $j = ($j + $box[$a]) % 256;
-            $tmp = $box[$a];
-            $box[$a] = $box[$j];
-            $box[$j] = $tmp;
-            $result .= chr(ord($string[$i]) ^ ($box[($box[$a] + $box[$j]) % 256]));
-        }
-        if ($operation === self::OPERATION_DECODE) {
-            if (strlen($result) < 26) {
+        try {
+            $expireAt = $ttlSeconds > 0 ? time() + $ttlSeconds : 0;
+            $payload = pack('N2', intdiv($expireAt, 4294967296), $expireAt % 4294967296) . $plaintext;
+            $derivedKey = hash_hkdf('sha256', $key !== '' ? $key : 'kd-default-empty-key', 32, 'knotholedisk-aead-token-v1');
+            $iv = random_bytes(12);
+            $tag = '';
+            $ciphertext = @openssl_encrypt($payload, 'aes-256-gcm', $derivedKey, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
+            if (!is_string($ciphertext) || strlen($tag) !== 16) {
                 return '';
             }
-            $ts = (int) substr($result, 0, 10);
-            $signature = substr($result, 10, 16);
-            $expected = substr(md5(substr($result, 26) . $keyb), 0, 16);
-            if (($ts === 0 || $ts - time() > 0) && hash_equals($expected, $signature)) {
-                return substr($result, 26);
-            }
+            return rtrim(strtr(base64_encode($iv . $tag . $ciphertext), '+/', '-_'), '=');
+        } catch (\Throwable) {
             return '';
         }
-        return $keyc . str_replace('=', '', base64_encode($result));
+    }
+
+    public static function decryptToken(string $token, string $key): string
+    {
+        if ($token === '' || preg_match('/^[A-Za-z0-9_-]+$/', $token) !== 1) {
+            return '';
+        }
+        try {
+            $encoded = strtr($token, '-_', '+/');
+            $encoded .= str_repeat('=', (4 - strlen($encoded) % 4) % 4);
+            $decoded = base64_decode($encoded, true);
+            if (!is_string($decoded) || strlen($decoded) < 36) {
+                return '';
+            }
+            $iv = substr($decoded, 0, 12);
+            $tag = substr($decoded, 12, 16);
+            $ciphertext = substr($decoded, 28);
+            $derivedKey = hash_hkdf('sha256', $key !== '' ? $key : 'kd-default-empty-key', 32, 'knotholedisk-aead-token-v1');
+            $payload = @openssl_decrypt($ciphertext, 'aes-256-gcm', $derivedKey, OPENSSL_RAW_DATA, $iv, $tag, '');
+            if (!is_string($payload) || strlen($payload) < 8) {
+                return '';
+            }
+            $timeParts = unpack('Nhigh/Nlow', substr($payload, 0, 8));
+            if (!is_array($timeParts)) {
+                return '';
+            }
+            $expireAt = $timeParts['high'] * 4294967296 + $timeParts['low'];
+            if ($expireAt > 0 && $expireAt <= time()) {
+                return '';
+            }
+            return substr($payload, 8);
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     public static function random(int $length, int $numeric = 0): string
@@ -86,39 +84,6 @@ final class Security
             }
         }
         return $hash;
-    }
-
-    public static function csrfToken(): string
-    {
-        $session = App::session();
-        $token = $session->get(self::CSRF_SESSION_KEY);
-        if (!is_string($token) || $token === '') {
-            $token = bin2hex(random_bytes(32));
-            $session->set(self::CSRF_SESSION_KEY, $token);
-        }
-        return $token;
-    }
-
-    public static function csrfVerify(?string $token = null): bool
-    {
-        if ($token === null) {
-            $token = self::requestCsrfToken();
-        }
-        if ($token === '') {
-            return false;
-        }
-        $stored = App::session()->get(self::CSRF_SESSION_KEY);
-        return is_string($stored) && $stored !== '' && hash_equals($stored, $token);
-    }
-
-    private static function requestCsrfToken(): string
-    {
-        $request = App::hasRequest() ? App::request() : Request::capture(App::session(), '', '/');
-        $token = $request->postString('csrf_token');
-        if ($token !== '') {
-            return $token;
-        }
-        return $request->header('X-CSRF-Token');
     }
 
     private static function humanVerify(?array $conf = null): HumanVerify

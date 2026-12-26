@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Support;
+namespace KnotholeDisk\Support;
 
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\Auth;
-use RainbowDrive\Message\MessageService;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Core\Auth;
+use KnotholeDisk\Message\MessageService;
 
 final class Navigation
 {
@@ -50,7 +50,7 @@ final class Navigation
             'isDiskActive' => (($isUserRoute && $checkActive('disk')) || $sourcePage === 'disk') ? 'active' : '',
             'isSharesActive' => ($isUserRoute && $checkActive('shares')) ? 'active' : '',
             'isRecycleActive' => ($isUserRoute && $checkActive('recycle')) ? 'active' : '',
-            'isCenterActive' => ($isUserRoute && $checkActive('user_center,quota,profile,redeem,security,wallet,webdav,shop,delay_payment')) ? 'active' : '',
+            'isCenterActive' => ($isUserRoute && $checkActive('user_center,wallet,webdav,shop,delay_payment')) ? 'active' : '',
             'isInboxActive' => ($isUserRoute && $checkActive('inbox')) ? 'active' : '',
             'isAuthEntryActive' => ($isUserRoute && $checkActive('login,register')) ? 'active' : '',
             'unreadMessages' => $unreadMessages,

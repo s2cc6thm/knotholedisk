@@ -2,17 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Install;
+namespace KnotholeDisk\Install;
 
 use Throwable;
-use RainbowDrive\Database\Connection;
-use RainbowDrive\Update\DatabaseMigrator;
+use KnotholeDisk\Database\Connection;
+use KnotholeDisk\Update\DatabaseMigrator;
 
 final class UpgradeCommand
 {
-    /**
-     * @param array<string, mixed> $dbConfig
-     */
+
     public function __construct(
         private string $root,
         private array $dbConfig
@@ -62,10 +60,10 @@ final class UpgradeCommand
             fwrite(STDERR, '未写入新版本号，请修复后重新运行本脚本。' . PHP_EOL);
             return 1;
         }
-        $syskey = $db->getColumn('SELECT v FROM pre_config WHERE k = :k LIMIT 1', [':k' => 'syskey']);
+        $syskey = $db->getColumn('SELECT v FROM kd_config WHERE k = :k LIMIT 1', [':k' => 'syskey']);
         if ($syskey === false || $syskey === null || $syskey === '') {
             $generated = bin2hex(random_bytes(16));
-            if ($db->exec('REPLACE INTO pre_config (k, v) VALUES (:k, :v)', [':k' => 'syskey', ':v' => $generated]) === false) {
+            if ($db->exec('REPLACE INTO kd_config (k, v) VALUES (:k, :v)', [':k' => 'syskey', ':v' => $generated]) === false) {
                 fwrite(STDERR, '生成系统密钥 syskey 失败，请检查数据库权限。' . PHP_EOL);
                 return 1;
             }

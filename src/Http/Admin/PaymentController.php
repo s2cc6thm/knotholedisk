@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminPaymentConfigInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminPaymentConfigInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class PaymentController extends Controller
 {
@@ -20,7 +20,7 @@ final class PaymentController extends Controller
         $service = $this->ctx->services()->admin()->paymentAdmin();
         $flash = '';
         if ($request->isPost()) {
-            if (!Http::checkRefererHost() || !Security::csrfVerify()) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 $flash = '请求已失效，请刷新页面后重试';
             } else {
                 $result = $service->handlePost(AdminPaymentConfigInput::fromRequest($request));
@@ -31,8 +31,8 @@ final class PaymentController extends Controller
         $data = array_merge($service->pageData(), [
             'title' => '支付配置',
             'flash' => $flash,
-            'csrf' => Security::csrfToken(),
+            'csrf' => $this->ctx->csrf()->token(),
         ]);
-        return Response::html(View::htmlAdmin('admin/pages/payment', $data));
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/payment', $data));
     }
 }

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\QuotaResource;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\QuotaResource;
 
 final class SquareController extends Controller
 {
@@ -88,7 +88,7 @@ final class SquareController extends Controller
         }
         $fromMine = $request->hasQuery('m');
 
-        return Response::html(View::htmlPage('pages/square', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/square', [
             'title' => '文件广场 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => $pageCss,
             'pageJs' => $pageJs,

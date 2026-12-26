@@ -2,16 +2,14 @@
 
 declare(strict_types=1);
 
-/* API 认证与账号管理服务：编排令牌校验、注册委派、登录限流与资料/密码维护。 */
+namespace KnotholeDisk\Api;
 
-namespace RainbowDrive\Api;
-
-use RainbowDrive\Api\Auth\ApiRegistrationService;
-use RainbowDrive\Api\Auth\ApiTokenService;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\AuthContext;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Security\LoginRateLimiter;
+use KnotholeDisk\Api\Auth\ApiRegistrationService;
+use KnotholeDisk\Api\Auth\ApiTokenService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Security\LoginRateLimiter;
 
 final class ApiAuthService
 {
@@ -25,7 +23,7 @@ final class ApiAuthService
         private array $conf,
         private string $clientIp
     ) {
-        $this->tokens = new ApiTokenService($db, $conf);
+        $this->tokens = new ApiTokenService($db, $conf, (string) ($conf['syskey'] ?? ''));
         $this->registration = new ApiRegistrationService($db, $conf, $clientIp, $this->tokens);
     }
 
@@ -52,15 +50,15 @@ final class ApiAuthService
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             ApiHelper::fail('邮箱格式不正确', ApiCode::INVALID_PARAM->value);
         }
-        $user = $this->db->getRow('SELECT email FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $user = $this->db->getRow('SELECT email FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if ($email !== '' && $email !== (string) ($user['email'] ?? '')) {
-            $exists = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_user WHERE email=:email AND uid!=:uid', [':email' => $email, ':uid' => $uid]));
+            $exists = intval($this->db->getColumn('SELECT COUNT(*) FROM kd_user WHERE email=:email AND uid!=:uid', [':email' => $email, ':uid' => $uid]));
             if ($exists > 0) {
                 ApiHelper::fail('邮箱已被其他用户使用', ApiCode::ERROR->value);
             }
         }
         $ok = $this->db->exec(
-            'UPDATE pre_user SET nickname=:nickname, email=:email WHERE uid=:uid',
+            'UPDATE kd_user SET nickname=:nickname, email=:email WHERE uid=:uid',
             [':nickname' => $nickname, ':email' => $email !== '' ? $email : null, ':uid' => $uid]
         );
         if ($ok === false) {
@@ -77,7 +75,7 @@ final class ApiAuthService
         if ($old === '' || $new === '' || $confirm === '') {
             ApiHelper::fail('请填写完整的密码信息', ApiCode::INVALID_PARAM->value);
         }
-        $user = $this->db->getRow('SELECT password FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $user = $this->db->getRow('SELECT password FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if (!is_array($user) || !password_verify($old, (string) $user['password'])) {
             ApiHelper::fail('原密码错误', ApiCode::ERROR->value);
         }
@@ -88,7 +86,7 @@ final class ApiAuthService
             ApiHelper::fail('两次输入的新密码不一致', ApiCode::INVALID_PARAM->value);
         }
         $ok = $this->db->exec(
-            'UPDATE pre_user SET password=:password WHERE uid=:uid',
+            'UPDATE kd_user SET password=:password WHERE uid=:uid',
             [':password' => password_hash($new, PASSWORD_DEFAULT), ':uid' => $uid]
         );
         if ($ok === false) {
@@ -97,9 +95,6 @@ final class ApiAuthService
         return ['changed' => true, 'relogin_required' => true];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function authenticate(?string $authorizationHeader = null): array
     {
         $user = $this->tokens->authenticate($authorizationHeader);
@@ -123,7 +118,7 @@ final class ApiAuthService
         if (!LoginRateLimiter::isAllowed('user', $this->clientIp, 10, 900)) {
             ApiHelper::fail('登录尝试过多，请 15 分钟后重试', self::CODE_LOGIN_BLOCKED);
         }
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE username=:username LIMIT 1', [':username' => $username]);
+        $user = $this->db->getRow('SELECT * FROM kd_user WHERE username=:username LIMIT 1', [':username' => $username]);
         if (!is_array($user) || !password_verify($password, (string) $user['password'])) {
             LoginRateLimiter::recordFailure('user', $this->clientIp, 10, 900);
             ApiHelper::fail('用户名或密码错误', ApiCode::ERROR->value);
@@ -134,7 +129,7 @@ final class ApiAuthService
         }
         LoginRateLimiter::reset('user', $this->clientIp, 10, 900);
         $this->db->exec(
-            'UPDATE pre_user SET loginip=:loginip, login_count=login_count+1, lasttime=NOW() WHERE uid=:uid',
+            'UPDATE kd_user SET loginip=:loginip, login_count=login_count+1, lasttime=NOW() WHERE uid=:uid',
             [':loginip' => $this->clientIp, ':uid' => intval($user['uid'])]
         );
         $issued = $this->tokens->issue($user);

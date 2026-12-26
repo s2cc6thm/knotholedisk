@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage\Driver;
+namespace KnotholeDisk\Storage\Driver;
 
 use Qcloud\Cos\Client;
 use Qcloud\Cos\Exception\ServiceResponseException;
-use RainbowDrive\Storage\Client\QcloudClientAdapter;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Storage\Client\QcloudClientAdapter;
+use KnotholeDisk\Storage\StorageInterface;
 
 class QcloudStorage implements StorageInterface
 {

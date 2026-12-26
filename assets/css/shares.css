@@ -1,4 +1,4 @@
-/* 我的分享管理列表页面样式 */
+
 .share-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

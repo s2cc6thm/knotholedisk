@@ -82,7 +82,7 @@
                 nav.scrollTop = parseInt(savedScrollTop, 10) || 0;
             }
             nav.querySelectorAll('a[href]').forEach(function (link) {
-                if (link.getAttribute('href') !== 'javascript:void(0);') {
+                if (!link.hasAttribute('data-submenu-toggle')) {
                     link.addEventListener('click', function () {
                         sessionStorage.setItem('admin_sidebar_scroll_top', String(nav.scrollTop));
                         localStorage.setItem('sidebar_collapsed', document.body.classList.contains('sidebar-collapsed'));

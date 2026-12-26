@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Mail;
+namespace KnotholeDisk\Mail;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class EmailSender
 {

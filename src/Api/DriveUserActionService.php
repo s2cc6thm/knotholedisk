@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
+use KnotholeDisk\Core\ApiCode;
 
 final class DriveUserActionService
 {
@@ -12,9 +12,6 @@ final class DriveUserActionService
     {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function dispatch(string $action, ApiInput $in): array
     {
         return match ($action) {
@@ -36,7 +33,7 @@ final class DriveUserActionService
                 'file_id' => $in->int('file_id', 0),
                 'new_name' => $in->raw('new_name', ''),
             ]))),
-            'get_password' => ['code' => ApiCode::OK->value, 'password' => $this->services->files()->fileGetPassword($this->payload(['file_id' => $in->int('file_id', 0)]))['password']],
+            'get_password' => array_merge(['code' => ApiCode::OK->value], $this->services->files()->fileGetPassword($this->payload(['file_id' => $in->int('file_id', 0)]))),
             'set_password' => $this->okWith('密码设置成功', fn () => $this->services->files()->fileSetPassword($this->payload([
                 'file_id' => $in->int('file_id', 0),
                 'password' => $in->raw('password', ''),
@@ -63,22 +60,16 @@ final class DriveUserActionService
                     'target_folder_id' => $in->int('target_folder_id', 0),
                 ]))
             ),
-            'list' => array_merge(['code' => ApiCode::OK->value], $this->services->folders()->legacyWebList($in->int('parent_id', 0), trim($in->string('kw')))),
+            'list' => array_merge(['code' => ApiCode::OK->value], $this->services->folders()->webFolderList($in->int('parent_id', 0), trim($in->string('kw')))),
             default => ApiHelper::fail('未知操作', ApiCode::INVALID_PARAM->value),
         };
     }
 
-    /**
-     * @param array<string, mixed> $values
-     */
     private function payload(array $values): ApiInput
     {
         return ApiInput::fromArray($values);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function createFolder(ApiInput $in): array
     {
         $res = $this->services->folders()->folderCreate($this->payload([
@@ -88,9 +79,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '创建成功', 'folder_id' => (int) ($res['folder_id'] ?? 0)];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function deleteFolder(ApiInput $in): array
     {
         $res = $this->services->folders()->folderDelete($this->payload(['folder_id' => $in->int('folder_id', 0)]));
@@ -102,9 +90,6 @@ final class DriveUserActionService
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function batchDelete(ApiInput $in): array
     {
         $res = $this->services->files()->fileBatchDelete($this->payload([
@@ -115,9 +100,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '成功删除 ' . $success . ' 项，失败 ' . (int) $res['failed'] . ' 项'];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function move(ApiInput $in): array
     {
         $res = $this->services->folders()->folderMove($this->payload([
@@ -128,9 +110,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '成功移动 ' . ((int) $res['moved_folders'] + (int) $res['moved_files']) . ' 项'];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function setFolderShare(ApiInput $in): array
     {
         $res = $this->services->folders()->folderShareSet($this->payload([
@@ -142,9 +121,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '保存成功', 'share_key' => $res['share_key']];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function batchRename(ApiInput $in): array
     {
         $res = $this->services->files()->fileBatchRename($this->payload([
@@ -154,9 +130,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '成功重命名 ' . (int) ($res['renamed'] ?? 0) . ' 个文件'];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function batchSetPassword(ApiInput $in): array
     {
         $res = $this->services->files()->fileBatchSetPassword($this->payload([
@@ -166,9 +139,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '批量设置成功', 'updated' => (int) ($res['updated'] ?? 0)];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function batchCopy(ApiInput $in): array
     {
         $res = $this->services->files()->fileBatchCopy($this->payload([
@@ -178,9 +148,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '成功复制 ' . (int) ($res['count'] ?? 0) . ' 个文件'];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function setFileShare(ApiInput $in): array
     {
         $expiry = $in->raw('expiry');
@@ -195,9 +162,6 @@ final class DriveUserActionService
         return ['code' => ApiCode::OK->value, 'msg' => '保存成功', 'data' => $res];
     }
 
-    /**
-     * @return array{code: int, msg: string}
-     */
     private function okWith(string $message, callable $callback): array
     {
         $callback();

@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
 use Throwable;
-use RainbowDrive\Admin\Input\AdminPaymentConfigInput;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\User\Upload\UploadedFile;
+use KnotholeDisk\Admin\Input\AdminPaymentConfigInput;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\User\Upload\UploadedFile;
 
 final class PaymentAdminService
 {

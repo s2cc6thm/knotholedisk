@@ -2,21 +2,17 @@
 
 declare(strict_types=1);
 
-/* 用户注册服务：用户名可用性检查、邮箱验证码发送与账号创建。 */
+namespace KnotholeDisk\User;
 
-namespace RainbowDrive\User;
-
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Mail\EmailCodeType;
-use RainbowDrive\Mail\EmailSender;
-use RainbowDrive\Mail\EmailVerify;
-use RainbowDrive\Support\Http;
-use RainbowDrive\User\Input\EmailCodeRequestInput;
-use RainbowDrive\User\Input\UserRegisterInput;
-use RainbowDrive\User\Input\UsernameCheckInput;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Mail\EmailCodeType;
+use KnotholeDisk\Mail\EmailSender;
+use KnotholeDisk\Mail\EmailVerify;
+use KnotholeDisk\User\Input\EmailCodeRequestInput;
+use KnotholeDisk\User\Input\UserRegisterInput;
+use KnotholeDisk\User\Input\UsernameCheckInput;
+use KnotholeDisk\Support\Security;
 
 final class UserRegistrationService
 {
@@ -28,12 +24,12 @@ final class UserRegistrationService
     public function __construct(
         ConnectionInterface $db,
         private string $clientIp,
-        ?SessionStoreInterface $session = null
+        SessionStoreInterface $session
     ) {
         $this->repo = new UserAuthRepository($db);
         $this->emailSender = EmailSender::fromDatabase($db);
         $this->emailVerify = new EmailVerify($db, $this->emailSender);
-        $this->session = $session ?? App::session();
+        $this->session = $session;
     }
 
     public function emailEnabled(): bool
@@ -43,9 +39,6 @@ final class UserRegistrationService
 
     public function checkUsername(UsernameCheckInput $input): array
     {
-        if (!Http::checkRefererHost() || !Security::csrfVerify()) {
-            return ['available' => false];
-        }
         $username = trim($input->username);
         if ($username === '' || preg_match('/^[a-zA-Z0-9_]{4,20}$/', $username) !== 1) {
             return ['available' => false];
@@ -55,12 +48,6 @@ final class UserRegistrationService
 
     public function sendCode(EmailCodeRequestInput $input): array
     {
-        if (!Http::checkRefererHost()) {
-            return ['code' => -1, 'msg' => '请求来源非法'];
-        }
-        if (!Security::csrfVerify()) {
-            return ['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'];
-        }
         if (Security::humanVerifyEnabled() && !Security::humanVerifyVerify($input->humanVerifyPayload, 'register_code')) {
             return ['code' => -1, 'msg' => '人机验证未通过，请重试'];
         }
@@ -82,12 +69,6 @@ final class UserRegistrationService
 
     public function register(UserRegisterInput $input): array
     {
-        if (!Http::checkRefererHost()) {
-            return ['code' => -1, 'msg' => '请求来源非法'];
-        }
-        if (!Security::csrfVerify()) {
-            return ['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'];
-        }
         $username = trim($input->username);
         $password = $input->password;
         $confirmPassword = $input->confirmPassword;

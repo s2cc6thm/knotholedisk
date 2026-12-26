@@ -2,15 +2,13 @@
 
 declare(strict_types=1);
 
-/* OAuth 账号绑定与创建服务：处理绑定、快速注册、自动登录及游客文件归属迁移。 */
+namespace KnotholeDisk\User\OAuth;
 
-namespace RainbowDrive\User\OAuth;
-
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Core\SessionToken;
-use RainbowDrive\File\GuestSession;
-use RainbowDrive\Support\Http;
-use RainbowDrive\User\UserAuthRepository;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Core\SessionToken;
+use KnotholeDisk\File\GuestSession;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\User\UserAuthRepository;
 
 final class OAuthAccountLinker
 {
@@ -21,13 +19,11 @@ final class OAuthAccountLinker
         private SessionStoreInterface $session,
         private array $conf,
         private string $passwordHash,
-        private OAuthStateService $state
+        private OAuthStateService $state,
+        private string $systemKey
     ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function bind(int $authUid, string $type, string $typename, string $openid, string $faceimg): array
     {
         if ($authUid <= 0) {
@@ -42,9 +38,6 @@ final class OAuthAccountLinker
         return ['action' => 'toast', 'message' => $typename . '账号绑定成功！', 'redirect' => 'user_center.php', 'icon' => 1];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function quickRegister(string $type, string $openid, string $nickname, string $faceimg): array
     {
         $this->state->clear();
@@ -71,9 +64,6 @@ final class OAuthAccountLinker
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function autoLogin(string $type, string $openid, string $nickname, string $faceimg): array
     {
         $user = $this->repo->userByOpenId($type, $openid);
@@ -149,26 +139,19 @@ final class OAuthAccountLinker
         if ($guestToken !== '') {
             $this->repo->claimFilesByGuestToken($uid, $guestToken);
         }
-        $guestIds = GuestSession::getGuestFileIds($this->session);
+        $guestIds = GuestSession::getGuestFileIds($this->session, $this->systemKey);
         if ($guestIds !== []) {
             $this->repo->claimFilesByIds($uid, $this->normalizeFileIds($guestIds));
-            GuestSession::setGuestFileIds([], $this->session);
+            GuestSession::setGuestFileIds([], $this->session, $this->systemKey);
         }
     }
 
-    /**
-     * @return list<mixed>
-     */
     private function sessionFileIds(): array
     {
         $ids = $this->session->get('fileids', []);
         return is_array($ids) ? array_values($ids) : [];
     }
 
-    /**
-     * @param list<mixed> $ids
-     * @return list<int>
-     */
     private function normalizeFileIds(array $ids): array
     {
         $clean = array_values(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0));

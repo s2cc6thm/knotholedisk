@@ -2,6 +2,6 @@
 
 declare(strict_types=1);
 
-$bootOptions = ['install' => true, 'session' => true, 'tx_protect' => false];
+$bootOptions = ['install' => true, 'session' => true, 'bot_filter' => false];
 require dirname(__DIR__) . '/bootstrap.php';
-\RainbowDrive\Http\Install\IndexController::run();
+\KnotholeDisk\Http\Install\IndexController::run();

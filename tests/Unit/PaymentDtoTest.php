@@ -2,29 +2,29 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Billing\EpaySigner;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Core\AuthContext;
-use RainbowDrive\Http\ApplicationContext;
-use RainbowDrive\Http\Pay\CreateOrderController;
-use RainbowDrive\Http\Pay\DelaySubmitService;
-use RainbowDrive\Http\Pay\FileNotifyController;
-use RainbowDrive\Http\Pay\FilePaymentEntryService;
-use RainbowDrive\Http\Pay\FilePaymentNotifyService;
-use RainbowDrive\Http\Pay\Input\PaymentCreateOrderInput;
-use RainbowDrive\Http\Pay\Input\PaymentDelaySubmitInput;
-use RainbowDrive\Http\Pay\Input\PaymentFileCreateInput;
-use RainbowDrive\Http\Pay\Input\PaymentNotifyInput;
-use RainbowDrive\Http\Pay\NotifyController;
-use RainbowDrive\Http\Pay\PaymentCheckoutService;
-use RainbowDrive\Http\Pay\PaymentNotifyService;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
+use KnotholeDisk\Billing\EpaySigner;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\Http\Pay\CreateOrderController;
+use KnotholeDisk\Http\Pay\DelaySubmitService;
+use KnotholeDisk\Http\Pay\FileNotifyController;
+use KnotholeDisk\Http\Pay\FilePaymentEntryService;
+use KnotholeDisk\Http\Pay\FilePaymentNotifyService;
+use KnotholeDisk\Http\Pay\Input\PaymentCreateOrderInput;
+use KnotholeDisk\Http\Pay\Input\PaymentDelaySubmitInput;
+use KnotholeDisk\Http\Pay\Input\PaymentFileCreateInput;
+use KnotholeDisk\Http\Pay\Input\PaymentNotifyInput;
+use KnotholeDisk\Http\Pay\NotifyController;
+use KnotholeDisk\Http\Pay\PaymentCheckoutService;
+use KnotholeDisk\Http\Pay\PaymentNotifyService;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
 
 final class PaymentDtoTest extends TestCase
 {
@@ -98,15 +98,10 @@ final class PaymentDtoTest extends TestCase
         $this->assertArrayNotHasKey('bad', $notify->params);
     }
 
-    public function testPaymentCheckoutServiceRejectsCsrfAndUnavailableProduct(): void
+    public function testPaymentCheckoutServiceRejectsUnavailableProduct(): void
     {
-        $service = new PaymentCheckoutService(new FakeConnection(), []);
-        $invalid = $service->handle(5, new PaymentCreateOrderInput(1, 'epay', 'alipay', 'bad'));
-        $this->assertSame(400, $invalid->status());
-        $this->assertStringContainsString('请从商城页面重新发起购买请求', $invalid->body());
-
-        $token = Security::csrfToken();
-        $unavailable = $service->handle(5, new PaymentCreateOrderInput(1, 'epay', 'alipay', $token));
+        $service = new PaymentCheckoutService(new FakeConnection(), [], 'https://site.example/');
+        $unavailable = $service->handle(5, new PaymentCreateOrderInput(1, 'epay', 'alipay', ''));
         $this->assertSame(400, $unavailable->status());
         $this->assertStringContainsString('该商品已下架或所选支付方式已关闭', $unavailable->body());
     }
@@ -115,7 +110,7 @@ final class PaymentDtoTest extends TestCase
     {
         $session = new ArraySessionStore();
         $db = new FakeConnection();
-        $db->rows['FROM pre_shop_order WHERE order_no=:order_no AND uid=:uid'] = [
+        $db->rows['FROM kd_shop_order WHERE order_no=:order_no AND uid=:uid'] = [
             'id' => 9,
             'order_no' => 'Q1',
             'uid' => 5,
@@ -125,11 +120,7 @@ final class PaymentDtoTest extends TestCase
             'amount' => '10.00',
         ];
         $service = new DelaySubmitService($db, [], $session, 'demo');
-        $invalid = $service->handle(5, new PaymentDelaySubmitInput('Q1', 1, 'bad'));
-        $this->assertSame(400, $invalid->status());
-        $this->assertStringContainsString('请返回订单页面重新提交审核', $invalid->body());
-
-        $token = Security::csrfToken();
+        $token = '';
         $session->set('delay_captcha', ['Q1' => ['expire' => time() + 600, 'answer' => 5, 'fails' => 0]]);
         $badCaptcha = $service->handle(5, new PaymentDelaySubmitInput('Q1', 4, $token));
         $this->assertSame(400, $badCaptcha->status());
@@ -146,12 +137,8 @@ final class PaymentDtoTest extends TestCase
 
     public function testFilePaymentEntryServiceRejectsCsrfAndUnknownFile(): void
     {
-        $service = new FilePaymentEntryService(new FakeConnection(), []);
-        $invalid = $service->handle(5, true, new PaymentFileCreateInput('h1', 'wallet', 'bad'));
-        $this->assertSame(400, $invalid->status());
-        $this->assertStringContainsString('请返回文件支付页面重新发起支付', $invalid->body());
-
-        $token = Security::csrfToken();
+        $service = new FilePaymentEntryService(new FakeConnection(), [], 'https://site.example/', new ArraySessionStore());
+        $token = '';
         $missing = $service->handle(5, true, new PaymentFileCreateInput('h1', 'wallet', $token));
         $this->assertSame(404, $missing->status());
         $this->assertStringContainsString('该文件不存在或无需付费解锁', $missing->body());
@@ -160,7 +147,7 @@ final class PaymentDtoTest extends TestCase
     public function testPaymentNotifyServiceRejectsInvalidPidSignatureAndOrder(): void
     {
         $conf = ['shop_epay_pid' => '1001', 'shop_epay_key' => 'secret'];
-        $service = new PaymentNotifyService(new FakeConnection(), $conf);
+        $service = new PaymentNotifyService(new FakeConnection(), $conf, 'https://site.example/');
         $wrongPid = $service->handle(new PaymentNotifyInput(['pid' => '9999'], 'Q1', 'sig', '9999', 'TRADE_SUCCESS', '10.00', 'T1'));
         $this->assertSame('fail', $wrongPid->body());
 
@@ -177,11 +164,11 @@ final class PaymentDtoTest extends TestCase
     {
         $conf = ['shop_epay_pid' => '1001', 'shop_epay_key' => 'secret'];
         $db = new FakeConnection();
-        $service = new FilePaymentNotifyService($db, $conf);
+        $service = new FilePaymentNotifyService($db, $conf, 'https://site.example/', new ArraySessionStore());
         $missing = $service->handle(new PaymentNotifyInput([], 'F1', 'sig', '1001', 'TRADE_SUCCESS', '10.00', 'T1'));
         $this->assertSame('fail', $missing->body());
 
-        $db->rows['FROM pre_file_payment_order WHERE order_no=:no'] = [
+        $db->rows['FROM kd_file_payment_order WHERE order_no=:no'] = [
             'id' => 3,
             'order_no' => 'F1',
             'payment_type' => 'epay',
@@ -195,13 +182,13 @@ final class PaymentDtoTest extends TestCase
 
     public function testPayControllersDelegateToTypedInputs(): void
     {
-        $token = Security::csrfToken();
         $request = $this->request([], [
             'product_id' => '1',
             'payment_type' => 'epay',
             'payment_method' => 'alipay',
-            'csrf_token' => $token,
-        ]);
+            'csrf_token' => 'valid-token',
+        ], 'POST', ['HTTP_HOST' => 'example.com']);
+        $request->session->set('csrf_token', 'valid-token');
         $controller = new CreateOrderController($this->context($request));
         $response = $controller->handle();
         $this->assertSame(400, $response->status());

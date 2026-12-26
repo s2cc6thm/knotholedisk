@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
 
 final class AdminResponse
 {

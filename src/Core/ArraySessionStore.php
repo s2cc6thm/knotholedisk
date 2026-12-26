@@ -2,16 +2,11 @@
 
 declare(strict_types=1);
 
-/* 纯内存会话存储实现，用于 CLI 脚本、无状态 API 及自动化单元测试。 */
-
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 final class ArraySessionStore implements SessionStoreInterface
 {
-    /**
-     * @param array<string, mixed> $session
-     * @param array<string, string> $cookies
-     */
+
     public function __construct(
         private array $session = [],
         private array $cookies = [],
@@ -54,15 +49,9 @@ final class ArraySessionStore implements SessionStoreInterface
         $this->cookies[$name] = $value;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function all(): array
     {
         return $this->session;
     }
 
-    /**
-     * @return array<string, string>
-     */
 }

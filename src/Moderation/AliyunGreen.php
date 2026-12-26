@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Moderation;
+namespace KnotholeDisk\Moderation;
 
 class AliyunGreen
 {

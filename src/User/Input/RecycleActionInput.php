@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User\Input;
+namespace KnotholeDisk\User\Input;
 
-use RainbowDrive\Http\Input\RequestValues;
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Input\RequestValues;
+use KnotholeDisk\Http\Request;
 
 final class RecycleActionInput
 {
@@ -21,7 +21,7 @@ final class RecycleActionInput
     public static function fromRequest(Request $request): self
     {
         return new self(
-            csrfToken: self::postString($request, 'csrf'),
+            csrfToken: self::postString($request, 'csrf_token'),
             id: self::postInt($request, 'id'),
             action: self::postTrimmed($request, 'action')
         );

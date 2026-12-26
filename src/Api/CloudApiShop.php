@@ -2,25 +2,22 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Billing\OrderService;
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Billing\ShopOrderRecord;
-use RainbowDrive\Billing\ShopOrderRepository;
-use RainbowDrive\Billing\ShopProductRecord;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileFormatter;
+use KnotholeDisk\Billing\OrderService;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Billing\ShopOrderRecord;
+use KnotholeDisk\Billing\ShopOrderRepository;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileFormatter;
 
 final class CloudApiShop
 {
     private array $userrow;
     private OrderService $orders;
-    private ShopHelper $shop;
     private CloudApiPaymentHelper $pay;
     private ShopOrderRepository $repository;
 
@@ -32,8 +29,7 @@ final class CloudApiShop
         ?array $userrow = null
     ) {
         $this->userrow = $userrow ?? [];
-        $this->orders = new OrderService($db, $conf);
-        $this->shop = new ShopHelper($db, $conf);
+        $this->orders = new OrderService($db, $conf, $drive->base());
         $this->pay = new CloudApiPaymentHelper($db, $conf);
         $this->repository = new ShopOrderRepository($db);
     }
@@ -45,13 +41,8 @@ final class CloudApiShop
 
     public function products(): array
     {
-        $rows = $this->db->getAll('SELECT * FROM pre_shop_product WHERE status=1 ORDER BY sort DESC, id DESC');
         $list = [];
-        foreach ((array) $rows as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $product = ShopProductRecord::fromRow($row);
+        foreach ($this->repository->activeProducts() as $product) {
             $list[] = [
                 'id' => $product->id,
                 'title' => $product->title,
@@ -156,9 +147,9 @@ final class CloudApiShop
             return $formatted;
         }
         if ($selection->type === PaymentType::DELAY) {
-            $this->repository->cancelStaleDelayOrders($this->uid);
-            if ($this->repository->countPendingDelayOrders($this->uid) > 0) {
-                ApiHelper::fail('你已有一笔未完成的人工支付订单，请先完成或等待审核', ApiCode::ERROR->value);
+            $preparation = $this->orders->prepareDelayOrderCreation($this->uid);
+            if (!$preparation->isOk()) {
+                ApiHelper::fail($preparation->msg, ApiCode::ERROR->value);
             }
         }
         $order = $this->orders->createOrder($this->uid, $product, $selection->type, $selection->method);
@@ -177,23 +168,16 @@ final class CloudApiShop
     public function orderList(ApiInput $params): array
     {
         [$page, $limit, $offset] = $params->pagination(20, 100);
-        $where = 'uid=:uid';
-        $bind = [':uid' => $this->uid];
         $status = $params->text('status');
         if ($status !== '') {
             if (OrderStatus::tryFrom($status) === null) {
                 ApiHelper::fail('status 参数无效', ApiCode::INVALID_PARAM->value);
             }
-            $where .= ' AND status=:status';
-            $bind[':status'] = $status;
         }
-        $total = intval($this->db->getColumn("SELECT COUNT(*) FROM pre_shop_order WHERE {$where}", $bind));
-        $rows = $this->db->getAll("SELECT * FROM pre_shop_order WHERE {$where} ORDER BY id DESC LIMIT {$offset},{$limit}", $bind);
+        [$total, $orders] = $this->repository->userOrders($this->uid, $status !== '' ? $status : null, $limit, $offset);
         $list = [];
-        foreach ((array) $rows as $row) {
-            if (is_array($row)) {
-                $list[] = $this->formatOrder(ShopOrderRecord::fromRow($row));
-            }
+        foreach ($orders as $order) {
+            $list[] = $this->formatOrder($order);
         }
         return ['page' => $page, 'limit' => $limit, 'total' => $total, 'total_page' => (int) ceil($total / $limit), 'list' => $list];
     }
@@ -219,22 +203,9 @@ final class CloudApiShop
     public function orderSubmitPaid(ApiInput $params): array
     {
         $order = $this->ownOrder($params->text('order_no'));
-        if ($order->paymentType !== PaymentType::DELAY || $order->status !== OrderStatus::PENDING_PAYMENT) {
-            ApiHelper::fail('订单当前不能提交审核', ApiCode::ERROR->value);
-        }
-        if ($this->repository->countPendingReviewOrders($this->uid) > 0) {
-            ApiHelper::fail('你已有待审核的人工支付订单，请勿重复提交', ApiCode::ERROR->value);
-        }
-        if ($this->repository->countRecentDelaySubmissions($this->uid) > 0) {
-            ApiHelper::fail('提交审核过于频繁，请 10 分钟后再试', CloudApiPaymentHelper::CODE_RATE_LIMITED);
-        }
-        if (!$this->repository->markPendingReview($order->id)) {
-            ApiHelper::fail('提交审核失败，请稍后重试', ApiCode::INTERNAL_ERROR->value);
-        }
-        $adminMail = trim((string) $this->shop->setting('delay_admin_email'));
-        if ($adminMail !== '') {
-            $body = '<h2>有一笔待审核人工支付订单</h2><p>订单号：<b>' . htmlspecialchars($order->orderNo) . '</b></p><p>用户：' . htmlspecialchars(ApiHelper::resolveUsername($this->db, $this->uid, $this->userrow)) . '</p><p>商品：' . htmlspecialchars($order->productTitle) . '</p><p>金额：¥' . number_format($order->amount, 2, '.', '') . '</p>';
-            $this->shop->sendEmail($adminMail, '待审核订单 - ' . $order->orderNo, $body);
+        $result = $this->orders->submitDelayOrderForReview($order, ApiHelper::resolveUsername($this->db, $this->uid, $this->userrow));
+        if (!$result->isOk()) {
+            ApiHelper::fail($result->msg, $result->code);
         }
         $updated = $order->withStatus(OrderStatus::PENDING_REVIEW);
         return $this->withPayInfo($this->formatOrder($updated), $updated);

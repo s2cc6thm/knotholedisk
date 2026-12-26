@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Api\Manifest\ApiManifest;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Storage\StorageInterface;
+use Closure;
+use InvalidArgumentException;
+use KnotholeDisk\Api\Manifest\ApiManifest;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Storage\StorageInterface;
 
 final class ApiRouter
 {
-    /**
-     * @var array<string, array{service: string, method: string, args?: 'none'|'files', wrap?: string}>
-     */
     private const ROUTES = [
         'system_info' => ['service' => 'system', 'method' => 'systemInfo', 'args' => 'none'],
         'register_send_code' => ['service' => 'auth', 'method' => 'registerSendCode'],
@@ -96,29 +96,40 @@ final class ApiRouter
         'announcement_list' => ['service' => 'messages', 'method' => 'announcements'],
     ];
 
-    /**
-     * @param array<string, mixed> $conf
-     */
+    private static array $customRoutes = [];
+
     public function __construct(
         private ConnectionInterface $db,
         private array $conf,
         private string $clientIp,
-        private StorageInterface $stor
+        private StorageInterface $stor,
+        private SessionStoreInterface $session,
+        private string $siteUrl
     ) {
     }
 
-    /**
-     * @return list<string>
-     */
-    public static function registeredActions(): array
+    public static function registerRoute(string $action, array $routeDefinition, ?Closure $handler = null): void
     {
-        return array_keys(self::ROUTES);
+        $name = trim($action);
+        if ($name === '') {
+            throw new InvalidArgumentException('API action 不能为空');
+        }
+        if ($handler === null && (trim((string) ($routeDefinition['service'] ?? '')) === '' || trim((string) ($routeDefinition['method'] ?? '')) === '')) {
+            throw new InvalidArgumentException('自定义路由必须提供服务方法或回调处理器');
+        }
+        self::$customRoutes[$name] = ['route' => $routeDefinition, 'handler' => $handler];
     }
 
-    /**
-     * @param array<string, mixed> $rawInput
-     * @param array<string, mixed> $files
-     */
+    public static function resetCustomRoutes(): void
+    {
+        self::$customRoutes = [];
+    }
+
+    public static function registeredActions(): array
+    {
+        return array_values(array_unique(array_merge(array_keys(self::ROUTES), array_keys(self::$customRoutes))));
+    }
+
     public function dispatch(string $action, array $rawInput, array $files = [], string $authorizationHeader = ''): mixed
     {
         if (empty($this->conf['api_open']) || (string) $this->conf['api_open'] !== '1') {
@@ -129,9 +140,21 @@ final class ApiRouter
         }
 
         $manifest = ApiManifest::all();
-        $definition = $manifest['actions'][$action] ?? null;
-        $route = self::ROUTES[$action] ?? null;
-        if (!is_array($definition) || $route === null) {
+        $custom = self::$customRoutes[$action] ?? null;
+        if ($custom !== null) {
+            $route = $custom['route'];
+            $handler = $custom['handler'];
+            $definition = [
+                'module' => (string) ($route['module'] ?? 'custom'),
+                'title' => (string) ($route['title'] ?? $action),
+                'public' => !empty($route['public']),
+            ];
+        } else {
+            $route = self::ROUTES[$action] ?? null;
+            $handler = null;
+            $definition = $manifest['actions'][$action] ?? null;
+        }
+        if (!is_array($definition) || !is_array($route)) {
             ApiHelper::fail('未知的 action', ApiCode::INVALID_PARAM->value);
         }
 
@@ -144,11 +167,18 @@ final class ApiRouter
         $isPublic = !empty($definition['public']);
         $authUser = $isPublic ? null : $apiAuth->authenticate($authorizationHeader);
         $authUid = is_array($authUser) ? intval($authUser['uid']) : 0;
-
-        $factory = new ApiServiceFactory($this->db, $this->stor, $this->conf, $this->clientIp, $authUid, $authUser, $manifest, $apiAuth);
-        $service = $factory->resolve($route['service']);
-        $method = $route['method'];
         $input = ApiInput::fromArray($rawInput);
+        if ($handler !== null) {
+            $result = $handler($input, $authUser);
+            return isset($route['wrap']) ? [$route['wrap'] => $result] : $result;
+        }
+
+        if ($custom !== null) {
+            $manifest['actions'][$action] = $definition;
+        }
+        $factory = new ApiServiceFactory($this->db, $this->stor, $this->conf, $this->clientIp, $authUid, $authUser, $manifest, $apiAuth, $this->session, $this->siteUrl);
+        $service = $factory->resolve((string) $route['service']);
+        $method = (string) $route['method'];
         $args = $route['args'] ?? 'input';
         $result = match ($args) {
             'none' => $service->{$method}(),

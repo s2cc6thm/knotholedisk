@@ -2,6 +2,6 @@
 
 declare(strict_types=1);
 
-$bootOptions = ['session' => true, 'tx_protect' => false];
+$bootOptions = ['session' => true, 'bot_filter' => false];
 require __DIR__ . '/bootstrap.php';
-\RainbowDrive\Http\Web\ViewController::run();
+\KnotholeDisk\Http\Web\ViewController::run();

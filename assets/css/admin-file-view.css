@@ -1,4 +1,4 @@
-/* 管理后台文件预览与详情查看页面样式 */
+
 :root {
   --primary-color: #0d9488;
   --primary-light: #14b8a6;
@@ -512,4 +512,8 @@ body {
     flex: 1;
     justify-content: center;
   }
+}
+
+.file-preview-panel[hidden] {
+  display: none;
 }

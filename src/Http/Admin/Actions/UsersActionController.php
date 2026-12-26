@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin\Actions;
+namespace KnotholeDisk\Http\Admin\Actions;
 
-use RainbowDrive\Admin\Input\AdminUserListActionInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Admin\Input\AdminUserListActionInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
 
 final class UsersActionController extends Controller
 {

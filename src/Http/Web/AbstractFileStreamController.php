@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
 use Throwable;
-use RainbowDrive\File\FileAccessPolicy;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\FileSharePolicy;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\FileRequestParser;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Storage\StorageFactory;
-use RainbowDrive\User\TrafficAccessType;
+use KnotholeDisk\File\FileAccessPolicy;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\FileRequestParser;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Storage\StorageFactory;
+use KnotholeDisk\User\TrafficAccessType;
 
 abstract class AbstractFileStreamController extends Controller
 {
@@ -33,17 +33,11 @@ abstract class AbstractFileStreamController extends Controller
 
     abstract protected function trafficFailureResponse(string $message): Response;
 
-    /**
-     * @return array<string, string>
-     */
     protected function baseHeaders(): array
     {
         return [];
     }
 
-    /**
-     * @return array<string, string>
-     */
     protected function optionsHeaders(): array
     {
         return ['Allow' => 'GET, HEAD, OPTIONS'];
@@ -67,13 +61,17 @@ abstract class AbstractFileStreamController extends Controller
             return $this->blockedResponse();
         }
 
-        $isShareOwner = FileAccessPolicy::ownsRecent($row, $this->ctx->isLoggedIn(), $this->ctx->uid());
-        if (!FileSharePolicy::isAccessAllowed($row, $isShareOwner, FileSharePolicy::CHANNEL_DIRECT)) {
+        $isShareOwner = FileAccessPolicy::ownsRecent($row, $this->ctx->isLoggedIn(), $this->ctx->uid(), $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''));
+        if (!FileSharePolicy::isAccessAllowed($row, $isShareOwner, FileSharePolicy::CHANNEL_DIRECT, $this->ctx->session)) {
             return $this->notFoundResponse();
         }
         if ($row->hasPassword() && !$isShareOwner) {
-            if ($pwd === null || !FilePasswordService::verify($pwd, $row->pwd)) {
-                return $this->passwordGateResponse($hash, $pwd);
+            $unlocked = FileAccessPolicy::isPasswordUnlocked($row, $this->ctx->session);
+            if (!$unlocked) {
+                if ($pwd === null || !FilePasswordService::verify($pwd, (string) $row->pwd)) {
+                    return $this->passwordGateResponse($hash, $pwd);
+                }
+                FileAccessPolicy::grantPasswordUnlock($row, $this->ctx->session);
             }
         }
 

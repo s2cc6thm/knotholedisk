@@ -2,19 +2,17 @@
 
 declare(strict_types=1);
 
-/* WebDAV MOVE/COPY 处理器：处理目标解析、覆盖保护、配额校验与记录迁移/复制。 */
+namespace KnotholeDisk\WebDav\Handler;
 
-namespace RainbowDrive\WebDav\Handler;
-
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\Http\Response;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaResource;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\WebDav\WebDavHttp;
-use RainbowDrive\WebDav\WebDavPathResolver;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaResource;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\WebDav\WebDavHttp;
+use KnotholeDisk\WebDav\WebDavPathResolver;
 
 final class MoveCopyHandler
 {
@@ -29,12 +27,6 @@ final class MoveCopyHandler
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $server
-     * @param array<string, mixed> $account
-     * @param list<string> $parts
-     * @param array{kind: string, row: \RainbowDrive\File\FileRecord|\RainbowDrive\File\FolderRecord}|false $target
-     */
     public function handle(array $server, string $method, array $account, array $parts, array|false $target): Response
     {
         if ($target === false || $parts === [] || empty($server['HTTP_DESTINATION'])) {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
@@ -34,34 +34,6 @@ return static function (array $data): void {
         </form>
     </div>
 </div>
-<?php if (defined('SAE_ACCESSKEY')): ?>
-<div class="provider-card" id="card_sae">
-    <div class="provider-header">
-        <div class="provider-icon sae">
-            <i class="fa fa-cloud"></i>
-        </div>
-        <div class="provider-info">
-            <h4>SaeStorage</h4>
-            <p>新浪云存储服务</p>
-        </div>
-    </div>
-    <div class="provider-body">
-        <form method="post" class="settings-form" data-settings-form>
-            <div class="form-row">
-                <div class="form-group">
-                    <label class="form-label">SAE Storage名称</label>
-                    <input type="text" name="storagename" value="<?= View::e($conf['storagename'] ?? '') ?>" class="form-control"/>
-                </div>
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary btn-sm">
-                    <i class="fa fa-save"></i> 保存
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-<?php endif; ?>
 <div class="provider-card" id="card_oss">
     <div class="provider-header">
         <div class="provider-icon oss">

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Admin\Input\AdminShopInput;
-use RainbowDrive\Billing\ShopProductRecord;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Admin\Input\AdminShopInput;
+use KnotholeDisk\Billing\ShopProductRecord;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class ShopAdminService
 {
@@ -16,7 +16,7 @@ final class ShopAdminService
 
     public function products(): array
     {
-        $rows = $this->db->getAll('SELECT * FROM pre_shop_product ORDER BY sort DESC,id DESC');
+        $rows = $this->db->getAll('SELECT * FROM kd_shop_product ORDER BY sort DESC,id DESC');
         $records = [];
         foreach (is_array($rows) ? $rows : [] as $row) {
             $records[] = ShopProductRecord::fromRow($row);
@@ -29,7 +29,7 @@ final class ShopAdminService
         if ($id <= 0) {
             return null;
         }
-        $row = $this->db->getRow('SELECT * FROM pre_shop_product WHERE id=:id LIMIT 1', [':id' => $id]);
+        $row = $this->db->getRow('SELECT * FROM kd_shop_product WHERE id=:id LIMIT 1', [':id' => $id]);
         return is_array($row) ? ShopProductRecord::fromRow($row) : null;
     }
 
@@ -64,12 +64,12 @@ final class ShopAdminService
             if ($id > 0) {
                 $params = $data + [':id' => $id];
                 $result = $this->db->exec(
-                    'UPDATE pre_shop_product SET title=:title,description=:description,product_type=:type,storage_quota=:storage,traffic_quota=:traffic,price=:price,sort=:sort,status=:status,updated_at=NOW() WHERE id=:id',
+                    'UPDATE kd_shop_product SET title=:title,description=:description,product_type=:type,storage_quota=:storage,traffic_quota=:traffic,price=:price,sort=:sort,status=:status,updated_at=NOW() WHERE id=:id',
                     $params
                 );
             } else {
                 $result = $this->db->exec(
-                    'INSERT INTO pre_shop_product (title,description,product_type,storage_quota,traffic_quota,price,sort,status,created_at,updated_at) VALUES (:title,:description,:type,:storage,:traffic,:price,:sort,:status,NOW(),NOW())',
+                    'INSERT INTO kd_shop_product (title,description,product_type,storage_quota,traffic_quota,price,sort,status,created_at,updated_at) VALUES (:title,:description,:type,:storage,:traffic,:price,:sort,:status,NOW(),NOW())',
                     $data
                 );
             }
@@ -78,7 +78,7 @@ final class ShopAdminService
                 : ['ok' => false, 'msg' => '保存失败，请稍后重试。'];
         }
         if ($action === 'delete_product') {
-            $result = $this->db->exec('DELETE FROM pre_shop_product WHERE id=:id', [':id' => $input->id]);
+            $result = $this->db->exec('DELETE FROM kd_shop_product WHERE id=:id', [':id' => $input->id]);
             return $result !== false
                 ? ['ok' => true, 'msg' => '套餐已删除。']
                 : ['ok' => false, 'msg' => '删除失败，请稍后重试。'];

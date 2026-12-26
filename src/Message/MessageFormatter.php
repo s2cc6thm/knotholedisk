@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Message;
+namespace KnotholeDisk\Message;
 
 final class MessageFormatter
 {

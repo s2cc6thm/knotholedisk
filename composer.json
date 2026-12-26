@@ -12,12 +12,12 @@
     },
     "autoload": {
         "psr-4": {
-            "RainbowDrive\\": "src/"
+            "KnotholeDisk\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "RainbowDrive\\Tests\\": "tests/"
+            "KnotholeDisk\\Tests\\": "tests/"
         }
     },
     "scripts": {

@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\Bootstrap;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\NativeSessionStore;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\Http\HttpException;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
-use RainbowDrive\WebDav\WebDavException;
-use RainbowDrive\WebDav\WebDavHttp;
-use RainbowDrive\WebDav\WebDavServer;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Core\Bootstrap;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\NativeSessionStore;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\Http\HttpException;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
+use KnotholeDisk\WebDav\WebDavException;
+use KnotholeDisk\WebDav\WebDavHttp;
+use KnotholeDisk\WebDav\WebDavServer;
 
 final class ResponseLayerTest extends TestCase
 {

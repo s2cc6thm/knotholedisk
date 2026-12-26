@@ -2,40 +2,45 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Http\Response;
 
 final class ApiHelper
 {
-    public static function applyCors(array $conf, Request $request): ?Response
+    public static function corsAllowed(array $conf, Request $request): bool
     {
         $origin = trim($request->header('Origin'));
         $referer = trim($request->header('Referer'));
         $allowed = self::allowedHosts($conf);
         if ($origin !== '') {
-            $host = self::extractHost($origin);
-            if ($allowed !== [] && !in_array($host, $allowed, true)) {
-                return self::errorResponse(ApiCode::ERROR->value, '来源域名不在白名单中');
-            }
-            header('Access-Control-Allow-Origin: ' . $origin);
-            header('Vary: Origin');
-            header('Access-Control-Allow-Headers: Authorization, Content-Type');
-            header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-            header('Access-Control-Max-Age: 86400');
-            if ($request->method === 'OPTIONS') {
-                return Response::empty(204);
-            }
-        } elseif ($referer !== '' && $allowed !== []) {
-            $host = self::extractHost($referer);
-            if (!in_array($host, $allowed, true)) {
-                return self::errorResponse(ApiCode::ERROR->value, '来源域名不在白名单中');
-            }
+            return $allowed === [] || in_array(self::extractHost($origin), $allowed, true);
         }
-        return null;
+        if ($referer !== '' && $allowed !== []) {
+            return in_array(self::extractHost($referer), $allowed, true);
+        }
+        return true;
+    }
+
+    public static function corsHeaders(array $conf, Request $request): array
+    {
+        if (!self::corsAllowed($conf, $request)) {
+            return [];
+        }
+        $origin = trim($request->header('Origin'));
+        if ($origin === '') {
+            return [];
+        }
+        return [
+            'Access-Control-Allow-Origin' => $origin,
+            'Vary' => 'Origin',
+            'Access-Control-Allow-Headers' => 'Authorization, Content-Type',
+            'Access-Control-Allow-Methods' => 'GET, POST, OPTIONS',
+            'Access-Control-Max-Age' => '86400',
+        ];
     }
 
     public static function errorResponse(int $code, string $msg): Response
@@ -51,14 +56,9 @@ final class ApiHelper
     public static function readParams(Request $request): array
     {
         $params = array_merge($request->query, $request->post);
-        if (str_contains(strtolower($request->header('Content-Type')), 'application/json')) {
-            $raw = file_get_contents('php://input');
-            if (is_string($raw) && $raw !== '') {
-                $decoded = json_decode($raw, true);
-                if (is_array($decoded)) {
-                    $params = array_merge($params, $decoded);
-                }
-            }
+        $json = $request->jsonBody();
+        if ($json !== []) {
+            $params = array_merge($params, $json);
         }
         return $params;
     }
@@ -137,7 +137,7 @@ final class ApiHelper
         if ($name !== '') {
             return $name;
         }
-        return (string) $db->getColumn('SELECT username FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        return (string) $db->getColumn('SELECT username FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
     }
 
     public static function qrUrl(string $path, string $base): ?string

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 use Throwable;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class AuditLogger
 {
@@ -25,7 +25,7 @@ final class AuditLogger
     ): void {
         try {
             $this->db->exec(
-                'INSERT INTO pre_business_event (entity_type,entity_id,action,actor_type,actor_id,metadata,ip,created_at) VALUES (:type,:id,:action,:actor_type,:actor_id,:metadata,:ip,NOW())',
+                'INSERT INTO kd_business_event (entity_type,entity_id,action,actor_type,actor_id,metadata,ip,created_at) VALUES (:type,:id,:action,:actor_type,:actor_id,:metadata,:ip,NOW())',
                 [
                     ':type' => substr($entityType, 0, 32),
                     ':id' => max(0, $entityId),
@@ -54,7 +54,7 @@ final class AuditLogger
         }
         try {
             return $this->db->exec(
-                'INSERT INTO pre_usage_ledger (uid,usage_type,delta_bytes,reason,file_id,reference_type,reference_id,created_at) VALUES (:uid,:type,:delta,:reason,:file_id,:ref_type,:ref_id,NOW())',
+                'INSERT INTO kd_usage_ledger (uid,usage_type,delta_bytes,reason,file_id,reference_type,reference_id,created_at) VALUES (:uid,:type,:delta,:reason,:file_id,:ref_type,:ref_id,NOW())',
                 [
                     ':uid' => $uid,
                     ':type' => substr($usageType, 0, 20),

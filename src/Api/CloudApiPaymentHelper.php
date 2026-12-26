@@ -2,29 +2,32 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Billing\FilePaymentOrderRecord;
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Billing\PaymentSelection;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Billing\ShopOrderRecord;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Billing\FilePaymentOrderRecord;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Billing\PaymentSelection;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Billing\ShopOrderRecord;
+use KnotholeDisk\Billing\OrderService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class CloudApiPaymentHelper
 {
     public const CODE_RATE_LIMITED = -7;
 
     private ShopHelper $shop;
+    private OrderService $orders;
 
     public function __construct(
         private ConnectionInterface $db,
         private array $conf = []
     ) {
         $this->shop = new ShopHelper($db, $conf);
+        $this->orders = new OrderService($db, $conf);
     }
 
     public function epayReady(): bool
@@ -96,10 +99,7 @@ final class CloudApiPaymentHelper
         if ($type === null || !in_array($type, [PaymentType::EPAY, PaymentType::DELAY], true) || !isset($labels[$method])) {
             ApiHelper::fail('payment 参数无效', ApiCode::INVALID_PARAM->value);
         }
-        if ($type === PaymentType::EPAY && !$this->epayReady()) {
-            ApiHelper::fail('该支付方式不可用', ApiCode::ERROR->value);
-        }
-        if ($type === PaymentType::DELAY && $this->delayQr($method) === '') {
+        if (!$this->orders->isPaymentMethodAvailable($type, $method)) {
             ApiHelper::fail('该支付方式不可用', ApiCode::ERROR->value);
         }
         return new PaymentSelection($type, $method);

@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Billing;
+namespace KnotholeDisk\Billing;
 
 use Throwable;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class CardService
 {
@@ -30,7 +29,7 @@ final class CardService
         $trafficQuota = $trafficQuotaMb > 0 ? intval(round((float) $trafficQuotaMb * 1048576)) : 0;
         $days = ($expireDays !== null && $expireDays > 0) ? $expireDays : 0;
 
-        $sql = 'INSERT INTO `pre_card` (`card_code`, `card_type`, `storage_quota`, `traffic_quota`, `status`, `created_by`, `created_at`, `expire_days`, `remark`) VALUES (:card_code, :card_type, :storage_quota, :traffic_quota, :status, :created_by, NOW(), :expire_days, :remark)';
+        $sql = 'INSERT INTO `kd_card` (`card_code`, `card_type`, `storage_quota`, `traffic_quota`, `status`, `created_by`, `created_at`, `expire_days`, `remark`) VALUES (:card_code, :card_type, :storage_quota, :traffic_quota, :status, :created_by, NOW(), :expire_days, :remark)';
         $params = [
             ':card_code' => $cardCode,
             ':card_type' => $cardType,
@@ -50,7 +49,7 @@ final class CardService
 
     public function validateCardResult(string $cardCode, int $uid = 0): CardValidationResult
     {
-        $row = $this->db->getRow('SELECT * FROM `pre_card` WHERE `card_code`=:card_code LIMIT 1', [':card_code' => $cardCode]);
+        $row = $this->db->getRow('SELECT * FROM `kd_card` WHERE `card_code`=:card_code LIMIT 1', [':card_code' => $cardCode]);
         return $this->checkCardRow(is_array($row) && $row !== [] ? CardRecord::fromRow($row) : null);
     }
 
@@ -66,7 +65,7 @@ final class CardService
         }
 
         try {
-            $row = $this->db->getRow('SELECT * FROM `pre_card` WHERE `card_code`=:card_code LIMIT 1 FOR UPDATE', [':card_code' => $cardCode]);
+            $row = $this->db->getRow('SELECT * FROM `kd_card` WHERE `card_code`=:card_code LIMIT 1 FOR UPDATE', [':card_code' => $cardCode]);
             $card = is_array($row) && $row !== [] ? CardRecord::fromRow($row) : null;
             $validation = $this->checkCardRow($card);
             if (!$validation->isValid() || $validation->card === null) {
@@ -75,7 +74,7 @@ final class CardService
             }
             $cardRecord = $validation->card;
 
-            $userRow = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
+            $userRow = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
             if (!is_array($userRow)) {
                 throw new BusinessException('用户不存在');
             }
@@ -85,7 +84,7 @@ final class CardService
             $isVip = $cardRecord->cardType === CardType::VIP;
             [$updates, $params] = $this->buildUserUpdates($user, $cardRecord, $uid, $now);
             if ($updates !== []) {
-                $sql = 'UPDATE `pre_user` SET ' . implode(', ', $updates) . ' WHERE `uid`=:uid';
+                $sql = 'UPDATE `kd_user` SET ' . implode(', ', $updates) . ' WHERE `uid`=:uid';
                 if ($this->db->exec($sql, $params) === false) {
                     throw new BusinessException('用户配额更新失败');
                 }
@@ -94,7 +93,7 @@ final class CardService
             }
 
             $expireTime = $cardRecord->expireDays > 0 ? date('Y-m-d H:i:s', $now + $cardRecord->expireDays * 86400) : null;
-            $affected = $this->db->execAffected('UPDATE `pre_card` SET `status`=:status, `used_uid`=:uid, `used_time`=NOW(), `expire_time`=:expire_time WHERE `card_code`=:card_code AND `status`=:unused',
+            $affected = $this->db->execAffected('UPDATE `kd_card` SET `status`=:status, `used_uid`=:uid, `used_time`=NOW(), `expire_time`=:expire_time WHERE `card_code`=:card_code AND `status`=:unused',
                 [
                     ':status' => CardStatus::USED->value,
                     ':uid' => $uid,
@@ -134,7 +133,7 @@ final class CardService
     public function disableCard(int $cardId): bool
     {
         return $this->db->exec(
-            'UPDATE `pre_card` SET `status`=:status WHERE `id`=:id',
+            'UPDATE `kd_card` SET `status`=:status WHERE `id`=:id',
             [':status' => CardStatus::DISABLED->value, ':id' => $cardId]
         ) !== false;
     }
@@ -142,7 +141,7 @@ final class CardService
     public function enableCard(int $cardId): bool
     {
         return $this->db->exec(
-            'UPDATE `pre_card` SET `status`=:status WHERE `id`=:id',
+            'UPDATE `kd_card` SET `status`=:status WHERE `id`=:id',
             [':status' => CardStatus::UNUSED->value, ':id' => $cardId]
         ) !== false;
     }
@@ -150,19 +149,21 @@ final class CardService
     public function deleteCard(int $cardId): bool
     {
         return $this->db->exec(
-            'DELETE FROM `pre_card` WHERE `id`=:id AND `status`=:unused',
+            'DELETE FROM `kd_card` WHERE `id`=:id AND `status`=:unused',
             [':id' => $cardId, ':unused' => CardStatus::UNUSED->value]
         ) !== false;
     }
     public function statistics(): array
     {
+        $row = $this->db->getRow('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status=:unused THEN 1 ELSE 0 END), 0) AS unused, COALESCE(SUM(CASE WHEN status=:used THEN 1 ELSE 0 END), 0) AS used, COALESCE(SUM(CASE WHEN status=:disabled THEN 1 ELSE 0 END), 0) AS disabled FROM kd_card', [':unused' => CardStatus::UNUSED->value, ':used' => CardStatus::USED->value, ':disabled' => CardStatus::DISABLED->value]);
         return [
-            'total' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card')),
-            'unused' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE status=:unused', [':unused' => CardStatus::UNUSED->value])),
-            'used' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE status=:used', [':used' => CardStatus::USED->value])),
-            'disabled' => intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE status=:disabled', [':disabled' => CardStatus::DISABLED->value])),
+            'total' => intval($row['total'] ?? 0),
+            'unused' => intval($row['unused'] ?? 0),
+            'used' => intval($row['used'] ?? 0),
+            'disabled' => intval($row['disabled'] ?? 0),
         ];
     }
+
     private function buildUserUpdates(UserQuotaSnapshot $user, CardRecord $card, int $uid, int $now): array
     {
         $updates = [];
@@ -216,7 +217,7 @@ final class CardService
 
     private function generateCardCode(): string
     {
-        return strtoupper(md5(uniqid((string) mt_rand(), true) . microtime() . Security::random(16)));
+        return strtoupper(bin2hex(random_bytes(16)));
     }
 
     private function checkCardRow(?CardRecord $card): CardValidationResult

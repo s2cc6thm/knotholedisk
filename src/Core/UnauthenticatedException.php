@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* 认证守卫抛出的未登录异常，由 HTTP 入口或统一异常处理器决定重定向或返回 401 JSON。 */
-
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 use RuntimeException;
 

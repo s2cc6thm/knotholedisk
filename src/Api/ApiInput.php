@@ -2,28 +2,20 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
 final class ApiInput
 {
-    /**
-     * @param array<string, mixed> $values
-     */
+
     private function __construct(private array $values)
     {
     }
 
-    /**
-     * @param array<string, mixed> $values
-     */
     public static function fromArray(array $values): self
     {
         return new self($values);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function all(): array
     {
         return $this->values;
@@ -87,9 +79,6 @@ final class ApiInput
         return $parsed ?? trim((string) $value) !== '';
     }
 
-    /**
-     * @return list<int>
-     */
     public function ids(string $key): array
     {
         if (!isset($this->values[$key])) {
@@ -115,9 +104,6 @@ final class ApiInput
         return array_values($ids);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function array(string $key): array
     {
         $value = $this->values[$key] ?? null;
@@ -132,9 +118,6 @@ final class ApiInput
         return trim((string) $this->values[$key]) !== '';
     }
 
-    /**
-     * @return array{0: int, 1: int, 2: int}
-     */
     public function pagination(int $defaultLimit = 20, int $maxLimit = 100): array
     {
         $page = max(1, $this->int('page', 1));

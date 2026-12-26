@@ -2,28 +2,28 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Billing\CardService;
-use RainbowDrive\Billing\OrderService;
-use RainbowDrive\Billing\ShopProductRecord;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Database\DatabaseException;
-use RainbowDrive\Http\HttpException;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\User\WalletService;
+use KnotholeDisk\Billing\CardService;
+use KnotholeDisk\Billing\OrderService;
+use KnotholeDisk\Billing\ShopProductRecord;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Database\DatabaseException;
+use KnotholeDisk\Http\HttpException;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\User\WalletService;
 
 final class ErrorHandlingTest extends TestCase
 {
     public function testWalletOperationDoesNotExposeDriverError(): void
     {
         $db = new FakeConnection();
-        $db->throwOnExec = new DatabaseException('[1062]Duplicate entry secret', 'UPDATE pre_wallet_account');
+        $db->throwOnExec = new DatabaseException('[1062]Duplicate entry secret', 'UPDATE kd_wallet_account');
         $wallet = new WalletService($db);
 
         try {
-            $wallet->execOrFail('UPDATE pre_wallet_account SET balance=0', [], '提现冻结失败');
+            $wallet->execOrFail('UPDATE kd_wallet_account SET balance=0', [], '提现冻结失败');
             $this->fail('Expected BusinessException');
         } catch (BusinessException $e) {
             $this->assertSame('提现冻结失败', $e->getMessage());
@@ -35,7 +35,7 @@ final class ErrorHandlingTest extends TestCase
     public function testOrderServiceReturnsGenericMessageOnDatabaseFailure(): void
     {
         $db = new FakeConnection();
-        $db->throwOnQuery = new DatabaseException('[2002]Connection refused internal.sql', 'SELECT * FROM pre_wallet_account');
+        $db->throwOnQuery = new DatabaseException('[2002]Connection refused internal.sql', 'SELECT * FROM kd_wallet_account');
         $service = new OrderService($db, []);
         $result = $service->walletPayProduct(7, ShopProductRecord::fromRow([
             'id' => 1,
@@ -54,7 +54,7 @@ final class ErrorHandlingTest extends TestCase
     public function testCardRedeemHidesInternalFailureAndKeepsBusinessValidation(): void
     {
         $db = new FakeConnection();
-        $db->throwOnQuery = new DatabaseException('[HY000]Lock wait timeout', 'SELECT * FROM pre_card');
+        $db->throwOnQuery = new DatabaseException('[HY000]Lock wait timeout', 'SELECT * FROM kd_card');
         $service = new CardService($db);
         $result = $service->redeemCardResult('CARD-CODE', 5);
         $this->assertFalse($result->isSucceeded());

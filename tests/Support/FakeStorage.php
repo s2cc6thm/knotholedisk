@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Support;
+namespace KnotholeDisk\Tests\Support;
 
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Storage\StorageInterface;
 
 final class FakeStorage implements StorageInterface
 {

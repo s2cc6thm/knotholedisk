@@ -1,4 +1,4 @@
-/* OL-UI 空态提示、分页与表单控件样式 */
+
 .ol-empty {
   display: flex;
   flex-direction: column;
@@ -264,7 +264,6 @@
   font-size: 16px;
 }
 
-/* OL-UI 传统文件列表与面板兼容样式 */
 .ol-filelist-legacy .panel, .panel.panel-default {
   border: 1px solid var(--ol-line);
   border-radius: var(--ol-radius);

@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\OrderCleanupOverview;
+use KnotholeDisk\Admin\OrderCleanupSettings;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $csrf = (string) ($data['csrf'] ?? '');
@@ -10,10 +12,15 @@ return static function (array $data): void {
     $flashType = (string) ($data['flashType'] ?? 'info');
     $pending = (int) ($data['pending'] ?? 0);
     $cronUrl = (string) ($data['cronUrl'] ?? '');
-    $settings = is_array($data['orderCleanupSettings'] ?? null) ? $data['orderCleanupSettings'] : [];
-    $overview = is_array($data['orderCleanupOverview'] ?? null) ? $data['orderCleanupOverview'] : [];
-    $due = is_array($overview['due'] ?? null) ? $overview['due'] : [];
-    $recent = is_array($overview['recent'] ?? null) ? $overview['recent'] : [];
+    $settings = $data['orderCleanupSettings'] ?? null;
+    if (!$settings instanceof OrderCleanupSettings) {
+        $settings = new OrderCleanupSettings(0, 0, 0);
+    }
+    $overview = $data['orderCleanupOverview'] ?? null;
+    if (!$overview instanceof OrderCleanupOverview) {
+        $overview = new OrderCleanupOverview(0, 0, 0, []);
+    }
+    $recent = $overview->recent;
     $categories = [
         'file' => ['title' => '付费文件订单', 'field' => 'order_cleanup_file_days'],
         'shop' => ['title' => '商城/套餐订单', 'field' => 'order_cleanup_shop_days'],
@@ -47,10 +54,10 @@ return static function (array $data): void {
                 <div class="recycle-cron-config-row">
                     <label for="<?= View::e($category['field']) ?>"><?= View::e($category['title']) ?>保留天数</label>
                     <div class="recycle-cron-config-control">
-                        <input class="form-control" id="<?= View::e($category['field']) ?>" name="<?= View::e($category['field']) ?>" type="number" min="0" step="1" inputmode="numeric" required value="<?= (int) ($settings[$key] ?? 0) ?>">
+                        <input class="form-control" id="<?= View::e($category['field']) ?>" name="<?= View::e($category['field']) ?>" type="number" min="0" step="1" inputmode="numeric" required value="<?= $settings->daysFor($key) ?>">
                         <span>天</span>
                     </div>
-                    <span class="recycle-cron-config-due">当前待处理 <?= (int) ($due[$key] ?? 0) ?> 条</span>
+                    <span class="recycle-cron-config-due">当前待处理 <?= $overview->dueFor($key) ?> 条</span>
                 </div>
             <?php endforeach; ?>
             <div class="recycle-cron-config-actions">
@@ -68,14 +75,14 @@ return static function (array $data): void {
                     <thead><tr><th>类别</th><th>订单</th><th>用户 ID</th><th>状态</th><th>提醒时间</th><th>清理结果</th></tr></thead>
                     <tbody>
                     <?php foreach ($recent as $entry): ?>
-                        <?php $category = (string) ($entry['category'] ?? ''); $reason = trim((string) ($entry['retention_reason'] ?? '')); ?>
+                        <?php $category = $entry->category; $reason = trim($entry->retentionReason ?? ''); ?>
                         <tr>
                             <td><?= View::e($categoryTitles[$category] ?? $category) ?></td>
-                            <td><?= View::e((string) ($entry['order_summary'] ?? '')) ?></td>
-                            <td><?= (int) ($entry['order_uid'] ?? 0) ?></td>
-                            <td><?= View::e((string) ($entry['order_status'] ?? '')) ?></td>
-                            <td><?= View::e((string) ($entry['reminded_at'] ?? '')) ?></td>
-                            <td><?= $reason === '' ? '已清理 ' . View::e((string) ($entry['cleaned_at'] ?? '')) : View::e($reason) ?></td>
+                            <td><?= View::e($entry->orderSummary) ?></td>
+                            <td><?= $entry->orderUid ?></td>
+                            <td><?= View::e($entry->orderStatus) ?></td>
+                            <td><?= View::e($entry->remindedAt) ?></td>
+                            <td><?= $reason === '' ? '已清理 ' . View::e($entry->cleanedAt ?? '') : View::e($reason) ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

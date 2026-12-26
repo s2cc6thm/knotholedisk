@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Core\Auth;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Core\Auth;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];

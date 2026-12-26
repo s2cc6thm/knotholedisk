@@ -2,12 +2,9 @@
 
 declare(strict_types=1);
 
-/* 分片/直传上传会话持久化存储：同时写入临时文件与注入的 SessionStore，兼容多进程与单测环境。 */
+namespace KnotholeDisk\File;
 
-namespace RainbowDrive\File;
-
-use RainbowDrive\Core\NativeSessionStore;
-use RainbowDrive\Core\SessionStoreInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
 
 final class UploadSessionStore
 {
@@ -15,9 +12,9 @@ final class UploadSessionStore
 
     public function __construct(
         private int $uid,
-        ?SessionStoreInterface $session = null
+        SessionStoreInterface $session
     ) {
-        $this->session = $session ?? new NativeSessionStore(autoStart: true);
+        $this->session = $session;
     }
 
     public function save(UploadSession $uploadSession): void

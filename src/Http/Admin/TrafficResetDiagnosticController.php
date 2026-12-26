@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\TrafficResetDiagnosticService;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Admin\TrafficResetDiagnosticService;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
 
 final class TrafficResetDiagnosticController extends Controller
 {
@@ -27,9 +27,6 @@ final class TrafficResetDiagnosticController extends Controller
         return Response::text($output . "\n=== 诊断完成 ===\n");
     }
 
-    /**
-     * @param array<string, mixed> $report
-     */
     private function renderReport(array $report): string
     {
         $output = "=== 树洞网盘流量配额重置诊断工具 ===\n\n";

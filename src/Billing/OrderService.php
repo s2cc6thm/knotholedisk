@@ -2,36 +2,39 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Billing;
+namespace KnotholeDisk\Billing;
 
 use Throwable;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Message\MessageRole;
-use RainbowDrive\Message\MessageService;
-use RainbowDrive\User\WalletDirection;
-use RainbowDrive\User\WalletService;
-use RainbowDrive\User\WalletTransactionType;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Message\MessageRole;
+use KnotholeDisk\Message\MessageService;
+use KnotholeDisk\User\WalletDirection;
+use KnotholeDisk\User\WalletService;
+use KnotholeDisk\User\WalletTransactionType;
 
 final class OrderService
 {
     private ShopHelper $shop;
     private WalletService $wallet;
     private MessageService $messages;
+    private ShopOrderRepository $repository;
 
     public function __construct(
         private ConnectionInterface $db,
-        private array $conf = []
+        private array $conf = [],
+        private string $siteUrl = ''
     ) {
         $this->shop = new ShopHelper($db, $conf);
         $this->wallet = new WalletService($db);
         $this->messages = new MessageService($db, $conf);
+        $this->repository = new ShopOrderRepository($db);
     }
 
     public function orderEmail(ShopOrderRecord $order, OrderStatus $kind, string $reason = ''): bool
     {
-        $user = $this->db->getRow('SELECT username,email FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $order->uid]);
+        $user = $this->db->getRow('SELECT username,email FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $order->uid]);
         if (!is_array($user) || empty($user['email'])) {
             return false;
         }
@@ -51,28 +54,125 @@ final class OrderService
 
     public function createOrder(int $uid, ShopProductRecord $product, PaymentType $paymentType, ?string $paymentMethod): ?ShopOrderRecord
     {
-        $orderNo = 'Q' . date('YmdHis') . strtoupper(substr(md5(uniqid((string) $uid, true)), 0, 8));
-        $ok = $this->db->exec(
-            'INSERT INTO pre_shop_order (order_no,uid,product_id,product_title,product_type,storage_quota,traffic_quota,amount,payment_type,payment_method,status,created_at) VALUES (:order_no,:uid,:product_id,:product_title,:product_type,:storage_quota,:traffic_quota,:amount,:payment_type,:payment_method,:status,NOW())',
-            [
-                ':order_no' => $orderNo,
-                ':uid' => $uid,
-                ':product_id' => $product->id,
-                ':product_title' => $product->title,
-                ':product_type' => $product->productType,
-                ':storage_quota' => $product->storageQuota,
-                ':traffic_quota' => $product->trafficQuota,
-                ':amount' => $product->price,
-                ':payment_type' => $paymentType->value,
-                ':payment_method' => $paymentMethod,
-                ':status' => OrderStatus::PENDING_PAYMENT->value,
-            ]
-        );
-        if (!$ok) {
+        $orderNo = 'Q' . date('YmdHis') . strtoupper(bin2hex(random_bytes(6)));
+        $ownsTransaction = $paymentType === PaymentType::DELAY;
+        if ($ownsTransaction && !$this->db->beginTransaction()) {
             return null;
         }
-        $row = $this->db->getRow('SELECT * FROM pre_shop_order WHERE order_no=:order_no LIMIT 1', [':order_no' => $orderNo]);
-        return is_array($row) ? ShopOrderRecord::fromRow($row) : null;
+        if ($ownsTransaction) {
+            try {
+                $this->repository->lockUser($uid);
+                $this->repository->cancelStaleDelayOrders($uid);
+                if ($this->repository->countPendingDelayOrders($uid) > 0) {
+                    throw new BusinessException('你已有一笔未完成的人工支付订单，请先完成或等待审核');
+                }
+            } catch (Throwable $e) {
+                $this->db->rollBack();
+                return null;
+            }
+        }
+        try {
+            $order = $this->repository->createOrder($orderNo, $uid, $product, $paymentType, $paymentMethod);
+            if ($order === null) {
+                if ($ownsTransaction) {
+                    $this->db->rollBack();
+                }
+                return null;
+            }
+            if ($ownsTransaction && !$this->db->commit()) {
+                $this->db->rollBack();
+                return null;
+            }
+            return $order;
+        } catch (Throwable $e) {
+            if ($ownsTransaction) {
+                $this->db->rollBack();
+            }
+            Logger::error('Shop order creation failed: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    public function isPaymentMethodAvailable(PaymentType $type, string $method): bool
+    {
+        if ($type === PaymentType::WALLET) {
+            return true;
+        }
+        $labels = ShopFormatter::paymentLabels();
+        if (!isset($labels[$method])) {
+            return false;
+        }
+        if ($type === PaymentType::EPAY) {
+            return (string) $this->shop->setting('epay_enabled') === '1'
+                && trim((string) $this->shop->setting('epay_api')) !== ''
+                && trim((string) $this->shop->setting('epay_pid')) !== ''
+                && trim((string) $this->shop->setting('epay_key')) !== '';
+        }
+        return (string) $this->shop->setting('delay_enabled') === '1'
+            && trim((string) $this->shop->setting('delay_' . $method . '_qr')) !== '';
+    }
+
+    public function prepareDelayOrderCreation(int $uid): OperationResult
+    {
+        if ($uid <= 0) {
+            return OperationResult::failed('无效的用户');
+        }
+        if (!$this->db->beginTransaction()) {
+            return OperationResult::failed('人工支付服务暂不可用');
+        }
+        try {
+            $this->repository->lockUser($uid);
+            $this->repository->cancelStaleDelayOrders($uid);
+            if ($this->repository->countPendingDelayOrders($uid) > 0) {
+                throw new BusinessException('你已有一笔未完成的人工支付订单，请先完成或等待审核');
+            }
+            if (!$this->db->commit()) {
+                throw new BusinessException('人工支付服务暂不可用');
+            }
+            return OperationResult::ok('可以创建人工支付订单');
+        } catch (BusinessException $e) {
+            $this->db->rollBack();
+            return OperationResult::failed($e->getMessage());
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            Logger::error('Delay order preparation failed: ' . $e->getMessage());
+            return OperationResult::failed('人工支付服务暂不可用');
+        }
+    }
+
+    public function submitDelayOrderForReview(ShopOrderRecord $order, string $username): OperationResult
+    {
+        if ($order->paymentType !== PaymentType::DELAY || $order->status !== OrderStatus::PENDING_PAYMENT) {
+            return OperationResult::failed('订单当前不能提交审核');
+        }
+        if (!$this->db->beginTransaction()) {
+            return OperationResult::failed('提交审核失败，请稍后重试');
+        }
+        try {
+            $this->repository->lockUser($order->uid);
+            if ($this->repository->countPendingReviewOrders($order->uid) > 0) {
+                throw new BusinessException('已有待审核订单，请勿重复提交');
+            }
+            if ($this->repository->countRecentDelaySubmissions($order->uid) > 0) {
+                $this->db->rollBack();
+                return OperationResult::failed('提交审核过于频繁，请 10 分钟后再试', -7);
+            }
+            if (!$this->repository->markPendingReview($order->id)) {
+                throw new BusinessException('提交审核失败，请稍后重试');
+            }
+            if (!$this->db->commit()) {
+                throw new BusinessException('提交审核失败，请稍后重试');
+            }
+        } catch (BusinessException $e) {
+            $this->db->rollBack();
+            return OperationResult::failed($e->getMessage());
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            Logger::error('Delay order submission failed: ' . $e->getMessage());
+            return OperationResult::failed('提交审核失败，请稍后重试');
+        }
+        $this->shop->sendDelayOrderReviewEmail($order, $username);
+        return OperationResult::ok('订单已提交审核');
     }
 
     public function walletPayProduct(int $uid, ShopProductRecord $product): ShopOrderResult
@@ -83,7 +183,7 @@ final class OrderService
 
         try {
             $this->wallet->ensureAccount($uid);
-            $wallet = $this->db->getRow('SELECT balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
+            $wallet = $this->db->getRow('SELECT balance FROM kd_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
             $amount = round($product->price, 2);
             if (!is_array($wallet) || (float) $wallet['balance'] < $amount) {
                 throw new BusinessException('钱包余额不足');
@@ -96,7 +196,7 @@ final class OrderService
 
             $balanceAfter = round((float) $wallet['balance'] - $amount, 2);
             if ($this->db->exec(
-                'UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
+                'UPDATE kd_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
                 [':balance' => $balanceAfter, ':uid' => $uid]
             ) === false) {
                 throw new BusinessException('钱包扣款失败');
@@ -113,7 +213,7 @@ final class OrderService
                 '购买：' . $product->title
             );
 
-            $userRow = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
+            $userRow = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid FOR UPDATE', [':uid' => $uid]);
             if (!is_array($userRow)) {
                 throw new BusinessException('用户不存在');
             }
@@ -122,11 +222,11 @@ final class OrderService
             if ($updates === []) {
                 throw new BusinessException('订单没有可发放的配额');
             }
-            if ($this->db->exec('UPDATE pre_user SET ' . implode(',', $updates) . ' WHERE uid=:uid', $params) === false) {
+            if ($this->db->exec('UPDATE kd_user SET ' . implode(',', $updates) . ' WHERE uid=:uid', $params) === false) {
                 throw new BusinessException('配额发放失败');
             }
             if ($this->db->exec(
-                'UPDATE pre_shop_order SET status=:status,reviewed_by=:reviewed_by,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id',
+                'UPDATE kd_shop_order SET status=:status,reviewed_by=:reviewed_by,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id',
                 [':status' => OrderStatus::PAID->value, ':reviewed_by' => '钱包支付', ':id' => $order->id]
             ) === false) {
                 throw new BusinessException('订单状态更新失败');
@@ -160,7 +260,7 @@ final class OrderService
         }
 
         try {
-            $row = $this->db->getRow('SELECT * FROM pre_shop_order WHERE id=:id FOR UPDATE', [':id' => $orderId]);
+            $row = $this->db->getRow('SELECT * FROM kd_shop_order WHERE id=:id FOR UPDATE', [':id' => $orderId]);
             if (!is_array($row)) {
                 throw new BusinessException('订单不存在');
             }
@@ -169,7 +269,7 @@ final class OrderService
                 throw new BusinessException('订单当前不能审核');
             }
 
-            $userRow = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid FOR UPDATE', [':uid' => $order->uid]);
+            $userRow = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid FOR UPDATE', [':uid' => $order->uid]);
             if (!is_array($userRow)) {
                 throw new BusinessException('用户不存在');
             }
@@ -178,11 +278,11 @@ final class OrderService
             if ($updates === []) {
                 throw new BusinessException('订单没有可发放的配额');
             }
-            if ($this->db->exec('UPDATE pre_user SET ' . implode(',', $updates) . ' WHERE uid=:uid', $params) === false) {
+            if ($this->db->exec('UPDATE kd_user SET ' . implode(',', $updates) . ' WHERE uid=:uid', $params) === false) {
                 throw new BusinessException('配额发放失败');
             }
 
-            $affected = $this->db->execAffected('UPDATE pre_shop_order SET status=:paid,reviewed_by=:reviewed_by,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id AND status IN (:pending_payment,:pending_review)',
+            $affected = $this->db->execAffected('UPDATE kd_shop_order SET status=:paid,reviewed_by=:reviewed_by,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id AND status IN (:pending_payment,:pending_review)',
                 [
                     ':paid' => OrderStatus::PAID->value,
                     ':reviewed_by' => $reviewer,
@@ -218,13 +318,13 @@ final class OrderService
             return OperationResult::failed('请填写不通过原因');
         }
 
-        $row = $this->db->getRow('SELECT * FROM pre_shop_order WHERE id=:id LIMIT 1', [':id' => $orderId]);
+        $row = $this->db->getRow('SELECT * FROM kd_shop_order WHERE id=:id LIMIT 1', [':id' => $orderId]);
         $order = is_array($row) ? ShopOrderRecord::fromRow($row) : null;
         if ($order === null || $order->status !== OrderStatus::PENDING_REVIEW) {
             return OperationResult::failed('订单当前不能拒绝');
         }
 
-        $affected = $this->db->execAffected('UPDATE pre_shop_order SET status=:rejected,reject_reason=:reason,reviewed_by=:reviewed_by,reviewed_at=NOW() WHERE id=:id AND status=:pending_review',
+        $affected = $this->db->execAffected('UPDATE kd_shop_order SET status=:rejected,reject_reason=:reason,reviewed_by=:reviewed_by,reviewed_at=NOW() WHERE id=:id AND status=:pending_review',
             [
                 ':rejected' => OrderStatus::REJECTED->value,
                 ':reason' => $reason,
@@ -256,7 +356,7 @@ final class OrderService
         if ($api === '' || $pid === '' || $key === '') {
             return false;
         }
-        $base = ShopFormatter::baseUrl();
+        $base = ShopFormatter::baseUrl($this->siteUrl);
         $params = [
             'pid' => $pid,
             'type' => $order->paymentMethod,

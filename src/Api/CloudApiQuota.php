@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Billing\CardService;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FileLifecycle;
-use RainbowDrive\User\QuotaService;
+use KnotholeDisk\Billing\CardService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FileLifecycle;
+use KnotholeDisk\User\QuotaService;
 
 final class CloudApiQuota
 {
@@ -58,16 +58,18 @@ final class CloudApiQuota
     public function statsSummary(): array
     {
         $resource = $this->info();
-        $fileCount = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_file WHERE uid=:uid AND lifecycle_status=:active', [':uid' => $this->uid, ':active' => FileLifecycle::ACTIVE->value]));
-        $todayUploads = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_file WHERE uid=:uid AND lifecycle_status=:active AND addtime>=:today', [':uid' => $this->uid, ':active' => FileLifecycle::ACTIVE->value, ':today' => date('Y-m-d 00:00:00')]));
-        $totalDownloads = intval($this->db->getColumn('SELECT COALESCE(SUM(count),0) FROM pre_file WHERE uid=:uid AND lifecycle_status=:active', [':uid' => $this->uid, ':active' => FileLifecycle::ACTIVE->value]));
-        $folderCount = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_folder WHERE uid=:uid', [':uid' => $this->uid]));
+        $fileRow = $this->db->getRow(
+            'SELECT COUNT(*) AS total_count, COALESCE(SUM(CASE WHEN addtime>=:today THEN 1 ELSE 0 END), 0) AS today_uploads, COALESCE(SUM(count), 0) AS total_downloads FROM kd_file WHERE uid=:uid AND lifecycle_status=:active',
+            [':today' => date('Y-m-d 00:00:00'), ':uid' => $this->uid, ':active' => FileLifecycle::ACTIVE->value]
+        );
+        $files = is_array($fileRow) ? $fileRow : [];
+        $folderCount = intval($this->db->getColumn('SELECT COUNT(*) FROM kd_folder WHERE uid=:uid', [':uid' => $this->uid]));
         return [
             'resource' => $resource,
             'files' => [
-                'total_count' => $fileCount,
-                'today_uploads' => $todayUploads,
-                'total_downloads' => $totalDownloads,
+                'total_count' => intval($files['total_count'] ?? 0),
+                'today_uploads' => intval($files['today_uploads'] ?? 0),
+                'total_downloads' => intval($files['total_downloads'] ?? 0),
             ],
             'folders' => [
                 'total_count' => $folderCount,
@@ -78,7 +80,7 @@ final class CloudApiQuota
     public function diskUsage(): array
     {
         $resource = $this->info();
-        $rows = $this->db->getAll('SELECT type, COUNT(*) AS cnt, COALESCE(SUM(size),0) AS total_size FROM pre_file WHERE uid=:uid AND lifecycle_status=:active GROUP BY type ORDER BY total_size DESC', [':uid' => $this->uid, ':active' => FileLifecycle::ACTIVE->value]);
+        $rows = $this->db->getAll('SELECT type, COUNT(*) AS cnt, COALESCE(SUM(size),0) AS total_size FROM kd_file WHERE uid=:uid AND lifecycle_status=:active GROUP BY type ORDER BY total_size DESC', [':uid' => $this->uid, ':active' => FileLifecycle::ACTIVE->value]);
         $byType = [];
         foreach ((array) $rows as $row) {
             $byType[] = [
@@ -103,8 +105,8 @@ final class CloudApiQuota
         [$page, $limit, $offset] = $params->pagination(20, 100);
         $days = max(1, min(90, $params->int('days', 7)));
         $since = date('Y-m-d H:i:s', time() - $days * 86400);
-        $total = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_traffic_log WHERE owner_uid=:uid AND created_at>=:since', [':uid' => $this->uid, ':since' => $since]));
-        $rows = $this->db->getAll("SELECT * FROM pre_traffic_log WHERE owner_uid=:uid AND created_at>=:since ORDER BY id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid, ':since' => $since]);
+        $total = intval($this->db->getColumn('SELECT COUNT(*) FROM kd_traffic_log WHERE owner_uid=:uid AND created_at>=:since', [':uid' => $this->uid, ':since' => $since]));
+        $rows = $this->db->getAll("SELECT * FROM kd_traffic_log WHERE owner_uid=:uid AND created_at>=:since ORDER BY id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid, ':since' => $since]);
         $list = [];
         foreach ((array) $rows as $row) {
             $list[] = [
@@ -149,8 +151,8 @@ final class CloudApiQuota
     public function redeemHistory(ApiInput $params): array
     {
         [$page, $limit, $offset] = $params->pagination(20, 100);
-        $total = intval($this->db->getColumn('SELECT COUNT(*) FROM pre_card WHERE used_uid=:uid AND status=1', [':uid' => $this->uid]));
-        $rows = $this->db->getAll("SELECT * FROM pre_card WHERE used_uid=:uid AND status=1 ORDER BY used_time DESC, id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid]);
+        $total = intval($this->db->getColumn('SELECT COUNT(*) FROM kd_card WHERE used_uid=:uid AND status=1', [':uid' => $this->uid]));
+        $rows = $this->db->getAll("SELECT * FROM kd_card WHERE used_uid=:uid AND status=1 ORDER BY used_time DESC, id DESC LIMIT {$offset},{$limit}", [':uid' => $this->uid]);
         $list = [];
         foreach ((array) $rows as $row) {
             $list[] = [

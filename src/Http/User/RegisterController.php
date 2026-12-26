@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\Input\EmailCodeRequestInput;
-use RainbowDrive\User\Input\UserRegisterInput;
-use RainbowDrive\User\Input\UsernameCheckInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\Input\EmailCodeRequestInput;
+use KnotholeDisk\User\Input\UserRegisterInput;
+use KnotholeDisk\User\Input\UsernameCheckInput;
 
 final class RegisterController extends Controller
 {
@@ -26,18 +26,27 @@ final class RegisterController extends Controller
         }
         $service = $this->ctx->services()->user()->userRegistration();
         if ($request->hasPost('check_username')) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                return Response::json(['available' => false], 403);
+            }
             return Response::json($service->checkUsername(UsernameCheckInput::fromRequest($request)));
         }
         if ($request->isPost() && $request->postString('action') === 'send_code') {
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                return Response::json(['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'], 403);
+            }
             return Response::json($service->sendCode(EmailCodeRequestInput::fromRequest($request)));
         }
         if ($request->isPost()) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                return Response::json(['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'], 403);
+            }
             return Response::json($service->register(UserRegisterInput::fromRequest($request)));
         }
         $siteTitleRaw = (string) ($conf['title'] ?? '树洞网盘');
-        return Response::html(View::htmlPage('user/register', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/register', [
             'title' => '用户注册 - ' . $siteTitleRaw,
-            'csrfToken' => Security::csrfToken(),
+            'csrfToken' => $this->ctx->csrf()->token(),
             'emailEnabled' => $service->emailEnabled(),
             'verifyConfig' => Security::humanVerifyClientConfig(),
             'pageCss' => ['auth-split.css', 'verify.css'],

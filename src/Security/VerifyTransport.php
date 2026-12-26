@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Security;
+namespace KnotholeDisk\Security;
 
 final class VerifyTransport
 {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage\Client;
+namespace KnotholeDisk\Storage\Client;
 
 use Obs\Internal\Common\Model;
 use Obs\ObsClient;

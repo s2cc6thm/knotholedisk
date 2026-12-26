@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Billing;
+namespace KnotholeDisk\Billing;
 
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\User\Upload\UploadedFile;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\User\Upload\UploadedFile;
 
 final class WithdrawQrService
 {

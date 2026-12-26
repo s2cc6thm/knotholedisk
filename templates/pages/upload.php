@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Core\Auth;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Core\Auth;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $csrfToken = (string) ($data['csrfToken'] ?? '');

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin\Input;
+namespace KnotholeDisk\Admin\Input;
 
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Request;
 
 final class AdminSettingsInput
 {

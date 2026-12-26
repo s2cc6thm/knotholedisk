@@ -1,4 +1,4 @@
-/* 管理后台系统设置页面样式 */
+
 .announcement-list {
   width: 100%;
 }
@@ -856,4 +856,17 @@
   .ip-settings-actions .btn {
     width: 100%;
   }
+}
+
+.reset-issues-heading {
+  margin: 0 0 8px;
+}
+
+.reset-issues-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.reset-clear-heading {
+  margin: 0;
 }

@@ -1,4 +1,4 @@
-/* 文件夹分享密码验证与列表页面样式 */
+
 .pwd-body {
   display: flex;
   align-items: center;
@@ -145,7 +145,6 @@
   }
 }
 
-/* 文件夹分享页密码验证与列表补充样式 */
 .folder-pwd-wrap {
   display: flex;
   align-items: center;
@@ -479,8 +478,6 @@
   margin: 0;
 }
 
-
-/* 文件夹分享页移动端响应式适配样式 */
 @media (max-width: 639.98px) {
   .folder-share-page .folder-container {
     padding: 0 16px;

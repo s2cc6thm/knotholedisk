@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Message;
+namespace KnotholeDisk\Message;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class MessageThreadRepository
 {
+    private const MAX_DEPTH = 50;
+
     public function __construct(
         private ConnectionInterface $db,
         private array $conf = []
@@ -18,13 +20,13 @@ final class MessageThreadRepository
     {
         $root = $message;
         $visited = [];
-        while ($root->replyTo !== null && count($visited) < 50) {
+        while ($root->replyTo !== null && count($visited) < self::MAX_DEPTH) {
             $parentId = $root->replyTo;
             if (isset($visited[$parentId])) {
                 break;
             }
             $visited[$parentId] = true;
-            $parentRow = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $parentId]);
+            $parentRow = $this->db->getRow('SELECT * FROM kd_user_message WHERE id=:id LIMIT 1', [':id' => $parentId]);
             if (!is_array($parentRow)) {
                 break;
             }
@@ -38,50 +40,34 @@ final class MessageThreadRepository
         if ($messageId <= 0) {
             return null;
         }
-        $row = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $messageId]);
+        $row = $this->db->getRow('SELECT * FROM kd_user_message WHERE id=:id LIMIT 1', [':id' => $messageId]);
         return is_array($row) ? $this->findMessageRoot(MessageRecord::fromRow($row)) : null;
     }
 
     public function collectMessageThread(int $rootId, int $uid, bool $includeDeleted = false): MessageThread
     {
-        $row = $this->db->getRow('SELECT * FROM pre_user_message WHERE id=:id LIMIT 1', [':id' => $rootId]);
+        if ($rootId <= 0) {
+            return MessageThread::empty();
+        }
+        $row = $this->db->getRow('SELECT * FROM kd_user_message WHERE id=:id LIMIT 1', [':id' => $rootId]);
         if (!is_array($row)) {
             return MessageThread::empty();
         }
         $root = MessageRecord::fromRow($row);
-        if (!MessageFormatter::messageBelongsToUser($root, $uid)) {
-            return MessageThread::empty();
-        }
-        if (!$includeDeleted && $root->isDeleted) {
-            return MessageThread::empty();
-        }
-        $thread = [$root];
-        $visited = [$rootId => true];
-        $frontier = [$rootId];
-        for ($depth = 0; $depth < 50 && $frontier; $depth++) {
-            $next = [];
-            foreach ($frontier as $parentId) {
-                $children = $this->db->getAll('SELECT * FROM pre_user_message WHERE reply_to=:id ORDER BY id ASC', [':id' => $parentId]);
-                foreach ((array) $children as $childRow) {
-                    if (!is_array($childRow)) {
-                        continue;
-                    }
-                    $child = MessageRecord::fromRow($childRow);
-                    $childId = $child->id;
-                    if (isset($visited[$childId]) || !MessageFormatter::messageBelongsToUser($child, $uid)) {
-                        continue;
-                    }
-                    $visited[$childId] = true;
-                    if ($includeDeleted || !$child->isDeleted) {
-                        $thread[] = $child;
-                    }
-                    $next[] = $childId;
-                }
+        $threads = $this->collectThreadsForRoots([$rootId => $uid], $includeDeleted, [$rootId => $root]);
+        return $threads[$rootId] ?? MessageThread::empty();
+    }
+
+    public function collectMessageThreadsBatch(array $rootIds, int $uid, bool $includeDeleted = false): array
+    {
+        $owners = [];
+        foreach ($rootIds as $rootId) {
+            $value = intval($rootId);
+            if ($value > 0) {
+                $owners[$value] = $uid;
             }
-            $frontier = $next;
         }
-        usort($thread, static fn (MessageRecord $a, MessageRecord $b): int => $a->id <=> $b->id);
-        return MessageThread::fromRecords($thread);
+        return $this->collectThreadsForRoots($owners, $includeDeleted);
     }
 
     public function getThreadForUser(int $messageId, int $uid, bool $includeDeleted = false): MessageThreadLookup
@@ -117,29 +103,47 @@ final class MessageThreadRepository
         }
         return MessageDeleteResult::succeeded($root->id);
     }
+
     public function userConversations(int $uid): array
     {
         if ($uid <= 0) {
             return [];
         }
         $rows = $this->db->getAll(
-            'SELECT * FROM pre_user_message WHERE is_deleted=:active AND (recipient_uid=:uid OR (sender_role=:user_role AND sender_uid=:uid_sender)) ORDER BY id DESC LIMIT 500',
+            'SELECT * FROM kd_user_message WHERE is_deleted=:active AND (recipient_uid=:uid OR (sender_role=:user_role AND sender_uid=:uid_sender)) ORDER BY id DESC LIMIT 500',
             [':active' => MessageState::ACTIVE, ':uid' => $uid, ':user_role' => MessageRole::USER->value, ':uid_sender' => $uid]
         );
-        $rootIds = [];
-        foreach ((array) $rows as $row) {
+        $messages = [];
+        $seedIds = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
             if (!is_array($row)) {
                 continue;
             }
-            $root = $this->findMessageRoot(MessageRecord::fromRow($row));
-            if (!$root->isDeleted && MessageFormatter::messageBelongsToUser($root, $uid)) {
-                $rootIds[$root->id] = true;
+            $record = MessageRecord::fromRow($row);
+            if ($record->id <= 0) {
+                continue;
             }
+            $messages[$record->id] = $record;
+            $seedIds[$record->id] = true;
         }
+        $roots = $this->resolveRootsForIds($messages, array_keys($seedIds));
+        $rootOwners = [];
+        foreach (array_keys($seedIds) as $seedId) {
+            $rootId = $roots[$seedId] ?? null;
+            if ($rootId === null) {
+                continue;
+            }
+            $root = $messages[$rootId] ?? null;
+            if ($root === null || $root->isDeleted || !MessageFormatter::messageBelongsToUser($root, $uid)) {
+                continue;
+            }
+            $rootOwners[$rootId] = $uid;
+        }
+        $threads = $this->collectThreadsForRoots($rootOwners, false, $messages);
         $adminAvatar = MessageFormatter::avatarInfo($this->conf);
         $conversations = [];
-        foreach (array_keys($rootIds) as $rootId) {
-            $thread = $this->collectMessageThread($rootId, $uid, false);
+        foreach (array_keys($rootOwners) as $rootId) {
+            $thread = $threads[$rootId] ?? MessageThread::empty();
             if (!$thread->isEmpty()) {
                 $conversations[] = MessageFormatter::formatUserConversation($rootId, $thread, $uid, $adminAvatar);
             }
@@ -147,36 +151,53 @@ final class MessageThreadRepository
         usort($conversations, static fn (UserConversationRecord $a, UserConversationRecord $b): int => $b->latestId <=> $a->latestId);
         return $conversations;
     }
+
     public function adminConversations(): array
     {
         $messages = $this->db->getAll(
-            'SELECT m.*, u.username, u.nickname, u.faceimg FROM pre_user_message m LEFT JOIN pre_user u ON u.uid = IF(m.sender_role=:user_role, m.sender_uid, m.recipient_uid) WHERE m.recipient_role=:admin_role AND m.is_deleted=:active ORDER BY m.id DESC LIMIT 500',
+            'SELECT m.*, u.username, u.nickname, u.faceimg FROM kd_user_message m LEFT JOIN kd_user u ON u.uid = IF(m.sender_role=:user_role, m.sender_uid, m.recipient_uid) WHERE m.recipient_role=:admin_role AND m.is_deleted=:active ORDER BY m.id DESC LIMIT 500',
             [':user_role' => MessageRole::USER->value, ':admin_role' => MessageRole::ADMIN->value, ':active' => MessageState::ACTIVE]
         );
-        $rootUsers = [];
-        $rootUids = [];
-        foreach ((array) $messages as $messageRow) {
+        $records = [];
+        $seedIds = [];
+        foreach (is_array($messages) ? $messages : [] as $messageRow) {
             if (!is_array($messageRow)) {
                 continue;
             }
-            $message = MessageRecord::fromRow($messageRow);
-            $root = $this->resolveMessageRoot($message->id);
-            if ($root === null || $root->isDeleted) {
+            $record = MessageRecord::fromRow($messageRow);
+            if ($record->id <= 0) {
+                continue;
+            }
+            $records[$record->id] = $record;
+            $seedIds[$record->id] = true;
+        }
+        $roots = $this->resolveRootsForIds($records, array_keys($seedIds));
+        $rootUsers = [];
+        $rootUids = [];
+        foreach (array_keys($seedIds) as $seedId) {
+            $rootId = $roots[$seedId] ?? null;
+            if ($rootId === null) {
+                continue;
+            }
+            $root = $records[$rootId] ?? null;
+            $message = $records[$seedId] ?? null;
+            if ($root === null || $message === null || $root->isDeleted) {
                 continue;
             }
             $userId = $root->senderRole === MessageRole::USER ? $root->senderUid : $root->recipientUid;
             if ($userId <= 0 || !MessageFormatter::messageBelongsToUser($root, $userId)) {
                 continue;
             }
-            if (!isset($rootUsers[$root->id])) {
-                $rootUsers[$root->id] = $message;
-                $rootUids[$root->id] = $userId;
+            if (!isset($rootUsers[$rootId])) {
+                $rootUsers[$rootId] = $message;
+                $rootUids[$rootId] = $userId;
             }
         }
+        $threads = $this->collectThreadsForRoots($rootUids, false, $records);
         $conversations = [];
         foreach ($rootUsers as $rootId => $userMessage) {
             $userId = $rootUids[$rootId];
-            $thread = $this->collectMessageThread($rootId, $userId, false);
+            $thread = $threads[$rootId] ?? MessageThread::empty();
             if (!$thread->isEmpty() && $thread->hasRecipientRole(MessageRole::ADMIN)) {
                 $userMeta = new MessageUser(
                     $userId,
@@ -222,37 +243,63 @@ final class MessageThreadRepository
 
     public function normalizeMessageThreads(): void
     {
-        $rows = $this->db->getAll('SELECT * FROM pre_user_message WHERE is_deleted=:deleted', [':deleted' => MessageState::DELETED]);
-        if (!$rows) {
+        $rows = $this->db->getAll('SELECT * FROM kd_user_message WHERE is_deleted=:deleted', [':deleted' => MessageState::DELETED]);
+        if (!is_array($rows) || $rows === []) {
             return;
         }
-        $roots = [];
+        $messages = [];
+        $seedIds = [];
         foreach ($rows as $row) {
-            $root = $this->findMessageRoot(MessageRecord::fromRow($row));
-            $roots[$root->id] = true;
-        }
-        foreach (array_keys($roots) as $rootId) {
-            $visited = [$rootId => true];
-            $queue = [$rootId];
-            $ids = [];
-            while ($queue) {
-                $current = array_shift($queue);
-                $ids[] = intval($current);
-                $children = $this->db->getAll('SELECT id FROM pre_user_message WHERE reply_to=:id', [':id' => $current]);
-                foreach ((array) $children as $child) {
-                    if (!is_array($child)) {
-                        continue;
-                    }
-                    $childId = intval($child['id'] ?? 0);
-                    if ($childId > 0 && !isset($visited[$childId])) {
-                        $visited[$childId] = true;
-                        $queue[] = $childId;
-                    }
-                }
+            if (!is_array($row)) {
+                continue;
             }
-            $this->markMessagesDeleted($ids);
+            $record = MessageRecord::fromRow($row);
+            if ($record->id <= 0) {
+                continue;
+            }
+            $messages[$record->id] = $record;
+            $seedIds[$record->id] = true;
         }
+        $roots = $this->resolveRootsForIds($messages, array_keys($seedIds));
+        $rootIds = [];
+        foreach ($roots as $rootId) {
+            if ($rootId > 0) {
+                $rootIds[$rootId] = $rootId;
+            }
+        }
+        if ($rootIds === []) {
+            return;
+        }
+        $frontierRoots = $rootIds;
+        $visited = $rootIds;
+        $allIds = $rootIds;
+        for ($depth = 0; $depth < self::MAX_DEPTH && $frontierRoots !== []; $depth++) {
+            $clean = $this->cleanIds(array_keys($frontierRoots));
+            if ($clean === []) {
+                break;
+            }
+            [$in, $params] = $this->buildIdParams($clean);
+            $children = $this->db->getAll('SELECT id,reply_to FROM kd_user_message WHERE reply_to IN (' . $in . ') ORDER BY id ASC', $params);
+            $next = [];
+            foreach (is_array($children) ? $children : [] as $child) {
+                if (!is_array($child)) {
+                    continue;
+                }
+                $childId = intval($child['id'] ?? 0);
+                $parentId = intval($child['reply_to'] ?? 0);
+                if ($childId <= 0 || !isset($frontierRoots[$parentId]) || isset($visited[$childId])) {
+                    continue;
+                }
+                $rootId = $frontierRoots[$parentId];
+                $visited[$childId] = $rootId;
+                $allIds[$childId] = $rootId;
+                $next[$childId] = $rootId;
+            }
+            $frontierRoots = $next;
+        }
+        $this->markMessagesDeleted(array_keys($allIds));
     }
+
     public function markAsRead(array $ids): int
     {
         $clean = $this->cleanIds($ids);
@@ -260,8 +307,210 @@ final class MessageThreadRepository
             return 0;
         }
         [$in, $params] = $this->buildIdParams($clean);
-        $ok = $this->db->exec('UPDATE pre_user_message SET is_read=' . MessageState::READ . ' WHERE id IN (' . $in . ')', $params);
+        $ok = $this->db->exec('UPDATE kd_user_message SET is_read=' . MessageState::READ . ' WHERE id IN (' . $in . ')', $params);
         return $ok === false ? 0 : count($clean);
+    }
+
+    private function collectThreadsForRoots(array $rootOwners, bool $includeDeleted, array $preloaded = []): array
+    {
+        if ($rootOwners === []) {
+            return [];
+        }
+        $messages = $preloaded;
+        $missingRoots = [];
+        foreach (array_keys($rootOwners) as $rootId) {
+            if (!isset($messages[$rootId])) {
+                $missingRoots[$rootId] = true;
+            }
+        }
+        if ($missingRoots !== []) {
+            $fetched = $this->fetchMessagesByIds(array_keys($missingRoots));
+            foreach ($fetched as $id => $record) {
+                if (!isset($messages[$id])) {
+                    $messages[$id] = $record;
+                }
+            }
+        }
+        $threads = [];
+        foreach ($rootOwners as $rootId => $ownerUid) {
+            $root = $messages[$rootId] ?? null;
+            if ($root === null || !MessageFormatter::messageBelongsToUser($root, $ownerUid)) {
+                continue;
+            }
+            if (!$includeDeleted && $root->isDeleted) {
+                continue;
+            }
+            $threads[$rootId] = [$root];
+        }
+        if ($threads === []) {
+            return [];
+        }
+        $frontier = [];
+        $visited = [];
+        foreach (array_keys($threads) as $rootId) {
+            $frontier[$rootId] = [$rootId];
+            $visited[$rootId][$rootId] = true;
+        }
+        for ($depth = 0; $depth < self::MAX_DEPTH && $frontier !== []; $depth++) {
+            $children = $this->fetchChildrenByParentIds(array_keys($frontier));
+            $next = [];
+            foreach ($children as $child) {
+                $parentId = $child->replyTo;
+                $childId = $child->id;
+                if ($parentId === null || $childId <= 0 || !isset($frontier[$parentId])) {
+                    continue;
+                }
+                foreach ($frontier[$parentId] as $rootId) {
+                    if (isset($visited[$rootId][$childId])) {
+                        continue;
+                    }
+                    $ownerUid = $rootOwners[$rootId];
+                    if (!MessageFormatter::messageBelongsToUser($child, $ownerUid)) {
+                        continue;
+                    }
+                    $visited[$rootId][$childId] = true;
+                    if ($includeDeleted || !$child->isDeleted) {
+                        $threads[$rootId][] = $child;
+                    }
+                    $next[$childId][] = $rootId;
+                }
+            }
+            $frontier = $next;
+        }
+        $result = [];
+        foreach ($threads as $rootId => $records) {
+            usort($records, static fn (MessageRecord $a, MessageRecord $b): int => $a->id <=> $b->id);
+            $result[$rootId] = MessageThread::fromRecords($records);
+        }
+        return $result;
+    }
+
+    private function resolveRootsForIds(array &$messages, array $seedIds): array
+    {
+        $rootCache = [];
+        $missingKnown = [];
+        $roots = [];
+        $pending = [];
+        foreach ($seedIds as $seedId) {
+            $value = intval($seedId);
+            if ($value > 0 && isset($messages[$value])) {
+                $pending[$value] = true;
+            }
+        }
+        while ($pending !== []) {
+            $missing = [];
+            foreach (array_keys($pending) as $seedId) {
+                if (isset($rootCache[$seedId])) {
+                    $roots[$seedId] = $rootCache[$seedId];
+                    unset($pending[$seedId]);
+                    continue;
+                }
+                $rootId = $this->resolveRootIdInMemory($seedId, $messages, $rootCache, $missing, $missingKnown);
+                if ($rootId !== null) {
+                    $roots[$seedId] = $rootId;
+                    unset($pending[$seedId]);
+                }
+            }
+            if ($pending === [] || $missing === []) {
+                break;
+            }
+            $missingIds = array_keys($missing);
+            $fetched = $this->fetchMessagesByIds($missingIds);
+            foreach ($fetched as $id => $record) {
+                $messages[$id] = $record;
+            }
+            foreach ($missingIds as $id) {
+                if (!isset($messages[$id])) {
+                    $missingKnown[$id] = true;
+                }
+            }
+        }
+        foreach (array_keys($pending) as $seedId) {
+            if (isset($rootCache[$seedId])) {
+                $roots[$seedId] = $rootCache[$seedId];
+            }
+        }
+        return $roots;
+    }
+
+    private function resolveRootIdInMemory(int $id, array $messages, array &$rootCache, array &$missing, array $missingKnown): ?int
+    {
+        $path = [];
+        $visited = [];
+        $current = $id;
+        while (true) {
+            if (isset($rootCache[$current])) {
+                $root = $rootCache[$current];
+                break;
+            }
+            if (!isset($messages[$current])) {
+                $missing[$current] = true;
+                return null;
+            }
+            $path[] = $current;
+            $reply = $messages[$current]->replyTo;
+            if ($reply === null || $reply <= 0) {
+                $root = $current;
+                break;
+            }
+            if (isset($visited[$reply]) || count($visited) >= self::MAX_DEPTH) {
+                $root = $current;
+                break;
+            }
+            $visited[$reply] = true;
+            if (isset($missingKnown[$reply])) {
+                $root = $current;
+                break;
+            }
+            if (!isset($messages[$reply])) {
+                $missing[$reply] = true;
+                return null;
+            }
+            $current = $reply;
+        }
+        foreach ($path as $pathId) {
+            $rootCache[$pathId] = $root;
+        }
+        return $root;
+    }
+
+    private function fetchMessagesByIds(array $ids): array
+    {
+        $clean = $this->cleanIds($ids);
+        if ($clean === []) {
+            return [];
+        }
+        [$in, $params] = $this->buildIdParams($clean);
+        $rows = $this->db->getAll('SELECT * FROM kd_user_message WHERE id IN (' . $in . ') ORDER BY id ASC', $params);
+        $records = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $record = MessageRecord::fromRow($row);
+            if ($record->id > 0) {
+                $records[$record->id] = $record;
+            }
+        }
+        return $records;
+    }
+
+    private function fetchChildrenByParentIds(array $parentIds): array
+    {
+        $clean = $this->cleanIds($parentIds);
+        if ($clean === []) {
+            return [];
+        }
+        [$in, $params] = $this->buildIdParams($clean);
+        $rows = $this->db->getAll('SELECT * FROM kd_user_message WHERE reply_to IN (' . $in . ') ORDER BY id ASC', $params);
+        $children = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $children[] = MessageRecord::fromRow($row);
+        }
+        return $children;
     }
 
     private function resolveAdminThreadContext(int $messageId): ?MessageThreadLookup
@@ -280,6 +529,7 @@ final class MessageThreadRepository
         }
         return MessageThreadLookup::found($root, $all, $userId);
     }
+
     private function markMessagesDeleted(array $ids): bool
     {
         $clean = $this->cleanIds($ids);
@@ -287,8 +537,9 @@ final class MessageThreadRepository
             return true;
         }
         [$in, $params] = $this->buildIdParams($clean);
-        return $this->db->exec('UPDATE pre_user_message SET is_deleted=' . MessageState::DELETED . ' WHERE id IN (' . $in . ')', $params) !== false;
+        return $this->db->exec('UPDATE kd_user_message SET is_deleted=' . MessageState::DELETED . ' WHERE id IN (' . $in . ')', $params) !== false;
     }
+
     private function cleanIds(array $ids): array
     {
         $clean = [];
@@ -300,6 +551,7 @@ final class MessageThreadRepository
         }
         return array_values($clean);
     }
+
     private function buildIdParams(array $ids): array
     {
         $placeholders = [];

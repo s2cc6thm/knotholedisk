@@ -1,4 +1,4 @@
-/* 网站首页主内容区与功能展示样式 */
+
 body.is-home #cb-main {
   display: flex;
   flex-direction: column;
@@ -282,7 +282,6 @@ body.is-home .cb-hero-bubbles {
   }
 }
 
-/* 网站首页首屏 Hero 装饰气泡定位样式 */
 .cb-bubble-pos-1 {
   top: 20%;
   left: 10%;

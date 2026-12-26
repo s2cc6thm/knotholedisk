@@ -2,15 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminWithdrawalReviewInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminWithdrawalReviewInput;
+use KnotholeDisk\Admin\Presenter\AdminOrderPresenter;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class WithdrawalsController extends Controller
 {
@@ -53,21 +54,21 @@ final class WithdrawalsController extends Controller
         }
         $flash = '';
         if ($request->isPost()) {
-            if (!Http::checkRefererHost()) {
-                $flash = '请求来源无效，请刷新页面后重试。';
-            } elseif (!Security::csrfVerify()) {
-                $flash = '请求已失效，请刷新页面后重试';
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                $flash = '请求验证失败，请刷新页面后重试';
             } else {
                 $flash = $service->handlePost(AdminWithdrawalReviewInput::fromRequest($request), (string) ($conf['admin_user'] ?? ''));
             }
         }
-        return Response::html(View::htmlAdmin('admin/pages/withdrawals', [
+        $status = $request->queryString('status');
+        $view = (new AdminOrderPresenter())->presentWithdrawals($status, $service->list($status));
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/withdrawals', [
             'title' => '提现审核',
             'pageCss' => ['admin-pages/common.css'],
             'flash' => $flash,
-            'csrf' => Security::csrfToken(),
-            'status' => $request->queryString('status'),
-            'list' => $service->list($request->queryString('status')),
+            'csrf' => $this->ctx->csrf()->token(),
+            'filters' => $view->filters,
+            'list' => $view->rows,
         ]));
     }
 }

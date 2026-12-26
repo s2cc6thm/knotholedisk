@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Input;
+namespace KnotholeDisk\Http\Input;
 
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Request;
 
 trait RequestValues
 {
@@ -44,24 +44,11 @@ trait RequestValues
         return is_scalar($value) ? (int) $value : $default;
     }
 
-    private static function csrfToken(Request $request): string
-    {
-        $token = $request->post('csrf_token');
-        if (is_scalar($token) && (string) $token !== '') {
-            return (string) $token;
-        }
-        return $request->header('X-CSRF-Token');
-    }
-
     private static function humanVerifyPayload(Request $request): string
     {
         $payload = $request->post('verify_payload');
         if (is_scalar($payload) && (string) $payload !== '') {
             return (string) $payload;
-        }
-        $token = $request->post('turnstile_token');
-        if (is_scalar($token) && (string) $token !== '') {
-            return (string) $token;
         }
         return '';
     }

@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
 use InvalidArgumentException;
 use Throwable;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRepository;
 
 final class DriveFileBatchService
 {

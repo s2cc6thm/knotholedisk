@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\File\FileViewType;
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\View;
+use KnotholeDisk\File\FileViewType;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $title = (string) ($data['title'] ?? '文件预览');

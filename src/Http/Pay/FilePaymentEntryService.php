@@ -2,26 +2,28 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Pay;
+namespace KnotholeDisk\Http\Pay;
 
-use RainbowDrive\Billing\FilePaymentService;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\Http\Pay\Input\PaymentFileCreateInput;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
+use KnotholeDisk\Billing\FilePaymentService;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Billing\FilePaymentRepository;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\Http\Pay\Input\PaymentFileCreateInput;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\StatusPage;
 
 final class FilePaymentEntryService
 {
     public function __construct(
         private ConnectionInterface $db,
-        private array $conf
+        private array $conf,
+        private string $siteUrl,
+        private SessionStoreInterface $session
     ) {
     }
 
@@ -29,20 +31,9 @@ final class FilePaymentEntryService
     {
         $labels = ShopFormatter::paymentLabels();
         $shop = new ShopHelper($this->db, $this->conf);
-        if (!Http::checkRefererHost() || !Security::csrfVerify($input->csrfToken)) {
-            return StatusPage::response([
-                'code' => 400,
-                'badge' => '400',
-                'tone' => 'warning',
-                'icon' => 'fa-exclamation-triangle',
-                'title' => '请求无效',
-                'message' => '请返回文件支付页面重新发起支付。',
-            ]);
-        }
-
-        $file = (new FileRepository($this->db))->findByHash($input->hash);
-        $payments = new FilePaymentService($this->db, $this->conf, $isLoggedIn);
-        if ($file === null || !FilePaymentPolicy::isRequired($file)) {
+        $file = (new FileRepository($this->db))->findActiveByHash($input->hash);
+        $payments = new FilePaymentService($this->db, $this->conf, $isLoggedIn, $this->siteUrl, $this->session);
+        if ($file === null || $file->isBlocked() || !FilePaymentPolicy::isRequired($file)) {
             return StatusPage::response([
                 'code' => 404,
                 'badge' => '404',
@@ -111,6 +102,9 @@ final class FilePaymentEntryService
             $order = $payments->createOrder($file, PaymentType::EPAY, $method, $uid);
             $url = $order !== null ? $payments->epayUrl($order) : false;
             if (!is_string($url) || $url === '') {
+                if ($order !== null) {
+                    (new FilePaymentRepository($this->db))->cancelPendingOrder($order->id);
+                }
                 return StatusPage::response([
                     'code' => 503,
                     'badge' => '503',

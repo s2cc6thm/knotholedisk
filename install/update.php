@@ -9,5 +9,5 @@ if (PHP_SAPI !== 'cli') {
 
 $bootOptions = ['install' => true];
 require dirname(__DIR__) . '/bootstrap.php';
-$command = new \RainbowDrive\Install\UpgradeCommand(ROOT, \RainbowDrive\Core\Bootstrap::loadDbConfig());
+$command = new \KnotholeDisk\Install\UpgradeCommand(ROOT, \KnotholeDisk\Core\Bootstrap::loadDbConfig());
 exit($command->run());

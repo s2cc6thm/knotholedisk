@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Mail;
+namespace KnotholeDisk\Mail;
 
 use Throwable;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Http;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Support\Http;
 
 class EmailVerify
 {
@@ -34,7 +34,7 @@ class EmailVerify
         return str_pad((string) random_int(0, 999999), self::CODE_LENGTH, '0', STR_PAD_LEFT);
     }
 
-    public function sendCode(string $email, string $type, int $uid = 0): array
+    public function sendCode(string $email, string $type, int $uid = 0, ?string $clientIp = null): array
     {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['code' => ApiCode::ERROR->value, 'msg' => '邮箱格式不正确'];
@@ -48,33 +48,34 @@ class EmailVerify
             return ['code' => ApiCode::ERROR->value, 'msg' => '无效的验证码类型'];
         }
 
-        $clientIp = Http::realIp();
-        if ($clientIp === '') {
-            $clientIp = '0.0.0.0';
+        $resolvedIp = $clientIp !== null ? trim($clientIp) : Http::realIp();
+        if ($resolvedIp === '') {
+            $resolvedIp = '0.0.0.0';
         }
 
-        if ($this->isSendingTooFrequent($email, $clientIp)) {
-            $remaining = $this->getRemainingTime($email, $clientIp);
+        if ($this->isSendingTooFrequent($email, $resolvedIp)) {
+            $remaining = $this->getRemainingTime($email, $resolvedIp);
             return ['code' => ApiCode::ERROR->value, 'msg' => "发送过于频繁，请{$remaining}秒后再试"];
         }
 
-        if ($this->isDailyLimitReached($email, $clientIp)) {
+        if ($this->isDailyLimitReached($email, $resolvedIp)) {
             return ['code' => ApiCode::ERROR->value, 'msg' => '今日发送次数已达上限，请明天再试'];
         }
 
         $code = $this->generateCode();
         $expireAt = date('Y-m-d H:i:s', time() + self::EXPIRE_TIME);
 
+        $insertedId = 0;
         try {
             $inserted = $this->db->exec(
-                'INSERT INTO pre_email_verify (email, code, type, uid, ip, expire_at, created_at)
+                'INSERT INTO kd_email_verify (email, code, type, uid, ip, expire_at, created_at)
                  VALUES (:email, :code, :type, :uid, :ip, :expire_at, NOW())',
                 [
                     ':email' => $email,
                     ':code' => $code,
                     ':type' => $type,
                     ':uid' => $uid,
-                    ':ip' => $clientIp,
+                    ':ip' => $resolvedIp,
                     ':expire_at' => $expireAt,
                 ]
             );
@@ -82,17 +83,32 @@ class EmailVerify
                 Logger::error('Email verification code insert failed: ' . (string) $this->db->error());
                 return ['code' => ApiCode::ERROR->value, 'msg' => '验证码发送失败，请稍后重试'];
             }
+            $insertedId = intval($this->db->lastInsertId());
 
             $sendResult = $this->emailSender->sendVerifyCode($email, $code, $type);
             if ($sendResult) {
                 return ['code' => ApiCode::OK->value, 'msg' => '验证码已发送，请查收邮件'];
             }
 
+            $this->discardCode($insertedId);
             Logger::error('Email verification send failed: ' . (string) $this->emailSender->getError());
             return ['code' => ApiCode::ERROR->value, 'msg' => '邮件发送失败，请检查邮箱配置后重试'];
         } catch (Throwable $e) {
+            $this->discardCode($insertedId);
             Logger::error('Email verification send error: ' . $e->getMessage());
             return ['code' => ApiCode::ERROR->value, 'msg' => '验证码发送失败，请稍后重试'];
+        }
+    }
+
+    private function discardCode(int $id): void
+    {
+        if ($id <= 0) {
+            return;
+        }
+        try {
+            $this->db->exec('DELETE FROM kd_email_verify WHERE id = :id', [':id' => $id]);
+        } catch (Throwable $e) {
+            Logger::error('Email verification rollback failed: ' . $e->getMessage());
         }
     }
 
@@ -104,7 +120,7 @@ class EmailVerify
 
         try {
             $record = $this->db->getRow(
-                'SELECT * FROM pre_email_verify
+                'SELECT * FROM kd_email_verify
                  WHERE email = :email AND code = :code AND type = :type AND uid = :uid AND is_used = 0
                  ORDER BY id DESC LIMIT 1',
                 [
@@ -125,7 +141,7 @@ class EmailVerify
             }
 
             $updated = $this->db->exec(
-                'UPDATE pre_email_verify SET is_used = 1, used_at = NOW() WHERE id = :id',
+                'UPDATE kd_email_verify SET is_used = 1, used_at = NOW() WHERE id = :id',
                 [':id' => $record['id']]
             );
             if ($updated === false) {
@@ -144,7 +160,7 @@ class EmailVerify
     {
         try {
             $user = $this->db->getRow(
-                'SELECT uid FROM pre_user WHERE email = :email AND uid != :uid LIMIT 1',
+                'SELECT uid FROM kd_user WHERE email = :email AND uid != :uid LIMIT 1',
                 [
                     ':email' => $email,
                     ':uid' => $excludeUid,
@@ -160,7 +176,7 @@ class EmailVerify
     {
         try {
             $count = $this->db->getColumn(
-                'SELECT COUNT(*) FROM pre_user WHERE email = :email LIMIT 1',
+                'SELECT COUNT(*) FROM kd_user WHERE email = :email LIMIT 1',
                 [':email' => $email]
             );
             return (int) $count > 0;
@@ -174,7 +190,7 @@ class EmailVerify
         try {
             $lastSend = $this->db->getRow(
                 sprintf(
-                    'SELECT created_at FROM pre_email_verify
+                    'SELECT created_at FROM kd_email_verify
                      WHERE (email = :email OR ip = :ip)
                      AND created_at > DATE_SUB(NOW(), INTERVAL %d SECOND)
                      ORDER BY id DESC LIMIT 1',
@@ -195,7 +211,7 @@ class EmailVerify
     {
         try {
             $lastSend = $this->db->getRow(
-                'SELECT UNIX_TIMESTAMP(created_at) as send_time FROM pre_email_verify
+                'SELECT UNIX_TIMESTAMP(created_at) as send_time FROM kd_email_verify
                  WHERE (email = :email OR ip = :ip)
                  ORDER BY id DESC LIMIT 1',
                 [
@@ -218,7 +234,7 @@ class EmailVerify
     {
         try {
             $count = $this->db->getColumn(
-                'SELECT COUNT(*) FROM pre_email_verify
+                'SELECT COUNT(*) FROM kd_email_verify
                  WHERE (email = :email OR ip = :ip)
                  AND DATE(created_at) = CURDATE()',
                 [
@@ -237,7 +253,7 @@ class EmailVerify
         try {
             $result = $this->db->execAffected(
                 sprintf(
-                    'DELETE FROM pre_email_verify WHERE expire_at < DATE_SUB(NOW(), INTERVAL %d DAY)',
+                    'DELETE FROM kd_email_verify WHERE expire_at < DATE_SUB(NOW(), INTERVAL %d DAY)',
                     max(0, $days)
                 )
             );

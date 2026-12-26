@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Support;
+namespace KnotholeDisk\Support;
 
 use Throwable;
 use RuntimeException;
-use RainbowDrive\Core\App;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Http\ApplicationContext;
 
 final class View
 {
@@ -51,10 +52,19 @@ final class View
             . self::capture('layout/footer', $shared);
     }
 
+    public static function htmlPageForContext(ApplicationContext $context, string $template, array $data = []): string
+    {
+        return self::htmlPage($template, array_merge(['csrfToken' => $context->csrf()->token()], $data));
+    }
+
     public static function htmlAdmin(string $template, array $data = []): string
     {
         $conf = App::hasDb() ? App::conf() : [];
+        $request = App::hasRequest() ? App::request() : null;
         $shared = array_merge([
+            'currentPage' => $request !== null ? basename($request->scriptName, '.php') : '',
+            'currentMode' => $request !== null ? $request->queryString('mode') : '',
+            'settingsActive' => $request !== null && in_array(basename($request->scriptName, '.php'), ['set', 'set_stor', 'set_email', 'payment', 'recycle_cron', 'operations', 'update'], true) ? 'active' : '',
             'conf' => $conf,
             'pageCss' => [],
             'pageJs' => [],
@@ -68,6 +78,16 @@ final class View
         return self::capture('admin/layout/header', $shared)
             . self::capture($template, $shared)
             . self::capture('admin/layout/footer', $shared);
+    }
+
+    public static function htmlAdminForContext(ApplicationContext $context, string $template, array $data = []): string
+    {
+        return self::htmlAdmin($template, array_merge([
+            'csrfToken' => $context->csrf()->token(),
+            'currentPage' => basename($context->request->scriptName, '.php'),
+            'currentMode' => $context->request->queryString('mode'),
+            'settingsActive' => in_array(basename($context->request->scriptName, '.php'), ['set', 'set_stor', 'set_email', 'payment', 'recycle_cron', 'operations', 'update'], true) ? 'active' : '',
+        ], $data));
     }
 
     public static function toastRedirectResponse(

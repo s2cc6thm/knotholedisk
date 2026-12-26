@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 use InvalidArgumentException;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class FilePasswordService
 {
@@ -31,10 +31,10 @@ final class FilePasswordService
         if ($value === null || $value === '') {
             return null;
         }
-        if (self::isHashed($value) || preg_match('/^[a-f0-9]{32}$/i', $value) === 1) {
+        if (self::isHashed($value)) {
             return $value;
         }
-        return password_hash($value, PASSWORD_DEFAULT);
+        return self::hashForStorage($value);
     }
 
     public static function verify(string $input, ?string $stored): bool
@@ -42,21 +42,7 @@ final class FilePasswordService
         if ($stored === null || $stored === '') {
             return true;
         }
-        if (self::isHashed($stored)) {
-            return password_verify($input, $stored);
-        }
-        if (preg_match('/^[a-f0-9]{32}$/i', $stored) === 1) {
-            return hash_equals(strtolower($stored), md5($input));
-        }
-        return hash_equals($stored, $input);
-    }
-
-    public static function readablePassword(?string $stored): string
-    {
-        if ($stored === null || $stored === '' || self::isHashed($stored)) {
-            return '';
-        }
-        return $stored;
+        return self::isHashed($stored) && password_verify($input, $stored);
     }
 
     public function updateSingle(FileRecord $fileRow, string $newPassword, string $oldPassword = ''): bool

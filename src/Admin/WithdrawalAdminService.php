@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
 use Throwable;
-use RainbowDrive\Admin\Input\AdminWithdrawalReviewInput;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Billing\WithdrawQrService;
-use RainbowDrive\Core\AuditLogger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Message\MessageRole;
-use RainbowDrive\Message\MessageService;
-use RainbowDrive\User\WalletDirection;
-use RainbowDrive\User\WalletService;
-use RainbowDrive\User\WalletTransactionType;
+use KnotholeDisk\Admin\Input\AdminWithdrawalReviewInput;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Billing\WithdrawQrService;
+use KnotholeDisk\Core\AuditLogger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Message\MessageRole;
+use KnotholeDisk\Message\MessageService;
+use KnotholeDisk\User\WalletDirection;
+use KnotholeDisk\User\WalletService;
+use KnotholeDisk\User\WalletTransactionType;
 
 final class WithdrawalAdminService
 {
@@ -45,7 +45,7 @@ final class WithdrawalAdminService
             $params[':status'] = $status;
         }
         $rows = $this->db->getAll(
-            "SELECT w.*,u.username,u.nickname,u.email FROM pre_withdrawal w LEFT JOIN pre_user u ON u.uid=w.uid WHERE {$where} ORDER BY w.id DESC LIMIT 200",
+            "SELECT w.*,u.username,u.nickname,u.email FROM kd_withdrawal w LEFT JOIN kd_user u ON u.uid=w.uid WHERE {$where} ORDER BY w.id DESC LIMIT 200",
             $params
         );
         $list = [];
@@ -57,7 +57,7 @@ final class WithdrawalAdminService
 
     public function qrFile(int $id): ?WithdrawalQrFile
     {
-        $row = $this->db->getRow('SELECT qr_path FROM pre_withdrawal WHERE id=:id LIMIT 1', [':id' => $id]);
+        $row = $this->db->getRow('SELECT qr_path FROM kd_withdrawal WHERE id=:id LIMIT 1', [':id' => $id]);
         if (!is_array($row)) {
             return null;
         }
@@ -94,7 +94,7 @@ final class WithdrawalAdminService
             if (!$this->db->beginTransaction()) {
                 throw new BusinessException('无法开启审核事务');
             }
-            $row = $this->db->getRow('SELECT * FROM pre_withdrawal WHERE id=:id FOR UPDATE', [':id' => $id]);
+            $row = $this->db->getRow('SELECT * FROM kd_withdrawal WHERE id=:id FOR UPDATE', [':id' => $id]);
             if (!is_array($row)) {
                 throw new BusinessException('申请不存在或已处理');
             }
@@ -106,7 +106,7 @@ final class WithdrawalAdminService
             $title = (string) ($this->conf['title'] ?? '');
             if ($action === 'approve') {
                 $this->wallet->execOrFail(
-                    "UPDATE pre_withdrawal SET status='paid',reviewed_by=:by,reviewed_at=NOW() WHERE id=:id",
+                    "UPDATE kd_withdrawal SET status='paid',reviewed_by=:by,reviewed_at=NOW() WHERE id=:id",
                     [':by' => $adminUser, ':id' => $id],
                     '审核状态更新失败'
                 );
@@ -120,7 +120,7 @@ final class WithdrawalAdminService
                     '提现申请 #' . $id . '（' . $amountText . '）已审核通过，请留意收款账户。',
                     MessageRole::SYSTEM
                 );
-                $user = $this->db->getRow('SELECT email FROM pre_user WHERE uid=:uid', [':uid' => $targetUid]);
+                $user = $this->db->getRow('SELECT email FROM kd_user WHERE uid=:uid', [':uid' => $targetUid]);
                 if (is_array($user) && !empty($user['email'])) {
                     $this->shop->sendEmail(
                         (string) $user['email'],
@@ -132,13 +132,13 @@ final class WithdrawalAdminService
             }
             if ($action === 'reject') {
                 $this->wallet->ensureAccount($targetUid);
-                $account = $this->db->getRow('SELECT balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $targetUid]);
+                $account = $this->db->getRow('SELECT balance FROM kd_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $targetUid]);
                 if (!$account) {
                     throw new BusinessException('用户钱包不可用');
                 }
                 $after = round((float) $account['balance'] + $record->amount, 2);
                 $this->wallet->execOrFail(
-                    'UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
+                    'UPDATE kd_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid',
                     [':balance' => $after, ':uid' => $targetUid],
                     '退款失败'
                 );
@@ -154,7 +154,7 @@ final class WithdrawalAdminService
                     '提现打回：' . $reason
                 );
                 $this->wallet->execOrFail(
-                    "UPDATE pre_withdrawal SET status='rejected',reject_reason=:reason,reviewed_by=:by,reviewed_at=NOW() WHERE id=:id",
+                    "UPDATE kd_withdrawal SET status='rejected',reject_reason=:reason,reviewed_by=:by,reviewed_at=NOW() WHERE id=:id",
                     [':reason' => $reason, ':by' => $adminUser, ':id' => $id],
                     '状态更新失败'
                 );
@@ -167,7 +167,7 @@ final class WithdrawalAdminService
                     '提现申请 #' . $id . ' 未通过，金额已退回钱包。原因：' . $reason,
                     MessageRole::SYSTEM
                 );
-                $user = $this->db->getRow('SELECT email FROM pre_user WHERE uid=:uid', [':uid' => $targetUid]);
+                $user = $this->db->getRow('SELECT email FROM kd_user WHERE uid=:uid', [':uid' => $targetUid]);
                 if (is_array($user) && !empty($user['email'])) {
                     $this->shop->sendEmail(
                         (string) $user['email'],

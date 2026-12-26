@@ -2,14 +2,12 @@
 
 declare(strict_types=1);
 
-/* WebDAV PROPFIND 处理器：构建资源自身及指定深度子项的 DAV XML 响应。 */
+namespace KnotholeDisk\WebDav\Handler;
 
-namespace RainbowDrive\WebDav\Handler;
-
-use RainbowDrive\Http\Response;
-use RainbowDrive\WebDav\WebDavHttp;
-use RainbowDrive\WebDav\WebDavPathResolver;
-use RainbowDrive\WebDav\WebDavXml;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\WebDav\WebDavHttp;
+use KnotholeDisk\WebDav\WebDavPathResolver;
+use KnotholeDisk\WebDav\WebDavXml;
 
 final class PropfindHandler
 {
@@ -17,12 +15,6 @@ final class PropfindHandler
     {
     }
 
-    /**
-     * @param array<string, mixed> $server
-     * @param array<string, mixed> $account
-     * @param list<string> $parts
-     * @param array{kind: string, row: \RainbowDrive\File\FileRecord|\RainbowDrive\File\FolderRecord}|false $target
-     */
     public function handle(array $server, array $account, array $parts, array|false $target): Response
     {
         if ($target === false) {

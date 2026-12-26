@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
 
 final class ThumbController extends Controller
 {

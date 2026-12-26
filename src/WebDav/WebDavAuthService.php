@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\WebDav;
+namespace KnotholeDisk\WebDav;
 
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\Security\LoginRateLimiter;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\Security\LoginRateLimiter;
 
 final class WebDavAuthService
 {

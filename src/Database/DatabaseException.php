@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* 数据库查询与事务执行失败时抛出的统一异常，携带脱敏 SQL 摘要与错误码。 */
-
-namespace RainbowDrive\Database;
+namespace KnotholeDisk\Database;
 
 use PDOException;
 use RuntimeException;

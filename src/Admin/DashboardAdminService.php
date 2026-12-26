@@ -2,12 +2,10 @@
 
 declare(strict_types=1);
 
-/* 后台仪表盘运行环境摘要与文件/用户统计查询服务。 */
+namespace KnotholeDisk\Admin;
 
-namespace RainbowDrive\Admin;
-
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Http;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Support\Http;
 
 final class DashboardAdminService
 {
@@ -18,9 +16,6 @@ final class DashboardAdminService
     ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function summary(): array
     {
         $hour = (int) date('G');
@@ -55,18 +50,20 @@ final class DashboardAdminService
         ];
     }
 
-    /**
-     * @return array{count1: int, count2: int, count3: int, count4: int}
-     */
     public function counts(): array
     {
         $today = date('Y-m-d') . ' 00:00:00';
         $lastDay = date('Y-m-d', strtotime('-1 day')) . ' 00:00:00';
+        $fileRow = $this->db->getRow(
+            'SELECT COUNT(*) AS total_count, COALESCE(SUM(CASE WHEN addtime>=:thtime THEN 1 ELSE 0 END), 0) AS today_count, COALESCE(SUM(CASE WHEN addtime>=:lastday AND addtime<:thtime THEN 1 ELSE 0 END), 0) AS previous_count FROM kd_file',
+            [':thtime' => $today, ':lastday' => $lastDay]
+        );
+        $files = is_array($fileRow) ? $fileRow : [];
         return [
-            'count1' => intval($this->db->getColumn('SELECT count(*) from pre_file')),
-            'count2' => intval($this->db->getColumn('SELECT count(*) from pre_file WHERE addtime>=:thtime', [':thtime' => $today])),
-            'count3' => intval($this->db->getColumn('SELECT count(*) from pre_file WHERE addtime>=:lastday AND addtime<:thtime', [':lastday' => $lastDay, ':thtime' => $today])),
-            'count4' => intval($this->db->getColumn('SELECT count(*) from pre_user')),
+            'count1' => intval($files['total_count'] ?? 0),
+            'count2' => intval($files['today_count'] ?? 0),
+            'count3' => intval($files['previous_count'] ?? 0),
+            'count4' => intval($this->db->getColumn('SELECT count(*) from kd_user')),
         ];
     }
 }

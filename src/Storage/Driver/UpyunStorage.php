@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage\Driver;
+namespace KnotholeDisk\Storage\Driver;
 
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Storage\StorageInterface;
 
 class UpyunStorage implements StorageInterface
 {

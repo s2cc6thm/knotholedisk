@@ -4,4 +4,4 @@ declare(strict_types=1);
 
 $bootOptions = ['session' => true];
 require __DIR__ . '/../bootstrap.php';
-\RainbowDrive\Http\User\WalletController::run();
+\KnotholeDisk\Http\User\WalletController::run();

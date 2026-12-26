@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class GuestTourRepository
 {
@@ -20,7 +20,7 @@ final class GuestTourRepository
         }
         $limitValue = max(1, $limit);
         $rows = $this->db->getAll(
-            "SELECT id,name,type,size,hash,addtime,count FROM pre_file WHERE {$where} ORDER BY id DESC LIMIT {$limitValue}",
+            "SELECT id,name,type,size,hash,addtime,count FROM kd_file WHERE {$where} ORDER BY id DESC LIMIT {$limitValue}",
             $bind
         );
         return is_array($rows) ? $rows : [];
@@ -32,7 +32,7 @@ final class GuestTourRepository
         if ($where === '') {
             return 0;
         }
-        return max(0, (int) $this->db->getColumn("SELECT COUNT(*) FROM pre_file WHERE {$where}", $bind));
+        return max(0, (int) $this->db->getColumn("SELECT COUNT(*) FROM kd_file WHERE {$where}", $bind));
     }
 
     private function buildWhere(string $guestToken, array $ids): array

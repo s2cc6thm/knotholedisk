@@ -2,15 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http;
+namespace KnotholeDisk\Http;
 
 use RuntimeException;
 
 final class HttpException extends RuntimeException
 {
-    /**
-     * @param array<string, mixed> $page
-     */
+
     private function __construct(
         public readonly int $status,
         string $message,
@@ -19,9 +17,6 @@ final class HttpException extends RuntimeException
         parent::__construct($message, $status);
     }
 
-    /**
-     * @param array<string, mixed> $page
-     */
     public static function page(int $status, array $page): self
     {
         $title = (string) ($page['title'] ?? '页面提示');

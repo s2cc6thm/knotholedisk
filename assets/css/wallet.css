@@ -1,4 +1,4 @@
-/* 用户钱包余额、充值与账单流水页面样式 */
+
 .wallet-page {
   max-width: 1260px;
   margin: 0 auto;
@@ -675,7 +675,6 @@ html.cb-dark .wallet-pager-btn.is-active {
   }
 }
 
-/* 用户钱包页提示横幅补充样式 */
 .wallet-flash {
   margin-top: 18px;
 }

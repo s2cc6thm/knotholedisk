@@ -2,21 +2,47 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
 use InvalidArgumentException;
-use RainbowDrive\Admin\Input\AdminAccountSaveInput;
-use RainbowDrive\Admin\Input\AdminSettingsInput;
-use RainbowDrive\Api\Manifest\ApiManifest;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\Settings;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Admin\Input\AdminAccountSaveInput;
+use KnotholeDisk\Admin\Input\AdminSettingsInput;
+use KnotholeDisk\Api\Manifest\ApiManifest;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Core\Settings;
+use Closure;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Support\Security;
 
 final class SettingsAdminService
 {
-    public function __construct(private ConnectionInterface $db)
+    private static array $registeredAllowedKeys = [];
+    private const ALLOWED_KEYS = [
+        'title', 'site_icon', 'admin_qq', 'keywords', 'description', 'blackip', 'gonggao', 'tour_notice', 'gg_file', 'tongji',
+        'filesearch', 'userlogin', 'quicklogin', 'login_apiurl', 'login_appid', 'login_appkey', 'login_qq', 'login_wx', 'forcelogin', 'verify_provider',
+        'turnstile_sitekey', 'turnstile_secretkey', 'geetest_captcha_id', 'geetest_captcha_key', 'dingxiang_app_id', 'dingxiang_app_secret', 'dingxiang_api_server', 'message_rate_limit', 'user_storage_quota', 'user_traffic_quota',
+        'traffic_quota_reset_interval', 'traffic_log_enabled', 'traffic_alert_enabled', 'traffic_alert_threshold', 'traffic_anomaly_detection', 'traffic_anomaly_window', 'traffic_anomaly_count', 'traffic_anomaly_avg_size', 'guest_ban_duration', 'user_anomaly_ban_enabled',
+        'user_anomaly_ban_duration', 'green_check', 'apiurl', 'aliyun_ak', 'aliyun_sk', 'green_check_region', 'green_check_porn', 'green_label_porn', 'green_check_terrorism', 'green_label_terrorism',
+        'qcloud_green_id', 'qcloud_green_key', 'api_open', 'api_referer', 'ip_type', 'trusted_proxy_ips', 'storage', 'uploadfile_type', 'downfile_type', 'downfile_protocol',
+        'downfile_domain', 'filepath', 'upload_limit', 'upload_size', 'type_image', 'type_video', 'type_audio', 'type_block', 'name_block',
+        'videoreview', 'oss_ak', 'oss_sk', 'oss_endpoint', 'oss_bucket', 'qcloud_id', 'qcloud_key', 'qcloud_region', 'qcloud_bucket', 'obs_ak',
+        'obs_sk', 'obs_endpoint', 'obs_bucket', 'upyun_name', 'upyun_user', 'upyun_pwd', 'qiniu_ak', 'qiniu_sk', 'qiniu_bucket', 'qiniu_domain',
+        'rainyun_ak', 'rainyun_sk', 'rainyun_bucket', 'rainyun_endpoint',
+    ];
+    private const PROTECTED_KEYS = ['admin_user','admin_pwd','syskey','version','recycle_cron_token'];
+
+    public static function registerAllowedKeys(array $keys): void
+    {
+        foreach ($keys as $key) {
+            if (!is_string($key) || $key === '' || in_array($key, self::PROTECTED_KEYS, true)) {
+                throw new InvalidArgumentException('配置键无效');
+            }
+            self::$registeredAllowedKeys[$key] = true;
+        }
+    }
+
+    public function __construct(private ConnectionInterface $db, private string $siteUrl = '', private ?Closure $settingChanged = null)
     {
     }
 
@@ -80,7 +106,7 @@ final class SettingsAdminService
             }
             return [
                 'apiModules' => $modules,
-                'apiRootUrl' => ShopFormatter::baseUrl(),
+                'apiRootUrl' => ShopFormatter::baseUrl($this->siteUrl),
             ];
         }
         return [];
@@ -89,6 +115,16 @@ final class SettingsAdminService
     public function saveAll(AdminSettingsInput $input): void
     {
         $values = $input->values;
+        foreach (array_keys($values) as $key) {
+            if (in_array((string) $key, self::PROTECTED_KEYS, true)) {
+                throw new InvalidArgumentException('系统保护配置不可通过设置表单修改');
+            }
+            $dynamicApiModule = str_starts_with((string) $key, 'api_module_')
+                && array_key_exists(substr((string) $key, strlen('api_module_')), ApiManifest::all()['modules'] ?? []);
+            if (!in_array((string) $key, self::ALLOWED_KEYS, true) && !isset(self::$registeredAllowedKeys[$key]) && !$dynamicApiModule) {
+                throw new InvalidArgumentException('未知配置键：' . (string) $key);
+            }
+        }
         if ($input->greenLabelPorn !== null) {
             $values['green_label_porn'] = $input->greenLabelPorn;
         }
@@ -182,7 +218,7 @@ final class SettingsAdminService
             }
             $values['trusted_proxy_ips'] = implode(',', array_keys($trusted));
         }
-        $settings = new Settings($this->db);
+        $settings = new Settings($this->db, $this->settingChanged);
         foreach ($values as $key => $value) {
             $settings->set((string) $key, $value);
         }
@@ -197,19 +233,23 @@ final class SettingsAdminService
         if ($user === '') {
             return ['ok' => false, 'msg' => '用户名不能为空！'];
         }
-        $settings = new Settings($this->db);
+        $stored = (string) ($conf['admin_pwd'] ?? '');
+        $valid = Security::isPasswordHash($stored)
+            ? Security::verifyPasswordBcrypt($oldPwd, $stored)
+            : hash_equals($stored, $oldPwd);
+        if (!$valid) {
+            return ['ok' => false, 'msg' => '旧密码不正确！'];
+        }
+        $hasNewPassword = $newPwd !== '' || $newPwd2 !== '';
+        if ($hasNewPassword && $newPwd !== $newPwd2) {
+            return ['ok' => false, 'msg' => '两次输入的密码不一致！'];
+        }
+        if ($hasNewPassword && mb_strlen($newPwd, 'UTF-8') < 6) {
+            return ['ok' => false, 'msg' => '新密码长度不能少于6位！'];
+        }
+        $settings = new Settings($this->db, $this->settingChanged);
         $settings->set('admin_user', $user);
-        if ($newPwd !== '' && $newPwd2 !== '') {
-            $stored = (string) ($conf['admin_pwd'] ?? '');
-            $valid = Security::isPasswordHash($stored)
-                ? Security::verifyPasswordBcrypt($oldPwd, $stored)
-                : hash_equals($stored, $oldPwd);
-            if (!$valid) {
-                return ['ok' => false, 'msg' => '旧密码不正确！'];
-            }
-            if ($newPwd !== $newPwd2) {
-                return ['ok' => false, 'msg' => '两次输入的密码不一致！'];
-            }
+        if ($hasNewPassword) {
             $settings->set('admin_pwd', Security::hashPasswordBcrypt($newPwd));
         }
         return ['ok' => true, 'msg' => '修改成功！请重新登录'];

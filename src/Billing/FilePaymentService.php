@@ -2,35 +2,40 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Billing;
+namespace KnotholeDisk\Billing;
 
 use Throwable;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\Message\MessageRole;
-use RainbowDrive\Message\MessageService;
-use RainbowDrive\User\WalletDirection;
-use RainbowDrive\User\WalletService;
-use RainbowDrive\User\WalletTransactionType;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\Message\MessageRole;
+use KnotholeDisk\Message\MessageService;
+use KnotholeDisk\User\WalletDirection;
+use KnotholeDisk\User\WalletService;
+use KnotholeDisk\User\WalletTransactionType;
 
 final class FilePaymentService
 {
     private ShopHelper $shop;
     private WalletService $wallet;
     private MessageService $messages;
+    private FilePaymentRepository $repository;
 
     public function __construct(
         private ConnectionInterface $db,
         private array $conf,
-        private bool $isLoggedIn
+        private bool $isLoggedIn,
+        private string $siteUrl,
+        private SessionStoreInterface $session
     ) {
         $this->shop = new ShopHelper($db, $conf);
         $this->wallet = new WalletService($db);
         $this->messages = new MessageService($db, $conf);
+        $this->repository = new FilePaymentRepository($db);
     }
 
     public function subject(int $uid): PaymentSubject
@@ -38,7 +43,7 @@ final class FilePaymentService
         if ($this->isLoggedIn && $uid > 0) {
             return new PaymentSubject('user', (string) $uid);
         }
-        return new PaymentSubject('guest', FilePaymentPolicy::buyerToken());
+        return new PaymentSubject('guest', FilePaymentPolicy::buyerToken($this->session));
     }
 
     public function grantEntitlement(FilePaymentOrderRecord $order): bool
@@ -50,7 +55,7 @@ final class FilePaymentService
             throw new BusinessException('购买方身份缺失');
         }
         return $this->db->exec(
-            "INSERT INTO pre_file_entitlement (file_id,subject_type,subject_id,order_id,amount,status,granted_at) VALUES (:file_id,:subject_type,:subject_id,:order_id,:amount,'active',NOW()) ON DUPLICATE KEY UPDATE order_id=VALUES(order_id),amount=VALUES(amount),status='active',revoked_at=NULL,revoke_reason=NULL",
+            "INSERT INTO kd_file_entitlement (file_id,subject_type,subject_id,order_id,amount,status,granted_at) VALUES (:file_id,:subject_type,:subject_id,:order_id,:amount,'active',NOW()) ON DUPLICATE KEY UPDATE order_id=VALUES(order_id),amount=VALUES(amount),status='active',revoked_at=NULL,revoke_reason=NULL",
             [
                 ':file_id' => $order->fileId,
                 ':subject_type' => $subject->type,
@@ -66,12 +71,15 @@ final class FilePaymentService
         if (!FilePaymentPolicy::isRequired($file)) {
             return true;
         }
+        if (!$file->isActive() || $file->isBlocked()) {
+            return false;
+        }
         if ($this->isLoggedIn && $uid === $file->uid) {
             return true;
         }
         $subject = $this->subject($uid);
         $entitled = (bool) $this->db->getColumn(
-            "SELECT COUNT(*) FROM pre_file_entitlement WHERE file_id=:file_id AND subject_type=:subject_type AND subject_id=:subject_id AND status='active'",
+            "SELECT COUNT(*) FROM kd_file_entitlement WHERE file_id=:file_id AND subject_type=:subject_type AND subject_id=:subject_id AND status='active'",
             [':file_id' => $file->id, ':subject_type' => $subject->type, ':subject_id' => $subject->id]
         );
         if ($entitled) {
@@ -79,41 +87,31 @@ final class FilePaymentService
         }
         if ($subject->type === 'user') {
             return (bool) $this->db->getColumn(
-                "SELECT COUNT(*) FROM pre_file_payment_order WHERE file_id=:file_id AND buyer_uid=:uid AND status='paid'",
+                "SELECT COUNT(*) FROM kd_file_payment_order WHERE file_id=:file_id AND buyer_uid=:uid AND status='paid'",
                 [':file_id' => $file->id, ':uid' => $uid]
             );
         }
         return (bool) $this->db->getColumn(
-            "SELECT COUNT(*) FROM pre_file_payment_order WHERE file_id=:file_id AND buyer_token=:token AND status='paid'",
+            "SELECT COUNT(*) FROM kd_file_payment_order WHERE file_id=:file_id AND buyer_token=:token AND status='paid'",
             [':file_id' => $file->id, ':token' => $subject->id]
         );
     }
 
     public function createOrder(FileRecord $file, PaymentType $paymentType, ?string $paymentMethod = null, int $uid = 0): ?FilePaymentOrderRecord
     {
-        if (!FilePaymentPolicy::isRequired($file)) {
+        if (!$file->isActive() || $file->isBlocked() || !FilePaymentPolicy::isRequired($file)) {
             return null;
         }
         $orderNo = 'F' . date('YmdHis') . strtoupper(substr(bin2hex(random_bytes(6)), 0, 12));
-        $token = $this->isLoggedIn ? null : FilePaymentPolicy::buyerToken();
-        $ok = $this->db->exec(
-            "INSERT INTO pre_file_payment_order (order_no,file_id,owner_uid,buyer_uid,buyer_token,amount,payment_type,payment_method,status,created_at) VALUES (:order_no,:file_id,:owner_uid,:buyer_uid,:buyer_token,:amount,:payment_type,:payment_method,'pending_payment',NOW())",
-            [
-                ':order_no' => $orderNo,
-                ':file_id' => $file->id,
-                ':owner_uid' => $file->uid,
-                ':buyer_uid' => $this->isLoggedIn ? $uid : null,
-                ':buyer_token' => $token,
-                ':amount' => $file->payPrice,
-                ':payment_type' => $paymentType->value,
-                ':payment_method' => $paymentMethod,
-            ]
+        $token = $this->isLoggedIn ? null : FilePaymentPolicy::buyerToken($this->session);
+        return $this->repository->createOrder(
+            $orderNo,
+            $file,
+            $paymentType,
+            $paymentMethod,
+            $this->isLoggedIn ? $uid : 0,
+            $token
         );
-        if ($ok === false) {
-            return null;
-        }
-        $row = $this->db->getRow('SELECT * FROM pre_file_payment_order WHERE order_no=:order_no LIMIT 1', [':order_no' => $orderNo]);
-        return is_array($row) ? FilePaymentOrderRecord::fromRow($row) : null;
     }
 
     public function pendingDelayOrder(int $fileId, int $uid = 0): ?FilePaymentOrderRecord
@@ -124,14 +122,14 @@ final class FilePaymentService
             $params[':uid'] = $uid;
         } else {
             $where = 'buyer_token=:token';
-            $params[':token'] = FilePaymentPolicy::buyerToken();
+            $params[':token'] = FilePaymentPolicy::buyerToken($this->session);
         }
         $this->db->exec(
-            "UPDATE pre_file_payment_order SET status='cancelled' WHERE file_id=:file_id AND payment_type='delay' AND status='pending_payment' AND created_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE) AND " . $where,
+            "UPDATE kd_file_payment_order SET status='cancelled' WHERE file_id=:file_id AND payment_type='delay' AND status='pending_payment' AND created_at < DATE_SUB(NOW(), INTERVAL 30 MINUTE) AND " . $where,
             $params
         );
         $row = $this->db->getRow(
-            "SELECT * FROM pre_file_payment_order WHERE file_id=:file_id AND payment_type='delay' AND status IN ('pending_payment','pending_review') AND " . $where . ' ORDER BY id DESC LIMIT 1',
+            "SELECT * FROM kd_file_payment_order WHERE file_id=:file_id AND payment_type='delay' AND status IN ('pending_payment','pending_review') AND " . $where . ' ORDER BY id DESC LIMIT 1',
             $params
         );
         return is_array($row) ? FilePaymentOrderRecord::fromRow($row) : null;
@@ -145,7 +143,7 @@ final class FilePaymentService
         if ($api === '' || $pid === '' || $key === '') {
             return false;
         }
-        $base = ShopFormatter::baseUrl();
+        $base = ShopFormatter::baseUrl($this->siteUrl);
         $hash = (new FileRepository($this->db))->findHashById($order->fileId) ?? '';
         $params = [
             'pid' => $pid,
@@ -167,7 +165,7 @@ final class FilePaymentService
             return OperationResult::failed('无法开启支付事务');
         }
         try {
-            $row = $this->db->getRow('SELECT * FROM pre_file_payment_order WHERE id=:id FOR UPDATE', [':id' => $orderId]);
+            $row = $this->db->getRow('SELECT * FROM kd_file_payment_order WHERE id=:id FOR UPDATE', [':id' => $orderId]);
             $order = is_array($row) ? FilePaymentOrderRecord::fromRow($row) : null;
             if ($order === null
                 || ($order->status !== OrderStatus::PENDING_PAYMENT && $order->status !== OrderStatus::PENDING_REVIEW)
@@ -179,15 +177,17 @@ final class FilePaymentService
             }
             $ownerUid = $order->ownerUid;
             $this->wallet->ensureAccount($ownerUid);
-            $account = $this->db->getRow('SELECT balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $ownerUid]);
+            $account = $this->db->getRow('SELECT balance FROM kd_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $ownerUid]);
             if (!is_array($account)) {
                 throw new BusinessException('文件所有者钱包不可用');
             }
             $after = round((float) $account['balance'] + $order->amount, 2);
-            $this->wallet->execOrFail('UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid', [':balance' => $after, ':uid' => $ownerUid], '文件收入入账失败');
+            $this->wallet->execOrFail('UPDATE kd_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid', [':balance' => $after, ':uid' => $ownerUid], '文件收入入账失败');
             $this->wallet->addLedger($ownerUid, WalletDirection::IN, WalletTransactionType::FILE_SALE, $order->amount, $after, null, WalletService::REF_FILE_ORDER, $order->id, '付费文件收入');
-            $this->wallet->execOrFail('UPDATE pre_file_payment_order SET status=:status,reviewed_by=:reviewer,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id', [':status' => OrderStatus::PAID->value, ':reviewer' => $reviewer, ':id' => $orderId], '订单状态更新失败');
-            $this->db->commit();
+            $this->wallet->execOrFail('UPDATE kd_file_payment_order SET status=:status,reviewed_by=:reviewer,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id', [':status' => OrderStatus::PAID->value, ':reviewer' => $reviewer, ':id' => $orderId], '订单状态更新失败');
+            if (!$this->db->commit()) {
+                throw new BusinessException('支付入账失败，请稍后重试');
+            }
         } catch (BusinessException $e) {
             $this->db->rollBack();
             return OperationResult::failed($e->getMessage());
@@ -196,27 +196,15 @@ final class FilePaymentService
             Logger::error('File payment credit failed: ' . $e->getMessage());
             return OperationResult::failed('支付入账失败，请稍后重试');
         }
-        if ($order->buyerUid > 0) {
-            $buyerUid = $order->buyerUid;
-            $this->messages->addMessage($buyerUid, MessageRole::USER, '付费文件已解锁', '订单 ' . $order->orderNo . ' 已支付完成，文件现可查看与下载。');
-            $buyer = $this->db->getRow('SELECT email FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $buyerUid]);
-            if (is_array($buyer) && !empty($buyer['email'])) {
-                $siteTitle = (string) ($this->conf['title'] ?? '树洞网盘');
-                $this->shop->sendEmail(
-                    (string) $buyer['email'],
-                    '付费文件订单已通过 - ' . $siteTitle,
-                    '<p>订单号：' . htmlspecialchars($order->orderNo) . '</p><p>金额：¥' . number_format($order->amount, 2) . '</p><p>文件已解锁，现可正常查看与下载。</p>'
-                );
-            }
-        }
-        if ($order->ownerUid > 0) {
-            $this->messages->addMessage($order->ownerUid, MessageRole::USER, '付费文件售出', '订单 ' . $order->orderNo . ' 已完成，¥' . number_format($order->amount, 2) . ' 已入账钱包。');
-        }
+        $this->notifyOrderPaid($order);
         return OperationResult::ok('付款已完成，文件已解锁');
     }
 
     public function walletPay(int $uid, FileRecord $file): FilePaymentResult
     {
+        if (!$file->isActive() || $file->isBlocked()) {
+            return FilePaymentResult::failed('该文件不可支付');
+        }
         if (!FilePaymentPolicy::isRequired($file)) {
             return FilePaymentResult::failed('该文件无需付费');
         }
@@ -234,7 +222,7 @@ final class FilePaymentService
             sort($ids);
             $accounts = [];
             foreach ($ids as $id) {
-                $row = $this->db->getRow('SELECT uid,balance FROM pre_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $id]);
+                $row = $this->db->getRow('SELECT uid,balance FROM kd_wallet_account WHERE uid=:uid FOR UPDATE', [':uid' => $id]);
                 if (!is_array($row)) {
                     throw new BusinessException('钱包账户不可用');
                 }
@@ -253,12 +241,14 @@ final class FilePaymentService
             }
             $buyerAfter = round((float) $accounts[$uid]['balance'] - $amount, 2);
             $ownerAfter = round((float) $accounts[$ownerUid]['balance'] + $amount, 2);
-            $this->wallet->execOrFail('UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid', [':balance' => $buyerAfter, ':uid' => $uid], '钱包扣款失败');
-            $this->wallet->execOrFail('UPDATE pre_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid', [':balance' => $ownerAfter, ':uid' => $ownerUid], '文件收入入账失败');
+            $this->wallet->execOrFail('UPDATE kd_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid', [':balance' => $buyerAfter, ':uid' => $uid], '钱包扣款失败');
+            $this->wallet->execOrFail('UPDATE kd_wallet_account SET balance=:balance,updated_at=NOW() WHERE uid=:uid', [':balance' => $ownerAfter, ':uid' => $ownerUid], '文件收入入账失败');
             $this->wallet->addLedger($uid, WalletDirection::OUT, WalletTransactionType::FILE_PURCHASE, $amount, $buyerAfter, $ownerUid, WalletService::REF_FILE_ORDER, $order->id, '购买付费文件');
             $this->wallet->addLedger($ownerUid, WalletDirection::IN, WalletTransactionType::FILE_SALE, $amount, $ownerAfter, $uid, WalletService::REF_FILE_ORDER, $order->id, '付费文件收入');
-            $this->wallet->execOrFail('UPDATE pre_file_payment_order SET status=:status,reviewed_by=:reviewer,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id', [':status' => OrderStatus::PAID->value, ':reviewer' => '钱包支付', ':id' => $order->id], '订单完成失败');
-            $this->db->commit();
+            $this->wallet->execOrFail('UPDATE kd_file_payment_order SET status=:status,reviewed_by=:reviewer,reviewed_at=NOW(),paid_at=NOW() WHERE id=:id', [':status' => OrderStatus::PAID->value, ':reviewer' => '钱包支付', ':id' => $order->id], '订单完成失败');
+            if (!$this->db->commit()) {
+                throw new BusinessException('提交审核失败，请稍后重试');
+            }
             $paidOrder = $order->withStatus(OrderStatus::PAID);
         } catch (BusinessException $e) {
             $this->db->rollBack();
@@ -268,6 +258,61 @@ final class FilePaymentService
             Logger::error('File wallet payment failed: ' . $e->getMessage());
             return FilePaymentResult::failed('钱包支付失败，请稍后重试');
         }
+        $this->notifyOrderPaid($paidOrder);
         return FilePaymentResult::succeeded('支付成功，文件已解锁', $paidOrder);
+    }
+
+    public function submitDelayOrderForReview(FilePaymentOrderRecord $order, string $username): OperationResult
+    {
+        if ($order->paymentType !== PaymentType::DELAY || $order->status !== OrderStatus::PENDING_PAYMENT) {
+            return OperationResult::failed('订单当前不能提交审核');
+        }
+        if (!$this->db->beginTransaction()) {
+            return OperationResult::failed('提交审核失败，请稍后重试');
+        }
+        try {
+            if ($order->buyerUid > 0) {
+                $this->db->getRow('SELECT uid FROM kd_user WHERE uid=:uid FOR UPDATE', [':uid' => $order->buyerUid]);
+                if ($this->repository->countPendingReviewOrders($order->buyerUid) > 0) {
+                    throw new BusinessException('你已有待审核的付费文件订单，请勿重复提交');
+                }
+                if ($this->repository->countRecentDelaySubmissions($order->buyerUid) > 0) {
+                    $this->db->rollBack();
+                    return OperationResult::failed('提交审核过于频繁，请 10 分钟后再试', -7);
+                }
+            }
+            if (!$this->repository->markPendingReview($order->id)) {
+                throw new BusinessException('提交审核失败，请稍后重试');
+            }
+            $this->db->commit();
+        } catch (BusinessException $e) {
+            $this->db->rollBack();
+            return OperationResult::failed($e->getMessage());
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            Logger::error('File delay order submission failed: ' . $e->getMessage());
+            return OperationResult::failed('提交审核失败，请稍后重试');
+        }
+        $this->shop->sendDelayOrderReviewEmail($order, $username);
+        return OperationResult::ok('订单已提交审核');
+    }
+
+    private function notifyOrderPaid(FilePaymentOrderRecord $order): void
+    {
+        if ($order->buyerUid > 0) {
+            $this->messages->addMessage($order->buyerUid, MessageRole::USER, '付费文件已解锁', '订单 ' . $order->orderNo . ' 已支付完成，文件现可查看与下载。');
+            $buyer = $this->db->getRow('SELECT email FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $order->buyerUid]);
+            if (is_array($buyer) && !empty($buyer['email'])) {
+                $siteTitle = (string) ($this->conf['title'] ?? '树洞网盘');
+                $this->shop->sendEmail(
+                    (string) $buyer['email'],
+                    '付费文件订单已通过 - ' . $siteTitle,
+                    '<p>订单号：' . htmlspecialchars($order->orderNo, ENT_QUOTES, 'UTF-8') . '</p><p>金额：¥' . number_format($order->amount, 2) . '</p><p>文件已解锁，现可正常查看与下载。</p>'
+                );
+            }
+        }
+        if ($order->ownerUid > 0) {
+            $this->messages->addMessage($order->ownerUid, MessageRole::USER, '付费文件售出', '订单 ' . $order->orderNo . ' 已完成，¥' . number_format($order->amount, 2) . ' 已入账钱包。');
+        }
     }
 }

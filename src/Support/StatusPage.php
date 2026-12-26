@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Support;
+namespace KnotholeDisk\Support;
 
-use RainbowDrive\Core\App;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Http\Response;
 
 final class StatusPage
 {
@@ -68,12 +68,6 @@ final class StatusPage
 
         $rawActions = isset($options['actions']) && is_array($options['actions']) ? $options['actions'] : [
             [
-                'label' => '返回上一页',
-                'href' => 'javascript:history.back()',
-                'icon' => 'fa-arrow-left',
-                'variant' => 'secondary',
-            ],
-            [
                 'label' => '返回首页',
                 'href' => $basePath,
                 'icon' => 'fa-home',
@@ -91,7 +85,7 @@ final class StatusPage
             }
             $actions[] = [
                 'class' => $btnClass,
-                'href' => isset($action['href']) ? (string) $action['href'] : $basePath,
+                'href' => self::safeHref(isset($action['href']) ? (string) $action['href'] : '', $basePath),
                 'icon' => isset($action['icon']) ? (string) $action['icon'] : '',
                 'label' => isset($action['label']) ? (string) $action['label'] : '返回',
             ];
@@ -122,4 +116,17 @@ final class StatusPage
         ]);
         return Response::html($html, $httpCode);
     }
+    private static function safeHref(string $href, string $fallback): string
+    {
+        $trimmed = trim($href);
+        if ($trimmed === '') {
+            return $fallback;
+        }
+        $normalized = strtolower((string) preg_replace('/[\x00-\x20]+/', '', $trimmed));
+        if (str_starts_with($normalized, 'javascript:')) {
+            return $fallback;
+        }
+        return $trimmed;
+    }
+
 }

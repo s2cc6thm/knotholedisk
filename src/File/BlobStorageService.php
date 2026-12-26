@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Storage\StorageInterface;
 
 final class BlobStorageService
 {

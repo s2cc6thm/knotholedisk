@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Admin\Input\AdminAnnouncementInput;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\User\AnnouncementRecord;
+use KnotholeDisk\Admin\Input\AdminAnnouncementInput;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\User\AnnouncementRecord;
 
 final class AnnouncementAdminService
 {
@@ -16,7 +16,7 @@ final class AnnouncementAdminService
 
     public function list(): array
     {
-        $rows = $this->db->getAll('SELECT * FROM pre_user_announcement ORDER BY sort DESC, id DESC');
+        $rows = $this->db->getAll('SELECT * FROM kd_user_announcement ORDER BY sort DESC, id DESC');
         $records = [];
         foreach (is_array($rows) ? $rows : [] as $row) {
             $records[] = AnnouncementRecord::fromRow($row);
@@ -26,7 +26,7 @@ final class AnnouncementAdminService
 
     public function find(int $id): ?AnnouncementRecord
     {
-        $row = $this->db->getRow('SELECT * FROM pre_user_announcement WHERE id=:id', [':id' => $id]);
+        $row = $this->db->getRow('SELECT * FROM kd_user_announcement WHERE id=:id', [':id' => $id]);
         return is_array($row) ? AnnouncementRecord::fromRow($row) : null;
     }
 
@@ -54,7 +54,7 @@ final class AnnouncementAdminService
         ];
         if ($do === 'add') {
             $result = $this->db->exec(
-                'INSERT INTO pre_user_announcement (title, content, type, status, sort, start_time, end_time, create_time, update_time) VALUES (:title, :content, :type, :status, :sort, :start_time, :end_time, NOW(), NOW())',
+                'INSERT INTO kd_user_announcement (title, content, type, status, sort, start_time, end_time, create_time, update_time) VALUES (:title, :content, :type, :status, :sort, :start_time, :end_time, NOW(), NOW())',
                 $data
             );
             if ($result) {
@@ -64,7 +64,7 @@ final class AnnouncementAdminService
         }
         $data[':id'] = $id;
         $result = $this->db->exec(
-            'UPDATE pre_user_announcement SET title=:title, content=:content, type=:type, status=:status, sort=:sort, start_time=:start_time, end_time=:end_time, update_time=NOW() WHERE id=:id',
+            'UPDATE kd_user_announcement SET title=:title, content=:content, type=:type, status=:status, sort=:sort, start_time=:start_time, end_time=:end_time, update_time=NOW() WHERE id=:id',
             $data
         );
         if ($result !== false) {
@@ -75,13 +75,13 @@ final class AnnouncementAdminService
 
     public function delete(int $id): bool
     {
-        return (bool) $this->db->exec('DELETE FROM pre_user_announcement WHERE id=:id', [':id' => $id]);
+        return (bool) $this->db->exec('DELETE FROM kd_user_announcement WHERE id=:id', [':id' => $id]);
     }
 
     public function toggle(int $id, int $status): bool
     {
         return $this->db->exec(
-            'UPDATE pre_user_announcement SET status=:status, update_time=NOW() WHERE id=:id',
+            'UPDATE kd_user_announcement SET status=:status, update_time=NOW() WHERE id=:id',
             [':status' => $status, ':id' => $id]
         ) !== false;
     }

@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\FileSharePolicy;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class PlayerController extends Controller
 {
@@ -61,7 +61,7 @@ final class PlayerController extends Controller
             ]);
         }
         $isOwner = $isLoggedIn && $uid === intval($row->uid);
-        if (!FileSharePolicy::isAccessAllowed($row, $isOwner, 'direct')) {
+        if (!FileSharePolicy::isAccessAllowed($row, $isOwner, 'direct', $this->ctx->session)) {
             return StatusPage::response([
                 'code' => 404,
                 'badge' => '404',

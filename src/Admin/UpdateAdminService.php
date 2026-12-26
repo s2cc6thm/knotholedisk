@@ -2,18 +2,16 @@
 
 declare(strict_types=1);
 
-/* 后台在线更新与数据库迁移编排服务，不直接读取 HTTP 超全局变量。 */
-
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
 use Throwable;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Update\DatabaseMigrator;
-use RainbowDrive\Update\GitHubUpdateClient;
-use RainbowDrive\Update\MarkdownRenderer;
-use RainbowDrive\Update\PackageExtractor;
-use RainbowDrive\Update\UpdateConfig;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Update\DatabaseMigrator;
+use KnotholeDisk\Update\GitHubUpdateClient;
+use KnotholeDisk\Update\MarkdownRenderer;
+use KnotholeDisk\Update\PackageExtractor;
+use KnotholeDisk\Update\UpdateConfig;
 
 final class UpdateAdminService
 {
@@ -37,9 +35,6 @@ final class UpdateAdminService
         return class_exists('ZipArchive');
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function pageData(bool $forceRefresh): array
     {
         $manifestResult = $this->client->fetchVerifiedManifest($forceRefresh);
@@ -74,16 +69,8 @@ final class UpdateAdminService
         ];
     }
 
-    public function runMigrations(
-        string $expectedCsrf,
-        callable $emit,
-        bool $isPost = true,
-        ?string $submittedCsrf = null
-    ): void {
-        if (!$this->validateCsrf($expectedCsrf, $isPost, $submittedCsrf)) {
-            $emit('error', '请求已失效，请返回重试。');
-            return;
-        }
+    public function runMigrations(callable $emit): void
+    {
         $result = $this->executePendingMigrations($this->migrator, $emit, false);
         if ($result['ok']) {
             $emit('success', '全部数据库更新执行完成，数据库版本：' . ((string) ($result['version'] ?? DB_VERSION)) . '。');
@@ -92,16 +79,8 @@ final class UpdateAdminService
         }
     }
 
-    public function runUpdate(
-        string $expectedCsrf,
-        callable $emit,
-        bool $isPost = true,
-        ?string $submittedCsrf = null
-    ): void {
-        if (!$this->validateCsrf($expectedCsrf, $isPost, $submittedCsrf)) {
-            $emit('error', '请求已失效，请返回系统更新页面重试。');
-            return;
-        }
+    public function runUpdate(callable $emit): void
+    {
         $manifest = $this->fetchAndValidateTargetManifest($emit);
         if ($manifest === null) {
             return;
@@ -137,9 +116,6 @@ final class UpdateAdminService
         $emit('warning', '程序文件已回滚到更新前版本，版本号保持不变，请排查后重试更新。');
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
     private function fetchAndValidateTargetManifest(callable $emit): ?array
     {
         $emit('info', '正在获取并验证签名更新清单…');
@@ -164,9 +140,6 @@ final class UpdateAdminService
         return $manifest;
     }
 
-    /**
-     * @param array<string, mixed> $manifest
-     */
     private function downloadPackage(array $manifest, int $remoteCode, callable $emit): ?string
     {
         $localZip = $this->tempDir . 'update_' . $remoteCode . '.zip';
@@ -192,9 +165,6 @@ final class UpdateAdminService
         return $localZip;
     }
 
-    /**
-     * @return array{workDir: string, backupDir: string, files: list<string>}|null
-     */
     private function extractAndDeployPackage(PackageExtractor $extractor, string $localZip, int $remoteCode, callable $emit): ?array
     {
         $workDir = $this->tempDir . 'update_' . $remoteCode . '_' . bin2hex(random_bytes(6));
@@ -236,9 +206,6 @@ final class UpdateAdminService
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function executePendingMigrations(DatabaseMigrator $migrator, callable $emit, bool $afterDeploy): array
     {
         try {
@@ -263,11 +230,4 @@ final class UpdateAdminService
         }
     }
 
-    private function validateCsrf(string $expected, bool $isPost, ?string $submittedCsrf): bool
-    {
-        if (!$isPost || $submittedCsrf === null || $submittedCsrf === '') {
-            return false;
-        }
-        return hash_equals($expected, $submittedCsrf);
-    }
 }

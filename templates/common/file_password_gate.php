@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $pageTitle = (string) ($data['title'] ?? '请输入密码访问');

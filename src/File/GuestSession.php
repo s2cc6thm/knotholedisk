@@ -2,28 +2,23 @@
 
 declare(strict_types=1);
 
-/* 游客文件归属凭证管理：通过 SessionStoreInterface 读写加密 Cookie，避免直接依赖超全局状态。 */
+namespace KnotholeDisk\File;
 
-namespace RainbowDrive\File;
-
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
 
 final class GuestSession
 {
-    /**
-     * @return list<int>
-     */
-    public static function getGuestFileIds(?SessionStoreInterface $session = null): array
+
+    public static function getGuestFileIds(SessionStoreInterface $session, string $systemKey): array
     {
-        $store = $session ?? App::session();
+        $store = $session;
         $token = $store->getCookie('guest_token');
         if ($token === null || $token === '') {
             return [];
         }
-        $raw = Security::authcode($token, 'DECODE', SYS_KEY);
+        $raw = Security::decryptToken($token, $systemKey);
         if ($raw === '') {
             return [];
         }
@@ -38,12 +33,9 @@ final class GuestSession
         return $ids;
     }
 
-    /**
-     * @param list<int> $ids
-     */
-    public static function setGuestFileIds(array $ids, ?SessionStoreInterface $session = null): void
+    public static function setGuestFileIds(array $ids, SessionStoreInterface $session, string $systemKey): void
     {
-        $store = $session ?? App::session();
+        $store = $session;
         $clean = [];
         foreach ($ids as $v) {
             $iv = intval($v);
@@ -52,7 +44,7 @@ final class GuestSession
             }
         }
         $raw = (string) json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $token = Security::authcode($raw, 'ENCODE', SYS_KEY, 2592000);
+        $token = Security::encryptToken($raw, $systemKey, 2592000);
         $store->setCookie('guest_token', $token, [
             'expires' => time() + 2592000,
             'path' => '/',
@@ -62,24 +54,21 @@ final class GuestSession
         ]);
     }
 
-    /**
-     * @param int|list<int> $id
-     */
-    public static function addGuestFileId(int|array $id, ?SessionStoreInterface $session = null): void
+    public static function addGuestFileId(int|array $id, SessionStoreInterface $session, string $systemKey): void
     {
-        $ids = self::getGuestFileIds($session);
+        $ids = self::getGuestFileIds($session, $systemKey);
         if (is_array($id)) {
             $ids = array_merge($ids, $id);
         } else {
             $ids[] = $id;
         }
         $ids = array_values(array_unique($ids));
-        self::setGuestFileIds($ids, $session);
+        self::setGuestFileIds($ids, $session, $systemKey);
     }
 
-    public static function getGuestToken(?SessionStoreInterface $session = null): string
+    public static function getGuestToken(SessionStoreInterface $session): string
     {
-        $store = $session ?? App::session();
+        $store = $session;
         $token = $store->getCookie('guest_user_token');
         if ($token !== null && preg_match('/^[a-f0-9]{32}$/', $token) === 1) {
             return $token;

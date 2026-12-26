@@ -2,27 +2,23 @@
 
 declare(strict_types=1);
 
-/* 上传传输阶段服务：初始化直传/分片会话、落盘分片并在大小与 MD5 校验通过后写入存储。 */
+namespace KnotholeDisk\File\Upload;
 
-namespace RainbowDrive\File\Upload;
-
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\UploadSession;
-use RainbowDrive\File\UploadSessionStore;
-use RainbowDrive\Storage\StorageFactory;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\User\Upload\UploadPartInput;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\UploadSession;
+use KnotholeDisk\File\UploadSessionStore;
+use KnotholeDisk\Storage\StorageFactory;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\User\Upload\UploadPartInput;
 
 final class UploadChunkService
 {
-    /**
-     * @param array<string, mixed> $conf
-     */
+
     public function __construct(
         private UploadSessionStore $sessions,
         private StorageInterface $stor,
@@ -30,9 +26,6 @@ final class UploadChunkService
     ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function initiateTransfer(UploadSession $draft, string $uniqueName): array
     {
         $limitSize = (int) ($this->conf['upload_size'] ?? 0);
@@ -81,9 +74,6 @@ final class UploadChunkService
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function uploadPart(UploadPartInput $input): array
     {
         if ($input->file === null) {

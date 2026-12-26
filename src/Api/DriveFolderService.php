@@ -2,22 +2,22 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
 use Throwable;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileShareService;
-use RainbowDrive\File\FileShareUpdate;
-use RainbowDrive\File\FolderPathNode;
-use RainbowDrive\File\FolderRecord;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\User\QuotaResource;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileShareService;
+use KnotholeDisk\File\FileShareUpdate;
+use KnotholeDisk\File\FolderPathNode;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\User\QuotaResource;
 
 final class DriveFolderService
 {
@@ -228,7 +228,7 @@ final class DriveFolderService
         return ['files' => $fileList, 'folders' => $folderList];
     }
 
-    public function legacyWebList(int $parentId, string $kw): array
+    public function webFolderList(int $parentId, string $kw): array
     {
         $uid = $this->ctx->uid();
         $parentId = max(0, $parentId);

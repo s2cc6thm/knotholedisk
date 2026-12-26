@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Install\Installer;
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Install\Installer;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $isLocked = !empty($data['isLocked']);
@@ -49,7 +49,6 @@ return static function (array $data): void {
 <head>
   <meta charset="utf-8">
   <meta name="renderer" content="webkit">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="format-detection" content="telephone=no">
   <title><?= View::e($pageTitle) ?></title>

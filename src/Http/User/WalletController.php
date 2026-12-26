@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\Input\UserWalletPageQuery;
-use RainbowDrive\User\Input\WithdrawalRequestInput;
-use RainbowDrive\User\UserRecord;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\Input\UserWalletPageQuery;
+use KnotholeDisk\User\Input\WithdrawalRequestInput;
+use KnotholeDisk\User\UserRecord;
 
 final class WalletController extends Controller
 {
@@ -22,20 +22,24 @@ final class WalletController extends Controller
         $user = UserRecord::fromRow($this->ctx->auth->userRow() ?? []);
         $service = $this->ctx->services()->user()->userWallet();
         $session = $this->ctx->session;
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         if ($session->get('withdraw_captcha') === null || $session->get('withdraw_captcha') === '') {
             $session->set('withdraw_captcha', strval(random_int(1000, 9999)));
         }
         $flash = '';
         if ($this->ctx->request->isPost()) {
-            $expected = (string) $session->get('withdraw_captcha', '');
-            $flash = $service->applyWithdrawal(
-                $uid,
-                $user->username,
-                WithdrawalRequestInput::fromRequest($this->ctx->request),
-                $expected
-            );
-            $session->set('withdraw_captcha', strval(random_int(1000, 9999)));
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                $flash = '请求验证失败，请刷新页面后重试';
+            } else {
+                $expected = (string) $session->get('withdraw_captcha', '');
+                $flash = $service->applyWithdrawal(
+                    $uid,
+                    $user->username,
+                    WithdrawalRequestInput::fromRequest($this->ctx->request),
+                    $expected
+                );
+                $session->set('withdraw_captcha', strval(random_int(1000, 9999)));
+            }
         }
         $request = $this->ctx->request;
         $data = $service->pageData(
@@ -54,6 +58,6 @@ final class WalletController extends Controller
             'user-center/progress.css',
         ];
         $data['pageJs'] = ['wallet.js'];
-        return Response::html(View::htmlPage('user/wallet', $data));
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/wallet', $data));
     }
 }

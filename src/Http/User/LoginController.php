@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Core\SessionToken;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\Input\OAuthCallbackInput;
-use RainbowDrive\User\Input\UserLoginInput;
+use KnotholeDisk\Core\SessionToken;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\Input\OAuthCallbackInput;
+use KnotholeDisk\User\Input\UserLoginInput;
 
 final class LoginController extends Controller
 {
@@ -24,8 +24,8 @@ final class LoginController extends Controller
             return View::toastRedirectResponse('未开启用户登录', '../', 2, 900, '../assets/');
         }
 
-        if ($request->hasQuery('logout')) {
-            if (!Http::checkRefererHost()) {
+        if ($request->isPost() && ($request->hasPost('logout') || $request->hasQuery('logout'))) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return Response::empty(403);
             }
             SessionToken::clearUser();
@@ -34,10 +34,7 @@ final class LoginController extends Controller
 
         if ($request->queryString('act') === 'connect') {
             if ($request->isPost()) {
-                if (!Http::checkRefererHost()) {
-                    return Response::jsonError('请求来源非法');
-                }
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('请求验证失败，请刷新页面重试');
                 }
             }
@@ -51,6 +48,9 @@ final class LoginController extends Controller
         }
 
         if ($request->isPost() && $request->postString('action') === 'login') {
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                return Response::json(['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'], 403);
+            }
             $service = $this->ctx->services()->user()->userLogin();
             $result = $service->handleLogin(UserLoginInput::fromRequest($request), $this->ctx->clientIp());
             $status = 200;
@@ -75,7 +75,7 @@ final class LoginController extends Controller
                 );
             }
             if ($action === 'quick_register') {
-                return Response::html(View::htmlPage('user/quick_register', [
+                return Response::html(View::htmlPageForContext($this->ctx, 'user/quick_register', [
                     'title' => (string) ($outcome['title'] ?? ''),
                     'username' => (string) ($outcome['username'] ?? ''),
                     'password' => (string) ($outcome['password'] ?? ''),
@@ -101,9 +101,9 @@ final class LoginController extends Controller
         $quickRaw = $request->queryString('quick_register');
         $quickRegister = in_array($quickRaw, ['qq', 'wx'], true) ? $quickRaw : null;
         $siteTitleRaw = (string) ($conf['title'] ?? '树洞网盘');
-        return Response::html(View::htmlPage('user/login', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/login', [
             'title' => '用户登录 - ' . $siteTitleRaw,
-            'csrfToken' => Security::csrfToken(),
+            'csrfToken' => $this->ctx->csrf()->token(),
             'quickRegister' => $quickRegister,
             'verifyConfig' => Security::humanVerifyClientConfig(),
             'pageCss' => ['auth-split.css', 'verify.css'],

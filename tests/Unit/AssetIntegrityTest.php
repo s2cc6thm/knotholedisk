@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 
@@ -372,6 +372,23 @@ final class AssetIntegrityTest extends TestCase
         $this->assertFileDoesNotExist($root . '/assets/js/upload-page-config.js');
     }
 
+    public function testRemovedOrphanAndEmptyShellScriptsAreAbsent(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $removed = [
+            'assets/js/upload.js',
+            'assets/js/inbox/list.js',
+            'assets/js/inbox/thread.js',
+            'assets/js/inbox/compose.js',
+            'assets/js/admin-messages/list.js',
+            'assets/js/admin-messages/thread.js',
+            'assets/js/admin-messages/compose.js',
+        ];
+        foreach ($removed as $relative) {
+            $this->assertFileDoesNotExist($root . '/' . $relative, $relative . ' must remain removed');
+        }
+    }
+
     public function testEntryFilesOnlyDelegateToControllers(): void
     {
         $root = dirname(__DIR__, 2);
@@ -393,13 +410,13 @@ final class AssetIntegrityTest extends TestCase
             '/^\$isCli = PHP_SAPI === \'cli\';$/',
             '/^\$bootOptions = \[.*\];$/',
             '/^require .*bootstrap\.php\';$/',
-            '/^\$command = new \\\\RainbowDrive\\\\Install\\\\UpgradeCommand\(ROOT, \\\\RainbowDrive\\\\Core\\\\Bootstrap::loadDbConfig\(\)\);$/',
+            '/^\$command = new \\\\KnotholeDisk\\\\Install\\\\UpgradeCommand\(ROOT, \\\\KnotholeDisk\\\\Core\\\\Bootstrap::loadDbConfig\(\)\);$/',
             '/^if \(PHP_SAPI !== \'cli\'\) \{$/',
             '/^    http_response_code\(404\);$/',
             '/^    exit\(1\);$/',
             '/^\}$/',
             '/^exit\(\$command->run\(\)\);$/',
-            '/^\\\\RainbowDrive\\\\Http\\\\[A-Za-z\\\\]+Controller::run\(\);$/',
+            '/^\\\\KnotholeDisk\\\\Http\\\\[A-Za-z\\\\]+Controller::run\(\);$/',
         ];
         $this->assertNotEmpty($entries);
         foreach ($entries as $file) {
@@ -424,9 +441,6 @@ final class AssetIntegrityTest extends TestCase
         }
     }
 
-    /**
-     * @return array<string, string>
-     */
     private function collect(string $root, string $extension): array
     {
         $files = [];

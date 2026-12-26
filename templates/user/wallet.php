@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
-use RainbowDrive\User\WalletDirection;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\WalletDirection;
 
 return static function (array $data): void {
     $balance = (float) ($data['balance'] ?? 0);

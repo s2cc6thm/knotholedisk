@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http;
+namespace KnotholeDisk\Http;
 
 abstract class Controller
 {

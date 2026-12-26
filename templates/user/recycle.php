@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\Support\View;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $files = is_array($data['files'] ?? null) ? $data['files'] : [];
@@ -58,7 +58,7 @@ return static function (array $data): void {
                     </div>
                 </div>
                 <form method="post" class="recycle-actions">
-                    <input type="hidden" name="csrf" value="<?= View::e($csrf) ?>">
+                    <input type="hidden" name="csrf_token" value="<?= View::e($csrf) ?>">
                     <input type="hidden" name="id" value="<?= intval($file['id'] ?? 0) ?>">
                     <button class="ol-row-action" name="action" value="restore"><i class="fa fa-undo"></i><span class="ol-row-label">恢复</span></button>
                     <button class="ol-row-action ol-row-action--danger" name="action" value="purge" data-confirm="彻底删除后无法恢复，确定继续？"><i class="fa fa-trash"></i><span class="ol-row-label">彻底删除</span></button>

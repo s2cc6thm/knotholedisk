@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin\Input;
+namespace KnotholeDisk\Admin\Input;
 
-use RainbowDrive\Http\Input\RequestValues;
-use RainbowDrive\Http\Request;
-use RainbowDrive\User\Upload\UploadedFile;
+use KnotholeDisk\Http\Input\RequestValues;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\User\Upload\UploadedFile;
 
 final class AdminPaymentConfigInput
 {

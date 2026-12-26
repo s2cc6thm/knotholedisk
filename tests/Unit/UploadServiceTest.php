@@ -2,21 +2,25 @@
 
 declare(strict_types=1);
 
-/* UploadService 单元测试：验证鉴权、CSRF、不二次转义文件名、先验后存以及 VIP 显式豁免规则。 */
-
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\File\UploadPolicy;
-use RainbowDrive\File\UploadService;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\Upload\UploadPartInput;
-use RainbowDrive\User\Upload\UploadPrecheckInput;
-use RainbowDrive\User\Upload\UploadRequestInput;
-use RainbowDrive\User\UserRecord;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
+use KnotholeDisk\Api\CloudApiException;
+use KnotholeDisk\Api\CloudApiUploadTicket;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\UploadPolicy;
+use KnotholeDisk\File\UploadService;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\User\Upload\UploadPartInput;
+use KnotholeDisk\User\Upload\UploadPrecheckInput;
+use KnotholeDisk\User\Upload\UploadRequestInput;
+use KnotholeDisk\User\UserRecord;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
 
 final class UploadServiceTest extends TestCase
 {
@@ -44,7 +48,8 @@ final class UploadServiceTest extends TestCase
             '127.0.0.1',
             $isLoggedIn,
             $userRow,
-            $session ?? new ArraySessionStore()
+            $session ?? new ArraySessionStore(),
+            'https://site.example/'
         );
     }
 
@@ -56,19 +61,8 @@ final class UploadServiceTest extends TestCase
         $this->assertSame('请先登录后上传', $res['msg']);
     }
 
-    public function testHandleRequestEnforcesCsrfToken(): void
-    {
-        $service = $this->makeService();
-        $res = $service->handleRequest(UploadRequestInput::fromValues('pre_upload', ['name' => 'a.txt'], []));
-        $this->assertSame(-1, $res['code']);
-        $this->assertSame('CSRF TOKEN ERROR', $res['msg']);
-    }
-
     public function testPreUploadValidatesHashAndBlockedExtension(): void
     {
-        $token = Security::csrfToken();
-        $_POST['csrf_token'] = $token;
-
         $service = $this->makeService(['type_block' => 'php|exe', 'upload_size' => 10]);
         $badHash = $service->handleRequest(UploadRequestInput::fromValues('pre_upload', ['name' => 'demo.txt', 'hash' => 'not-a-hash', 'size' => 100], []));
         $this->assertSame('Hash格式错误', $badHash['msg']);
@@ -146,5 +140,94 @@ final class UploadServiceTest extends TestCase
         $this->assertSame(0, $vip['videoreview']);
         $this->assertNull($vip['type_block']);
         $this->assertNull($vip['name_block']);
+    }
+
+    public function testUploadTicketConsumesOnceAndRejectsReplay(): void
+    {
+        $systemKey = 'test-system-key';
+        $hash = str_repeat('d', 32);
+        $ticket = CloudApiUploadTicket::issue([
+            'uid' => 5,
+            'hash' => $hash,
+            'name' => 'doc.txt',
+            'size' => 5,
+            'ext' => 'txt',
+            'chunks' => 1,
+            'mode' => 'multipart',
+            'nonce' => bin2hex(random_bytes(8)),
+        ], $systemKey);
+
+        $this->assertSame($hash, CloudApiUploadTicket::decode($ticket, 5, $systemKey)['hash']);
+        CloudApiUploadTicket::consume($ticket);
+
+        $replayedConsume = false;
+        try {
+            CloudApiUploadTicket::consume($ticket);
+        } catch (CloudApiException $e) {
+            $replayedConsume = $e->getMessage() === '上传票据已失效或已完成，请勿重复提交';
+        }
+        $this->assertTrue($replayedConsume);
+
+        $this->expectException(CloudApiException::class);
+        $this->expectExceptionMessage('上传票据已失效或已完成，请勿重复提交');
+        CloudApiUploadTicket::decode($ticket, 5, $systemKey);
+    }
+
+    public function testFileRepositoryUniqueFileNameResolvesDuplicatesInBatch(): void
+    {
+        $db = new FakeConnection();
+        $existing = ['report.txt', 'report(1).txt', 'report(2).txt'];
+        $db->rows['name=:name'] = static function (string $sql, array $params) use ($existing): array|false {
+            return in_array($params[':name'] ?? '', $existing, true) ? ['id' => 1] : false;
+        };
+        $db->allRows['kd_file WHERE uid=:uid AND lifecycle_status'] = static function () use ($existing): array {
+            return array_map(static fn (string $name): array => ['name' => $name], $existing);
+        };
+        $repo = new FileRepository($db);
+
+        $this->assertSame('report(3).txt', $repo->uniqueFileName(5, 0, 'report.txt'));
+        $fresh = new FileRepository(new FakeConnection());
+        $this->assertSame('fresh.txt', $fresh->uniqueFileName(5, 0, 'fresh.txt'));
+    }
+
+    public function testFileRepositoryEscapesLikeWildcards(): void
+    {
+        $db = new FakeConnection();
+        $db->allRows['kd_file WHERE uid=:uid AND lifecycle_status'] = [];
+        $repo = new FileRepository($db);
+        $repo->searchActive(5, 0, '50%_off\\path', [], 'name', 'ASC', 0, 20);
+        $calls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'getAll'));
+        $this->assertNotEmpty($calls);
+        $this->assertStringContainsString("ESCAPE '\\\\'", (string) $calls[0][1]);
+        $this->assertSame('%50\\%\\_off\\\\path%', $calls[0][2][':kw']);
+    }
+
+    public function testFileDeliveryContentDispositionSanitizesName(): void
+    {
+        $response = FileDelivery::output(
+            str_repeat('a', 32),
+            'txt',
+            5,
+            "evil\";\r\nX-Injected: 1\\report.txt",
+            false,
+            false,
+            ['storage' => 'local'],
+            new FakeStorage()
+        );
+        $property = new \ReflectionProperty(Response::class, 'headers');
+        $headers = $property->getValue($response);
+        $disposition = (string) ($headers['Content-Disposition'] ?? '');
+
+        $this->assertMatchesRegularExpression('/^attachment; filename="[ -~]+"; filename\*=UTF-8\'\'[A-Za-z0-9%._~-]+$/', $disposition);
+        $this->assertSame(2, substr_count($disposition, '"'));
+        $this->assertStringNotContainsString("\r", $disposition);
+        $this->assertStringNotContainsString("\n", $disposition);
+    }
+
+    public function testFilePartMergeRejectsUnsafeHash(): void
+    {
+        $this->expectException(BusinessException::class);
+        $this->expectExceptionMessage('文件合并失败，参数无效');
+        FileDelivery::filePartMerge('../evil', 1);
     }
 }

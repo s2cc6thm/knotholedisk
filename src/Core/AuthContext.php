@@ -2,23 +2,14 @@
 
 declare(strict_types=1);
 
-/*
- * 身份认证上下文值对象。
- * 鉴权失败时统一抛出 UnauthenticatedException，不直接输出 HTTP 响应或调用 exit，
- * 以便 CLI、API 与单元测试可干净捕获并复用。
- */
+namespace KnotholeDisk\Core;
 
-namespace RainbowDrive\Core;
-
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class AuthContext
 {
     private static ?self $current = null;
 
-    /**
-     * @param array<string, mixed>|null $userRow
-     */
     public function __construct(
         private bool $admin = false,
         private bool $user = false,
@@ -41,14 +32,11 @@ final class AuthContext
         return self::$current;
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public static function detect(
         ConnectionInterface $db,
         array $conf,
         string $passwordHash,
-        ?SessionStoreInterface $session = null
+        SessionStoreInterface $session
     ): self {
         $admin = false;
         $user = false;
@@ -69,12 +57,12 @@ final class AuthContext
 
         $userToken = SessionToken::readUser();
         if ($userToken !== null) {
-            $row = $db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $userToken['uid']]);
+            $row = $db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $userToken['uid']]);
             if (is_array($row)) {
                 $identity = (string) $row['username'] . "\t" . (string) $row['password'];
                 if (SessionToken::verifyIdentity($identity, $userToken['signature'], $passwordHash)) {
                     if (intval($row['enable']) === 0 && !empty($row['ban_until']) && strtotime((string) $row['ban_until']) <= time()) {
-                        $db->exec('UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid=:uid', [':uid' => intval($row['uid'])]);
+                        $db->exec('UPDATE kd_user SET enable=1, ban_until=NULL WHERE uid=:uid', [':uid' => intval($row['uid'])]);
                         $row['enable'] = 1;
                         $row['ban_until'] = null;
                     }
@@ -83,7 +71,7 @@ final class AuthContext
                         $userId = intval($row['uid']);
                         $userRow = $row;
                     } else {
-                        ($session ?? App::session())->set('user_block', true);
+                        $session->set('user_block', true);
                     }
                 }
             }
@@ -112,9 +100,6 @@ final class AuthContext
         return $this->userId;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
     public function userRow(): ?array
     {
         return $this->userRow;
@@ -125,9 +110,6 @@ final class AuthContext
         return $this->adminUser;
     }
 
-    /**
-     * @throws UnauthenticatedException
-     */
     public function requireAdmin(?string $loginUrl = null): void
     {
         if ($this->admin) {
@@ -136,9 +118,6 @@ final class AuthContext
         throw new UnauthenticatedException($loginUrl ?? 'login.php');
     }
 
-    /**
-     * @throws UnauthenticatedException
-     */
     public function requireUser(?string $loginUrl = null): void
     {
         if ($this->user) {

@@ -145,4 +145,11 @@
         buildDeleteFormData: buildDeleteFormData,
         syncUnread: syncUnread
     });
+
+    if (KD.inbox) {
+        KD.inbox.initList();
+        KD.inbox.initThread();
+        KD.inbox.initCompose();
+        KD.inbox.start();
+    }
 })(window, document);

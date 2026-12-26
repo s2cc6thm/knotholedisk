@@ -42,4 +42,3 @@ parameters:
     scanFiles:
         - config/version.php
         - config/update.php
-        - tests/phpstan-stubs.php

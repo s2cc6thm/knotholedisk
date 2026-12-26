@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileShareService;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\Support\Http;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaService;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileShareService;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaService;
 
 final class DriveContext
 {
@@ -35,20 +35,17 @@ final class DriveContext
     private string $base;
     private string $clientIp;
 
-    /**
-     * @param array<string, mixed> $conf
-     * @param array<string, mixed>|null $userrow
-     */
     public function __construct(
         private ConnectionInterface $db,
         StorageInterface $stor,
         private int $uid,
         private array $conf,
-        private ?array $userrow = null,
-        ?string $clientIp = null,
-        ?string $baseUrl = null
+        private ?array $userrow,
+        ?string $clientIp,
+        string $baseUrl,
+        public readonly SessionStoreInterface $session
     ) {
-        $this->base = $baseUrl ?? ShopFormatter::baseUrl();
+        $this->base = $baseUrl;
         $this->clientIp = $clientIp ?? Http::realIp();
         $this->files = new FileRepository($db);
         $this->writes = new FileWriteRepository($db);
@@ -74,9 +71,6 @@ final class DriveContext
         return $this->uid;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
     public function userrow(): ?array
     {
         return $this->userrow;

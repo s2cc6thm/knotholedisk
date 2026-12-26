@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Core\Auth;
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Core\Auth;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
@@ -28,13 +28,12 @@ return static function (array $data): void {
 <head>
   <meta charset="utf-8">
   <meta name="renderer" content="webkit">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title><?= View::e($title) ?></title>
   <meta name="keywords" content="<?= View::e($conf['keywords'] ?? '') ?>">
   <meta name="description" content="<?= View::e($conf['description'] ?? '') ?>">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="format-detection" content="telephone=no">
-  <meta name="csrf-token" content="<?= View::e(Security::csrfToken()) ?>">
+  <meta name="csrf-token" content="<?= View::e($data['csrfToken'] ?? '') ?>">
   <script src="<?= View::e(Asset::url('js/theme-init.js', $assetPrefix)) ?>"></script>
   <link href="<?= View::e(Asset::cdn('font_awesome_css')) ?>" rel="stylesheet">
   <link href="<?= View::e(Asset::cdn('bootstrap_css')) ?>" rel="stylesheet">
@@ -98,10 +97,14 @@ return static function (array $data): void {
           <span>上传文件</span>
         </a>
         <?php if (Auth::isUser()): ?>
-        <a class="cb-btn cb-btn-alt-secondary cb-header-console" href="<?= View::e($sitePrefix) ?>user/login.php?logout=1" data-confirm="是否确定退出登录？">
-          <i class="fa fa-sign-out cb-icon-muted"></i>
-          <span>退出登录</span>
-        </a>
+        <form method="post" action="<?= View::e($sitePrefix) ?>user/login.php" data-confirm="是否确定退出登录？">
+          <input type="hidden" name="csrf_token" value="<?= View::e($data['csrfToken'] ?? '') ?>">
+          <input type="hidden" name="logout" value="1">
+          <button type="submit" class="cb-btn cb-btn-alt-secondary cb-header-console">
+            <i class="fa fa-sign-out cb-icon-muted"></i>
+            <span>退出登录</span>
+          </button>
+        </form>
         <?php elseif (!empty($conf['userlogin'])): ?>
         <a class="cb-btn cb-btn-alt-primary cb-header-console" href="<?= View::e($sitePrefix) ?>user/login.php">
           <i class="fa fa-sign-in cb-icon-muted"></i>
@@ -145,7 +148,11 @@ return static function (array $data): void {
     </nav>
     <?php if (Auth::isUser()): ?>
     <div class="cb-drawer-foot">
-      <a class="cb-btn cb-btn-alt-danger" href="<?= View::e($sitePrefix) ?>user/login.php?logout=1" data-confirm="是否确定退出登录？"><i class="fa fa-sign-out"></i><span>退出登录</span></a>
+      <form method="post" action="<?= View::e($sitePrefix) ?>user/login.php" data-confirm="是否确定退出登录？">
+        <input type="hidden" name="csrf_token" value="<?= View::e($data['csrfToken'] ?? '') ?>">
+        <input type="hidden" name="logout" value="1">
+        <button type="submit" class="cb-btn cb-btn-alt-danger"><i class="fa fa-sign-out"></i><span>退出登录</span></button>
+      </form>
     </div>
     <?php endif; ?>
   </aside>

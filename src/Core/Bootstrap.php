@@ -2,26 +2,22 @@
 
 declare(strict_types=1);
 
-/* 应用统一启动引导器：按阶段完成自动加载、安全头、会话、数据库、配置、鉴权与存储初始化。 */
+namespace KnotholeDisk\Core;
 
-namespace RainbowDrive\Core;
-
-use RainbowDrive\Database\Connection;
-use RainbowDrive\Database\DatabaseException;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Storage\StorageFactory;
-use RainbowDrive\Support\BotFilter;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Psr4Autoloader;
-use RainbowDrive\Support\SdkAutoloader;
-use RainbowDrive\Support\StatusPage;
+use KnotholeDisk\Database\Connection;
+use KnotholeDisk\Database\DatabaseException;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Storage\StorageFactory;
+use KnotholeDisk\Support\BotFilter;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Psr4Autoloader;
+use KnotholeDisk\Support\SdkAutoloader;
+use KnotholeDisk\Support\StatusPage;
 
 final class Bootstrap
 {
-    /**
-     * @param array<string, mixed> $options
-     */
+
     public static function boot(array $options = []): void
     {
         self::defineConstants();
@@ -35,7 +31,7 @@ final class Bootstrap
 
         self::configureSession($isHttpsRequest, $isInstallMode || !empty($options['session']));
 
-        if (!empty($options['tx_protect']) && !BotFilter::guard(false)) {
+        if (!empty($options['bot_filter']) && !BotFilter::guard(false)) {
             Response::empty(404)->send();
         }
 
@@ -62,9 +58,6 @@ final class Bootstrap
         self::enforceIpBlacklist($conf, $clientIp, $auth);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public static function loadDbConfig(): array
     {
         $dbconfig = ['host' => '', 'port' => 3306, 'user' => '', 'pwd' => '', 'dbname' => ''];
@@ -96,15 +89,12 @@ final class Bootstrap
     {
         require_once ROOT . 'src/Support/Psr4Autoloader.php';
         $loader = new Psr4Autoloader();
-        $loader->addNamespace('RainbowDrive\\', ROOT . 'src');
+        $loader->addNamespace('KnotholeDisk\\', ROOT . 'src');
         $loader->register();
 
         (new SdkAutoloader(SDK_ROOT))->register();
     }
 
-    /**
-     * @param array<string, mixed> $options
-     */
     private static function configureErrorHandlingAndHeaders(array $options): void
     {
         $debug = !empty($options['debug'])
@@ -175,20 +165,24 @@ final class Bootstrap
                 'title' => '数据库连接失败',
                 'message' => '当前无法连接数据库服务，请检查数据库状态或配置文件后重试。',
                 'actions' => [
-                    ['label' => '重新加载', 'href' => 'javascript:location.reload()', 'icon' => 'fa-refresh', 'variant' => 'primary'],
+                    ['label' => '重新加载', 'href' => './', 'icon' => 'fa-refresh', 'variant' => 'primary'],
                 ],
             ])->send();
         }
         App::setDb($db);
 
-        try {
-            $probe = $db->query('SELECT * FROM pre_config WHERE 1');
-            $initialized = $probe !== false;
-        } catch (DatabaseException) {
-            $initialized = false;
-        }
+        return $db;
+    }
 
-        if (!$initialized) {
+    private static function loadSettingsAndVerifyVersion(Connection $db, bool $isInstallMode): array
+    {
+        $settings = new Settings($db);
+        try {
+            $conf = $settings->all();
+        } catch (DatabaseException) {
+            $conf = [];
+        }
+        if (isset($conf['_error'])) {
             StatusPage::response([
                 'code' => 503,
                 'badge' => '未初始化',
@@ -196,24 +190,11 @@ final class Bootstrap
                 'icon' => 'fa-database',
                 'title' => '数据表尚未初始化',
                 'message' => '未检测到系统配置表，请前往安装向导完成数据库初始化。',
-                'redirect' => $installUrl,
+                'redirect' => StatusPage::basePath() . 'install/',
                 'redirectDelay' => 3,
-                'actions' => [
-                    ['label' => '立即前往安装', 'href' => $installUrl, 'icon' => 'fa-arrow-right', 'variant' => 'primary'],
-                ],
+                'actions' => [['label' => '立即前往安装', 'href' => StatusPage::basePath() . 'install/', 'icon' => 'fa-arrow-right', 'variant' => 'primary']],
             ])->send();
         }
-
-        return $db;
-    }
-
-    /**
-     * @return array{0: array<string, mixed>, 1: string}
-     */
-    private static function loadSettingsAndVerifyVersion(Connection $db, bool $isInstallMode): array
-    {
-        $settings = new Settings($db);
-        $conf = $settings->all();
         App::setConf($conf);
         if (!defined('SYS_KEY')) {
             define('SYS_KEY', (string) ($conf['syskey'] ?? ''));
@@ -260,9 +241,6 @@ final class Bootstrap
         return $clientip;
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     private static function enforceIpBlacklist(array $conf, string $clientIp, AuthContext $auth): void
     {
         $denyIp = explode('|', (string) ($conf['blackip'] ?? ''));
@@ -271,9 +249,6 @@ final class Bootstrap
         }
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     private static function initializeStorageAndInstallLock(array $conf): void
     {
         if (is_file(SDK_ROOT . 'vendor/autoload.php')) {

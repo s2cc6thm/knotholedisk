@@ -2,27 +2,27 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use ReflectionProperty;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FolderRecord;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Security\LoginRateLimiter;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\Tests\Support\FakeStorage;
-use RainbowDrive\WebDav\Handler\WebDavTargetRow;
-use RainbowDrive\WebDav\WebDavException;
-use RainbowDrive\WebDav\WebDavServer;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Security\LoginRateLimiter;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\Tests\Support\FakeStorage;
+use KnotholeDisk\WebDav\Handler\WebDavTargetRow;
+use KnotholeDisk\WebDav\WebDavException;
+use KnotholeDisk\WebDav\WebDavServer;
 
 final class WebDavHandlerTest extends TestCase
 {
     private function makeServer(FakeConnection $db, string $ip, ?FakeStorage $stor = null): WebDavServer
     {
         LoginRateLimiter::reset('webdav', $ip, FileLimits::WEBDAV_RATE_LIMIT_ATTEMPTS, FileLimits::WEBDAV_RATE_LIMIT_WINDOW_SECONDS);
-        $db->rows['FROM pre_webdav_account WHERE username=:username'] = [
+        $db->rows['FROM kd_webdav_account WHERE username=:username'] = [
             'id' => 1,
             'uid' => 7,
             'username' => 'tester',
@@ -33,10 +33,6 @@ final class WebDavHandlerTest extends TestCase
         return new WebDavServer($db, $stor ?? new FakeStorage(), [], $ip);
     }
 
-    /**
-     * @param array<string, mixed> $extra
-     * @return array<string, mixed>
-     */
     private function authServer(string $method, string $uri, array $extra = []): array
     {
         return array_merge([
@@ -49,10 +45,6 @@ final class WebDavHandlerTest extends TestCase
         ], $extra);
     }
 
-    /**
-     * @param array<string, mixed> $overrides
-     * @return array<string, mixed>
-     */
     private function fileRow(array $overrides = []): array
     {
         return array_merge([
@@ -70,10 +62,6 @@ final class WebDavHandlerTest extends TestCase
         ], $overrides);
     }
 
-    /**
-     * @param array<string, mixed> $overrides
-     * @return array<string, mixed>
-     */
     private function folderRow(array $overrides = []): array
     {
         return array_merge([
@@ -87,9 +75,6 @@ final class WebDavHandlerTest extends TestCase
         ], $overrides);
     }
 
-    /**
-     * @return array<string, string>
-     */
     private function responseHeaders(Response $response): array
     {
         $property = new ReflectionProperty(Response::class, 'headers');
@@ -125,7 +110,7 @@ final class WebDavHandlerTest extends TestCase
         $this->assertStringContainsString('<d:href>/webdav/</d:href>', $root->body());
 
         $fileDb = new FakeConnection();
-        $fileDb->rows['FROM pre_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = $this->fileRow();
+        $fileDb->rows['FROM kd_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = $this->fileRow();
         $fileServer = $this->makeServer($fileDb, '198.51.100.12');
         $file = $fileServer->handle($this->authServer('PROPFIND', '/webdav/demo.txt'));
         $this->assertSame(207, $file->status());
@@ -147,7 +132,7 @@ final class WebDavHandlerTest extends TestCase
         $this->assertSame(404, $missing->status());
 
         $fileDb = new FakeConnection();
-        $fileDb->rows['FROM pre_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = $this->fileRow();
+        $fileDb->rows['FROM kd_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = $this->fileRow();
         $fileServer = $this->makeServer($fileDb, '198.51.100.14');
         $head = $fileServer->handle($this->authServer('HEAD', '/webdav/demo.txt'));
         $this->assertSame(200, $head->status());
@@ -163,10 +148,10 @@ final class WebDavHandlerTest extends TestCase
         $created = $server->handle($this->authServer('MKCOL', '/webdav/newfolder'));
         $this->assertSame(201, $created->status());
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('INSERT INTO pre_folder', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('INSERT INTO kd_folder', (string) $execCalls[0][1]);
 
         $dupDb = new FakeConnection();
-        $dupDb->rows['FROM pre_folder WHERE uid=:uid AND parent_id=:pid AND name=:name'] = $this->folderRow(['name' => 'newfolder']);
+        $dupDb->rows['FROM kd_folder WHERE uid=:uid AND parent_id=:pid AND name=:name'] = $this->folderRow(['name' => 'newfolder']);
         $dupServer = $this->makeServer($dupDb, '198.51.100.16');
         $duplicate = $dupServer->handle($this->authServer('MKCOL', '/webdav/newfolder'));
         $this->assertSame(405, $duplicate->status());
@@ -196,7 +181,7 @@ final class WebDavHandlerTest extends TestCase
     public function testDeleteFileAndMissingTarget(): void
     {
         $db = new FakeConnection();
-        $db->rows['FROM pre_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = function (string $sql, ?array $params): array|false {
+        $db->rows['FROM kd_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = function (string $sql, ?array $params): array|false {
             return ($params[':name'] ?? '') === 'demo.txt' ? $this->fileRow() : false;
         };
         $server = $this->makeServer($db, '198.51.100.18');
@@ -204,7 +189,7 @@ final class WebDavHandlerTest extends TestCase
         $deleted = $server->handle($this->authServer('DELETE', '/webdav/demo.txt'));
         $this->assertSame(204, $deleted->status());
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('DELETE FROM pre_file', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('DELETE FROM kd_file', (string) $execCalls[0][1]);
 
         $missing = $server->handle($this->authServer('DELETE', '/webdav/missing.txt'));
         $this->assertSame(404, $missing->status());
@@ -213,7 +198,7 @@ final class WebDavHandlerTest extends TestCase
     public function testCopyHandlesSameTargetFolderAndOverwriteProtection(): void
     {
         $db = new FakeConnection();
-        $db->rows['FROM pre_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = function (string $sql, ?array $params): array|false {
+        $db->rows['FROM kd_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = function (string $sql, ?array $params): array|false {
             $name = (string) ($params[':name'] ?? '');
             if ($name === 'demo.txt') {
                 return $this->fileRow();
@@ -237,7 +222,7 @@ final class WebDavHandlerTest extends TestCase
         $this->assertSame(412, $overwrite->status());
 
         $folderDb = new FakeConnection();
-        $folderDb->rows['FROM pre_folder WHERE uid=:uid AND parent_id=:pid AND name=:name'] = $this->folderRow();
+        $folderDb->rows['FROM kd_folder WHERE uid=:uid AND parent_id=:pid AND name=:name'] = $this->folderRow();
         $folderServer = $this->makeServer($folderDb, '198.51.100.20');
         $folderCopy = $folderServer->handle($this->authServer('COPY', '/webdav/sub', [
             'HTTP_DESTINATION' => 'http://example.com/webdav/copy',
@@ -248,7 +233,7 @@ final class WebDavHandlerTest extends TestCase
     public function testMoveSuccessAndFolderCycleProtection(): void
     {
         $db = new FakeConnection();
-        $db->rows['FROM pre_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = function (string $sql, ?array $params): array|false {
+        $db->rows['FROM kd_file WHERE uid=:uid AND folder_id=:fid AND name=:name'] = function (string $sql, ?array $params): array|false {
             return ($params[':name'] ?? '') === 'demo.txt' ? $this->fileRow() : false;
         };
         $server = $this->makeServer($db, '198.51.100.21');
@@ -257,10 +242,10 @@ final class WebDavHandlerTest extends TestCase
         ]));
         $this->assertSame(201, $moved->status());
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('UPDATE pre_file SET folder_id=:fid, name=:name', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('UPDATE kd_file SET folder_id=:fid, name=:name', (string) $execCalls[0][1]);
 
         $cycleDb = new FakeConnection();
-        $cycleDb->rows['FROM pre_folder WHERE uid=:uid AND parent_id=:pid AND name=:name'] = function (string $sql, ?array $params): array {
+        $cycleDb->rows['FROM kd_folder WHERE uid=:uid AND parent_id=:pid AND name=:name'] = function (string $sql, ?array $params): array {
             return $this->folderRow(['name' => (string) ($params[':name'] ?? '')]);
         };
         $cycleServer = $this->makeServer($cycleDb, '198.51.100.22');

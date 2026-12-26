@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminFileBulkInput;
-use RainbowDrive\Admin\Input\AdminFileQuery;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminFileBulkInput;
+use KnotholeDisk\Admin\Input\AdminFileQuery;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class FileController extends Controller
 {
@@ -19,10 +19,10 @@ final class FileController extends Controller
         $this->ctx->auth->requireAdmin('login.php');
         $request = $this->ctx->request;
         $service = $this->ctx->services()->file()->fileAdmin();
-        $csrfToken = Security::csrfToken();
+        $csrfToken = $this->ctx->csrf()->token();
 
         if ($request->isAjax() && $request->isPost() && $request->hasPost('do')) {
-            if (!Http::checkRefererHost() || !Security::csrfVerify($request->postString('csrf_token'))) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return Response::jsonError('请求已失效，请刷新页面后重试');
             }
             $result = $service->bulkByHashes(AdminFileBulkInput::fromRequest($request));
@@ -33,7 +33,7 @@ final class FileController extends Controller
         }
 
         $data = $service->pageData(AdminFileQuery::fromRequest($request));
-        return Response::html(View::htmlAdmin('admin/pages/file', array_merge($data, [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/file', array_merge($data, [
             'title' => '文件管理',
             'pageCss' => ['pages/admin-file.css'],
             'pageJs' => ['admin-file.js', 'pages/admin-file-page.js'],

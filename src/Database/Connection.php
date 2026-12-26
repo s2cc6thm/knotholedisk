@@ -2,35 +2,24 @@
 
 declare(strict_types=1);
 
-/*
- * PDO MySQL 连接封装。
- * 约定：
- * 1. 所有 SQL/事务执行错误记录日志并抛出 DatabaseException，不再静默转为 false。
- * 2. insert()/update() 不会把空字符串 '' 隐式转为 NULL，也不会把普通字符串当作 SQL 函数；
- *    需要 SQL 函数表达式时请显式传入 SqlExpression::now() 等值对象。
- */
-
-namespace RainbowDrive\Database;
+namespace KnotholeDisk\Database;
 
 use PDOStatement;
 use PDOException;
 use PDO;
-use RainbowDrive\Core\Logger;
+use KnotholeDisk\Core\Logger;
 
 final class Connection implements ConnectionInterface
 {
-    private const DEFAULT_PREFIX = 'pre_';
+    private const DEFAULT_PREFIX = 'kd_';
 
     private PDO $pdo;
     private string $prefix;
     private int $fetchStyle = PDO::FETCH_ASSOC;
-    /** @var array<int, mixed>|null */
+
     private ?array $errorInfo = null;
     private int $lastRowCount = 0;
 
-    /**
-     * @param array<string, mixed> $dbconfig
-     */
     public function __construct(array $dbconfig, string $prefix = self::DEFAULT_PREFIX)
     {
         $this->prefix = $prefix !== '' ? $prefix : self::DEFAULT_PREFIX;
@@ -57,18 +46,23 @@ final class Connection implements ConnectionInterface
 
     public function table(string $name): string
     {
-        return $this->prefix . ltrim($name, '`');
+        $this->assertIdentifier($this->prefix . $name);
+        return $this->prefix . $name;
     }
 
-    /**
-     * @param array<string, mixed> $data
-     */
+    public static function escapeLike(string $value): string
+    {
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+    }
+
     public function insert(string $table, array $data): string|false
     {
         $values = [];
         $keys = [];
         $marks = [];
         foreach ($data as $key => $value) {
+            $key = (string) $key;
+            $this->assertIdentifier($key);
             $keys[] = '`' . $key . '`';
             if ($value instanceof SqlExpression) {
                 $marks[] = $value->sql;
@@ -89,16 +83,14 @@ final class Connection implements ConnectionInterface
         return $this->lastInsertId();
     }
 
-    /**
-     * @param array<string, mixed>|string $data
-     * @param array<string|int, mixed>|string $where
-     */
     public function update(string $table, array|string $data, array|string $where): int|bool
     {
         if (is_array($data) && $data !== []) {
             $values = [];
             $set = [];
             foreach ($data as $key => $value) {
+                $key = (string) $key;
+                $this->assertIdentifier($key);
                 if ($value instanceof SqlExpression) {
                     $set[] = '`' . $key . '` = ' . $value->sql;
                 } elseif ($value === null) {
@@ -120,9 +112,6 @@ final class Connection implements ConnectionInterface
         return $this->exec($sql, $conditions['params'] + $values);
     }
 
-    /**
-     * @param array<string|int, mixed>|string $where
-     */
     public function delete(string $table, array|string $where): int|bool
     {
         $conditions = $this->buildWhere($where);
@@ -130,9 +119,6 @@ final class Connection implements ConnectionInterface
         return $this->exec($sql, $conditions['params']);
     }
 
-    /**
-     * @param array<string|int, mixed>|null $params
-     */
     public function exec(string $sql, ?array $params = null): int|bool
     {
         $sql = $this->applyPrefix($sql);
@@ -154,9 +140,6 @@ final class Connection implements ConnectionInterface
         }
     }
 
-    /**
-     * @param array<string|int, mixed>|null $params
-     */
     public function execAffected(string $sql, ?array $params = null): int|false
     {
         $result = $this->exec($sql, $params);
@@ -171,9 +154,6 @@ final class Connection implements ConnectionInterface
         return $this->lastRowCount;
     }
 
-    /**
-     * @param array<string|int, mixed>|null $params
-     */
     public function query(string $sql, ?array $params = null): PDOStatement|false
     {
         $sql = $this->applyPrefix($sql);
@@ -191,10 +171,6 @@ final class Connection implements ConnectionInterface
         }
     }
 
-    /**
-     * @param array<string|int, mixed>|null $params
-     * @return array<string, mixed>|false
-     */
     public function getRow(string $sql, ?array $params = null): array|false
     {
         $stmt = $this->query($sql, $params);
@@ -205,19 +181,12 @@ final class Connection implements ConnectionInterface
         return is_array($row) ? $row : false;
     }
 
-    /**
-     * @param array<string|int, mixed>|null $params
-     * @return list<array<string, mixed>>|false
-     */
     public function getAll(string $sql, ?array $params = null): array|false
     {
         $stmt = $this->query($sql, $params);
         return $stmt !== false ? array_values($stmt->fetchAll($this->fetchStyle)) : false;
     }
 
-    /**
-     * @param array<string|int, mixed>|null $params
-     */
     public function getColumn(string $sql, ?array $params = null): mixed
     {
         $stmt = $this->query($sql, $params);
@@ -235,6 +204,32 @@ final class Connection implements ConnectionInterface
             return null;
         }
         return '[' . ($this->errorInfo[1] ?? '') . ']' . ($this->errorInfo[2] ?? '');
+    }
+
+    public function inTransaction(): bool
+    {
+        return $this->pdo->inTransaction();
+    }
+
+    public function transaction(callable $callback): mixed
+    {
+        if ($this->inTransaction()) {
+            return $callback($this);
+        }
+        if (!$this->beginTransaction()) {
+            throw new \RuntimeException('Unable to begin transaction');
+        }
+        try {
+            $result = $callback($this);
+            $this->commit();
+            return $result;
+        } catch (\Throwable $exception) {
+            try {
+                $this->rollBack();
+            } catch (\Throwable) {
+            }
+            throw $exception;
+        }
     }
 
     public function beginTransaction(): bool
@@ -269,13 +264,9 @@ final class Connection implements ConnectionInterface
         if ($this->prefix === self::DEFAULT_PREFIX) {
             return $sql;
         }
-        return preg_replace('/\bpre_([a-z0-9_]+)\b/', $this->prefix . '$1', $sql) ?? $sql;
+        return preg_replace('/\bkd_([a-z0-9_]+)\b/', $this->prefix . '$1', $sql) ?? $sql;
     }
 
-    /**
-     * @param array<string|int, mixed>|string $conditions
-     * @return array{where: string, params: array<string, mixed>}
-     */
     private function buildWhere(array|string $conditions): array
     {
         $result = ['where' => ' ', 'params' => []];
@@ -289,6 +280,11 @@ final class Connection implements ConnectionInterface
             $params = [];
             foreach ($conditions as $key => $condition) {
                 $keyStr = (string) $key;
+                if ($sql !== null && str_starts_with($keyStr, ':')) {
+                    $params[$keyStr] = $condition;
+                    continue;
+                }
+                $this->assertIdentifier(str_starts_with($keyStr, ':') ? ltrim($keyStr, ':') : $keyStr);
                 if (!str_starts_with($keyStr, ':')) {
                     $params[':' . $keyStr] = $condition;
                     $join[] = '`' . $keyStr . '` = :' . $keyStr;
@@ -298,12 +294,23 @@ final class Connection implements ConnectionInterface
                     $join[] = '`' . $cleanKey . '` = ' . $keyStr;
                 }
             }
-            $result['where'] = ' WHERE ' . ($sql ?? implode(' AND ', $join));
+            $where = $sql ?? '';
+            if ($join !== []) {
+                $where = $where === '' ? implode(' AND ', $join) : '(' . $where . ') AND ' . implode(' AND ', $join);
+            }
+            $result['where'] = ' WHERE ' . $where;
             $result['params'] = $params;
         } elseif (is_string($conditions) && $conditions !== '') {
             $result['where'] = ' WHERE ' . $conditions;
         }
         return $result;
+    }
+
+    private function assertIdentifier(string $identifier): void
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $identifier) !== 1) {
+            throw new \InvalidArgumentException('Invalid SQL identifier');
+        }
     }
 
     private function recordAndBuildException(PDOException $e, string $sql): DatabaseException

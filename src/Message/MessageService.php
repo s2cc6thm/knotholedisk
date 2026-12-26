@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Message;
+namespace KnotholeDisk\Message;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Support\Security;
 
 final class MessageService
 {
@@ -29,7 +29,7 @@ final class MessageService
         ?int $replyTo = null
     ): bool {
         return $this->db->exec(
-            'INSERT INTO pre_user_message (recipient_uid,recipient_role,sender_uid,sender_role,title,content,reply_to,is_read,is_deleted,created_at) VALUES (:recipient_uid,:recipient_role,:sender_uid,:sender_role,:title,:content,:reply_to,:is_read,:is_deleted,NOW())',
+            'INSERT INTO kd_user_message (recipient_uid,recipient_role,sender_uid,sender_role,title,content,reply_to,is_read,is_deleted,created_at) VALUES (:recipient_uid,:recipient_role,:sender_uid,:sender_role,:title,:content,:reply_to,:is_read,:is_deleted,NOW())',
             [
                 ':recipient_uid' => $recipientUid,
                 ':recipient_role' => $recipientRole->value,
@@ -72,7 +72,7 @@ final class MessageService
     public function userRecentMessageCount(int $uid): int
     {
         return intval($this->db->getColumn(
-            'SELECT COUNT(*) FROM pre_user_message WHERE sender_uid=:uid AND sender_role=:user_role AND recipient_role=:admin_role AND created_at>DATE_SUB(NOW(), INTERVAL 1 MINUTE)',
+            'SELECT COUNT(*) FROM kd_user_message WHERE sender_uid=:uid AND sender_role=:user_role AND recipient_role=:admin_role AND created_at>DATE_SUB(NOW(), INTERVAL 1 MINUTE)',
             [
                 ':uid' => $uid,
                 ':user_role' => MessageRole::USER->value,
@@ -104,7 +104,7 @@ final class MessageService
     public function unreadMessages(int $uid): int
     {
         return intval($this->db->getColumn(
-            'SELECT COUNT(*) FROM pre_user_message WHERE recipient_role=:user_role AND recipient_uid=:uid AND is_deleted=:active AND is_read=:unread',
+            'SELECT COUNT(*) FROM kd_user_message WHERE recipient_role=:user_role AND recipient_uid=:uid AND is_deleted=:active AND is_read=:unread',
             [
                 ':user_role' => MessageRole::USER->value,
                 ':uid' => $uid,
@@ -133,6 +133,11 @@ final class MessageService
     public function collectMessageThread(int $rootId, int $uid, bool $includeDeleted = false): MessageThread
     {
         return $this->threads->collectMessageThread($rootId, $uid, $includeDeleted);
+    }
+
+    public function collectMessageThreadsBatch(array $rootIds, int $uid, bool $includeDeleted = false): array
+    {
+        return $this->threads->collectMessageThreadsBatch($rootIds, $uid, $includeDeleted);
     }
 
     public function getThreadForUser(int $messageId, int $uid, bool $includeDeleted = false): MessageThreadLookup

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class PublicFileRepository
 {
@@ -17,7 +17,7 @@ final class PublicFileRepository
     public function count(?string $keyword): int
     {
         [$where, $bind] = $this->buildWhere($keyword);
-        return max(0, (int) $this->db->getColumn("SELECT COUNT(*) FROM pre_file WHERE {$where}", $bind));
+        return max(0, (int) $this->db->getColumn("SELECT COUNT(*) FROM kd_file WHERE {$where}", $bind));
     }
 
     public function list(?string $keyword, int $offset, int $limit): array
@@ -26,7 +26,7 @@ final class PublicFileRepository
         $offset = max(0, $offset);
         $limit = max(1, $limit);
         $rows = $this->db->getAll(
-            "SELECT * FROM pre_file WHERE {$where} ORDER BY id DESC LIMIT {$offset},{$limit}",
+            "SELECT * FROM kd_file WHERE {$where} ORDER BY id DESC LIMIT {$offset},{$limit}",
             $bind
         );
         return is_array($rows) ? $rows : [];
@@ -34,7 +34,7 @@ final class PublicFileRepository
 
     public function findOwner(int $uid): array|false
     {
-        $row = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $row = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         return is_array($row) ? $row : false;
     }
 
@@ -43,8 +43,8 @@ final class PublicFileRepository
         $where = self::BASE_WHERE;
         $bind = [];
         if ($keyword !== null && $keyword !== '') {
-            $where .= ' AND name LIKE :kw';
-            $bind[':kw'] = '%' . $keyword . '%';
+            $where .= " AND name LIKE :kw ESCAPE '\\\\'";
+            $bind[':kw'] = '%' . strtr($keyword, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
         }
         return [$where, $bind];
     }

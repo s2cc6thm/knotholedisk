@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 final class FolderPathNode
 {
@@ -13,9 +13,6 @@ final class FolderPathNode
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $row
-     */
     public static function fromRow(array $row): self
     {
         return new self(
@@ -25,9 +22,6 @@ final class FolderPathNode
         );
     }
 
-    /**
-     * @return array{folder_id: int, parent_id: int, name: string}
-     */
     public function toArray(): array
     {
         return [

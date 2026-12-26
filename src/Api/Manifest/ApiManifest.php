@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api\Manifest;
+namespace KnotholeDisk\Api\Manifest;
 
 final class ApiManifest
 {

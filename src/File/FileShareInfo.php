@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* 文件分享配置快照 DTO，统一描述直链、普通分享、过期时间与分享公告。 */
-
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 final class FileShareInfo
 {
@@ -21,19 +19,6 @@ final class FileShareInfo
     ) {
     }
 
-    /**
-     * @return array{
-     *     share_key: ?string,
-     *     share_type: int,
-     *     share_notice: string,
-     *     direct_share_enabled: int,
-     *     normal_share_enabled: int,
-     *     share_expires_at: ?string,
-     *     share_expired: bool,
-     *     share_count: int,
-     *     share_link: ?string
-     * }
-     */
     public function toArray(): array
     {
         return [

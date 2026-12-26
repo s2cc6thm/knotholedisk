@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Core\Auth;
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Core\Auth;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $pageJs = is_array($data['pageJs'] ?? null) ? $data['pageJs'] : [];

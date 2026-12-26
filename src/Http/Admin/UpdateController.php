@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class UpdateController extends Controller
 {
@@ -17,14 +17,13 @@ final class UpdateController extends Controller
         $request = $this->ctx->request;
         $conf = $this->ctx->conf;
         $title = '系统更新';
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         $act = $request->inputString('act', 'check');
         $isPost = $request->isPost();
-        $submittedCsrf = $request->postString('csrf_token');
         $service = $this->ctx->services()->admin()->updateAdmin();
 
         if (!$service->isZipAvailable()) {
-            return Response::html(View::htmlAdmin('admin/pages/update', [
+            return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/update', [
                 'title' => $title,
                 'pageCss' => ['admin-update.css', 'admin-pages/common.css'],
                 'csrf' => $csrf,
@@ -33,6 +32,14 @@ final class UpdateController extends Controller
         }
 
         if ($act === 'do_migrate' || $act === 'do_update') {
+            if (!$request->isPost() || !$this->ctx->csrf()->verifyRequest()) {
+                return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/update', [
+                    'title' => $title,
+                    'pageCss' => ['admin-update.css', 'admin-pages/common.css'],
+                    'csrf' => $csrf,
+                    'zipMissing' => false,
+                ]), 403);
+            }
             $shared = [
                 'title' => $title,
                 'conf' => $conf,
@@ -41,25 +48,26 @@ final class UpdateController extends Controller
                 'cdnCss' => [],
                 'cdnJs' => [],
                 'bodyClassExtra' => '',
+                'csrfToken' => $csrf,
             ];
             $isMigrate = $act === 'do_migrate';
-            $writer = function () use ($service, $csrf, $isPost, $submittedCsrf, $shared, $isMigrate): void {
+            $writer = function () use ($service, $shared, $isMigrate): void {
                 @ob_end_flush();
                 @ob_implicit_flush(true);
                 View::render('admin/layout/header', $shared);
-                $run = static function () use ($service, $csrf, $isPost, $submittedCsrf, $isMigrate): array {
+                $run = static function () use ($service, $isMigrate): array {
                     $emit = static function (string $type, string $text): void {
                         View::render('admin/pages/partials/update_message', ['type' => $type, 'text' => $text]);
                         @flush();
                     };
                     if ($isMigrate) {
-                        $service->runMigrations($csrf, $emit, $isPost, $submittedCsrf);
+                        $service->runMigrations($emit);
                         return [
                             ['href' => './set.php?mode=update', 'label' => '返回系统更新', 'icon' => 'fa-arrow-left', 'class' => 'btn btn-primary'],
                             ['href' => './', 'label' => '返回首页', 'icon' => 'fa-home', 'class' => 'btn btn-secondary'],
                         ];
                     }
-                    $service->runUpdate($csrf, $emit, $isPost, $submittedCsrf);
+                    $service->runUpdate($emit);
                     return [
                         ['href' => './', 'label' => '返回首页', 'icon' => 'fa-home', 'class' => 'btn btn-primary'],
                         ['href' => './set.php?mode=update&refresh=1', 'label' => '重新检查', 'icon' => 'fa-refresh', 'class' => 'btn btn-secondary'],
@@ -80,7 +88,7 @@ final class UpdateController extends Controller
 
         $forceRefresh = $request->queryString('refresh') === '1';
         $data = $service->pageData($forceRefresh);
-        return Response::html(View::htmlAdmin('admin/pages/update', array_merge($data, [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/update', array_merge($data, [
             'title' => $title,
             'pageCss' => ['admin-update.css', 'admin-pages/common.css'],
             'csrf' => $csrf,

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class QuotaCycleManager
 {
@@ -35,7 +35,7 @@ final class QuotaCycleManager
         }
 
         if ($updates !== []) {
-            $this->db->exec('UPDATE pre_user SET ' . implode(', ', $updates) . ' WHERE uid=:uid', [':uid' => $uid]);
+            $this->db->exec('UPDATE kd_user SET ' . implode(', ', $updates) . ' WHERE uid=:uid', [':uid' => $uid]);
         }
     }
 
@@ -51,13 +51,13 @@ final class QuotaCycleManager
 
         if (!$lastReset) {
             $nowStr = date('Y-m-d H:i:s');
-            $affected = $this->db->execAffected('UPDATE pre_user SET last_traffic_reset_time = :now WHERE uid = :uid AND last_traffic_reset_time IS NULL',
+            $affected = $this->db->execAffected('UPDATE kd_user SET last_traffic_reset_time = :now WHERE uid = :uid AND last_traffic_reset_time IS NULL',
                 [':now' => $nowStr, ':uid' => $uid]
             );
             if ($affected !== false && $affected > 0) {
                 $user['last_traffic_reset_time'] = $nowStr;
             } else {
-                $fresh = $this->db->getRow('SELECT * FROM pre_user WHERE uid = :uid LIMIT 1', [':uid' => $uid]);
+                $fresh = $this->db->getRow('SELECT * FROM kd_user WHERE uid = :uid LIMIT 1', [':uid' => $uid]);
                 if (is_array($fresh)) {
                     $user = $fresh;
                 }
@@ -79,7 +79,7 @@ final class QuotaCycleManager
             $sqlParams[':excess'] = $excessUsage;
         }
 
-        $affected = $this->db->execAffected('UPDATE pre_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
+        $affected = $this->db->execAffected('UPDATE kd_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
             $sqlParams
         );
         if ($affected !== false && $affected > 0) {
@@ -89,7 +89,7 @@ final class QuotaCycleManager
             $user['traffic_used'] = 0;
             $user['last_traffic_reset_time'] = $nowStr;
         } else {
-            $fresh = $this->db->getRow('SELECT * FROM pre_user WHERE uid = :uid LIMIT 1', [':uid' => $uid]);
+            $fresh = $this->db->getRow('SELECT * FROM kd_user WHERE uid = :uid LIMIT 1', [':uid' => $uid]);
             if (is_array($fresh)) {
                 $user = $fresh;
             }
@@ -106,7 +106,7 @@ final class QuotaCycleManager
             return false;
         }
         $user = $this->db->getRow(
-            'SELECT uid, traffic_used, u_traffic_quota, last_traffic_reset_time FROM pre_user WHERE uid = :uid LIMIT 1',
+            'SELECT uid, traffic_used, u_traffic_quota, last_traffic_reset_time FROM kd_user WHERE uid = :uid LIMIT 1',
             [':uid' => $uid]
         );
         if (!is_array($user)) {
@@ -115,7 +115,7 @@ final class QuotaCycleManager
 
         $lastReset = $user['last_traffic_reset_time'];
         if (!$lastReset) {
-            $this->db->exec('UPDATE pre_user SET last_traffic_reset_time = NOW() WHERE uid = :uid AND last_traffic_reset_time IS NULL', [':uid' => $uid]);
+            $this->db->exec('UPDATE kd_user SET last_traffic_reset_time = NOW() WHERE uid = :uid AND last_traffic_reset_time IS NULL', [':uid' => $uid]);
             return false;
         }
         $lastResetTime = strtotime((string) $lastReset);
@@ -130,7 +130,7 @@ final class QuotaCycleManager
             $sqlUpdates[] = 'u_traffic_quota = GREATEST(0, CAST(u_traffic_quota AS SIGNED) - :excess)';
             $sqlParams[':excess'] = $excessUsage;
         }
-        $affected = $this->db->execAffected('UPDATE pre_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
+        $affected = $this->db->execAffected('UPDATE kd_user SET ' . implode(', ', $sqlUpdates) . ' WHERE uid = :uid AND last_traffic_reset_time = :expected_reset',
             $sqlParams
         );
         return $affected !== false && $affected > 0;
@@ -142,7 +142,7 @@ final class QuotaCycleManager
             return null;
         }
         $resetInterval = isset($this->conf['traffic_quota_reset_interval']) ? (int) $this->conf['traffic_quota_reset_interval'] : 30;
-        $user = $this->db->getRow('SELECT uid, traffic_used, last_traffic_reset_time FROM pre_user WHERE uid = :uid', [':uid' => $uid]);
+        $user = $this->db->getRow('SELECT uid, traffic_used, last_traffic_reset_time FROM kd_user WHERE uid = :uid', [':uid' => $uid]);
         if (!is_array($user)) {
             return null;
         }

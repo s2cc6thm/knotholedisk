@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
     $csrf = (string) ($data['csrf'] ?? '');
     $storage = (string) ($conf['storage'] ?? '');
-    $storageHidden = in_array($storage, ['local', 'sae'], true);
+    $storageHidden = $storage === 'local';
     $downHidden = (string) ($conf['downfile_type'] ?? '') !== '1';
 ?>
 <div class="container">
@@ -36,9 +36,6 @@ return static function (array $data): void {
                             <option value="upyun">又拍云</option>
                             <option value="qiniu">七牛云</option>
                             <option value="rainyun">S3 兼容存储</option>
-                            <?php if (defined('SAE_ACCESSKEY')): ?>
-                            <option value="sae">SaeStorage</option>
-                            <?php endif; ?>
                         </select>
                         <div class="alert alert-warning storage-warning">
                             <i class="fa fa-exclamation-triangle"></i>

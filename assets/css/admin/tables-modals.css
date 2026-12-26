@@ -1,4 +1,4 @@
-/* 管理后台数据表格、弹窗与卡片头部样式 */
+
 .table-section {
   background: var(--bg-card);
   border-radius: var(--border-radius-lg);
@@ -1185,4 +1185,8 @@
 
 .custom-modal-overlay .custom-modal-footer .btn-danger:focus-visible {
   outline-color: var(--danger-color);
+}
+
+.file-preview-panel[hidden] {
+  display: none;
 }

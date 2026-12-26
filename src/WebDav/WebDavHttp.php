@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\WebDav;
+namespace KnotholeDisk\WebDav;
 
-use RainbowDrive\File\FileLimits;
+use KnotholeDisk\File\FileLimits;
 
 final class WebDavHttp
 {

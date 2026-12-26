@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminShopInput;
-use RainbowDrive\Billing\ShopProductRecord;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminShopInput;
+use KnotholeDisk\Billing\ShopProductRecord;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class ShopController extends Controller
 {
@@ -21,18 +21,18 @@ final class ShopController extends Controller
         $service = $this->ctx->services()->admin()->shopAdmin();
         $flash = '';
         if ($request->isPost()) {
-            if (!Http::checkRefererHost() || !Security::csrfVerify()) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 $flash = '请求已失效，请刷新页面后重试';
             } else {
                 $result = $service->handlePost(AdminShopInput::fromRequest($request));
                 $flash = (string) $result['msg'];
             }
         }
-        return Response::html(View::htmlAdmin('admin/pages/shop', [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/shop', [
             'title' => '套餐管理',
             'pageCss' => ['admin-pages/common.css'],
             'flash' => $flash,
-            'csrf' => Security::csrfToken(),
+            'csrf' => $this->ctx->csrf()->token(),
             'edit' => $service->findProduct($request->queryInt('edit'))?->toArray(),
             'products' => array_map(static fn (ShopProductRecord $product): array => $product->toArray(), $service->products()),
         ]));

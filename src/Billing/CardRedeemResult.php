@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-/* 卡密兑换执行结果 DTO。 */
+namespace KnotholeDisk\Billing;
 
-namespace RainbowDrive\Billing;
-
-use RainbowDrive\Core\ApiCode;
+use KnotholeDisk\Core\ApiCode;
 
 final class CardRedeemResult
 {
@@ -34,9 +32,6 @@ final class CardRedeemResult
         return $this->code === ApiCode::OK->value;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function toArray(): array
     {
         if (!$this->isSucceeded()) {

@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class MessagesController extends Controller
 {
@@ -24,17 +24,12 @@ final class MessagesController extends Controller
             $this->ctx->auth->requireAdmin('login.php');
         }
         $service = $this->ctx->services()->admin()->messageAdmin();
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         $flash = '';
         if ($request->isPost()) {
             $isAjax = $request->postString('ajax') === '1';
-            if (!Http::checkRefererHost()) {
-                $flash = '请求来源无效，请刷新页面后重试。';
-                if ($isAjax) {
-                    return Response::json(['ok' => false, 'msg' => $flash], 403);
-                }
-            } elseif (!Security::csrfVerify()) {
-                $flash = '请求已失效，请刷新页面后重试。';
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                $flash = '请求验证失败，请刷新页面后重试。';
                 if ($isAjax) {
                     return Response::json(['ok' => false, 'msg' => $flash], 403);
                 }
@@ -73,10 +68,10 @@ final class MessagesController extends Controller
             $flash = '会话已删除。';
         }
         $conversations = $service->conversations();
-        return Response::html(View::htmlAdmin('admin/pages/messages', [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/messages', [
             'title' => '用户消息',
             'pageCss' => ['admin-messages.css'],
-            'pageJs' => ['messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/app.js', 'admin-messages/core.js', 'admin-messages/list.js', 'admin-messages/thread.js', 'admin-messages/compose.js'],
+            'pageJs' => ['messages/utils.js', 'messages/api.js', 'messages/render.js', 'messages/app.js', 'admin-messages/core.js'],
             'csrf' => $csrf,
             'flash' => $flash,
             'listItems' => $service->listPayload($conversations),

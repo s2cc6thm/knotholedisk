@@ -128,4 +128,11 @@
     });
 
     shared.utils.bindAvatarFallbackImages(document);
+
+    if (KD.adminMessages) {
+        KD.adminMessages.initList();
+        KD.adminMessages.initThread();
+        KD.adminMessages.initCompose();
+        KD.adminMessages.start();
+    }
 })(window, document);

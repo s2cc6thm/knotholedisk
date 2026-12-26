@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage\Driver;
+namespace KnotholeDisk\Storage\Driver;
 
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Storage\StorageInterface;
 
 class LocalStorage implements StorageInterface
 {
@@ -24,10 +24,6 @@ class LocalStorage implements StorageInterface
         if (realpath($this->path) !== realpath($privatePath)) {
             $this->readPaths[] = $this->path;
         }
-        $legacyPath = $root . 'file/';
-        if (is_dir($legacyPath) && realpath($legacyPath) !== realpath($privatePath) && realpath($legacyPath) !== realpath($this->path)) {
-            $this->readPaths[] = $legacyPath;
-        }
     }
 
     public function getClient(): mixed
@@ -45,8 +41,19 @@ class LocalStorage implements StorageInterface
         return $this->readPath($name) !== false;
     }
 
+    private function isSafeKey(string $name): bool
+    {
+        if ($name === '' || $name === '.' || str_contains($name, '/') || str_contains($name, '\\') || str_contains($name, '..')) {
+            return false;
+        }
+        return preg_match('/[\x00-\x1F\x7F]/', $name) !== 1;
+    }
+
     private function readPath(string $name): string|false
     {
+        if (!$this->isSafeKey($name)) {
+            return false;
+        }
         foreach ($this->readPaths as $path) {
             $target = $path . $name;
             if (is_file($target)) {
@@ -100,11 +107,19 @@ class LocalStorage implements StorageInterface
 
     public function upload(string $name, string $tmpfile, ?string $contentType = null): bool
     {
+        if (!$this->isSafeKey($name)) {
+            $this->errmsg = 'Invalid file name';
+            return false;
+        }
         return move_uploaded_file($tmpfile, $this->path . $name);
     }
 
     public function savefile(string $name, string $tmpfile, ?string $contentType = null): bool
     {
+        if (!$this->isSafeKey($name)) {
+            $this->errmsg = 'Invalid file name';
+            return false;
+        }
         return rename($tmpfile, $this->path . $name);
     }
 
@@ -114,24 +129,27 @@ class LocalStorage implements StorageInterface
         if ($path === false) {
             return false;
         }
-        $result = ['length' => filesize($path)];
+        $length = filesize($path);
+        if ($length === false) {
+            return false;
+        }
+        $result = ['length' => (int) $length, 'content-length' => (int) $length, 'content_type' => null];
         if (function_exists('finfo_open')) {
             $finfo = finfo_open(FILEINFO_MIME_TYPE);
             $type = $finfo !== false ? finfo_file($finfo, $path) : null;
             if ($finfo !== false) {
                 finfo_close($finfo);
             }
-            $result['content-length'] = $type;
             $result['content_type'] = $type;
-        } else {
-            $result['content-length'] = null;
-            $result['content_type'] = null;
         }
         return $result;
     }
 
     public function delete(string $name): bool
     {
+        if (!$this->isSafeKey($name)) {
+            return false;
+        }
         $path = $this->readPath($name);
         return $path !== false && unlink($path);
     }

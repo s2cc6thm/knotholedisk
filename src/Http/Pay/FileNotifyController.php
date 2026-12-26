@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Pay;
+namespace KnotholeDisk\Http\Pay;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Pay\Input\PaymentNotifyInput;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Pay\Input\PaymentNotifyInput;
+use KnotholeDisk\Http\Response;
 
 final class FileNotifyController extends Controller
 {

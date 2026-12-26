@@ -2,12 +2,10 @@
 
 declare(strict_types=1);
 
-/* 用户存储与流量配额计算、校准及超限检查服务。 */
+namespace KnotholeDisk\User;
 
-namespace RainbowDrive\User;
-
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileLifecycle;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileLifecycle;
 
 final class QuotaService
 {
@@ -16,9 +14,6 @@ final class QuotaService
 
     private QuotaCycleManager $cycle;
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public function __construct(
         private ConnectionInterface $db,
         private array $conf = []
@@ -33,12 +28,12 @@ final class QuotaService
         }
         if ($deltaBytes > 0) {
             return $this->db->exec(
-                'UPDATE pre_user SET storage_used=storage_used+:delta WHERE uid=:uid',
+                'UPDATE kd_user SET storage_used=storage_used+:delta WHERE uid=:uid',
                 [':delta' => $deltaBytes, ':uid' => $uid]
             ) !== false;
         }
         return $this->db->exec(
-            'UPDATE pre_user SET storage_used=GREATEST(0, storage_used-:delta) WHERE uid=:uid',
+            'UPDATE kd_user SET storage_used=GREATEST(0, storage_used-:delta) WHERE uid=:uid',
             [':delta' => abs($deltaBytes), ':uid' => $uid]
         ) !== false;
     }
@@ -49,33 +44,29 @@ final class QuotaService
             return 0;
         }
         $total = (int) $this->db->getColumn(
-            'SELECT COALESCE(SUM(size), 0) FROM pre_file WHERE uid=:uid AND lifecycle_status=:active',
+            'SELECT COALESCE(SUM(size), 0) FROM kd_file WHERE uid=:uid AND lifecycle_status=:active',
             [':uid' => $uid, ':active' => FileLifecycle::ACTIVE->value]
         );
-        $this->db->exec('UPDATE pre_user SET storage_used=:used WHERE uid=:uid', [':used' => $total, ':uid' => $uid]);
+        $this->db->exec('UPDATE kd_user SET storage_used=:used WHERE uid=:uid', [':used' => $total, ':uid' => $uid]);
         return $total;
     }
 
     public function resourceSummary(int $uid): ?QuotaSummary
     {
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $user = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         if (!is_array($user)) {
             return null;
         }
         $this->evaluateQuota($user, true, QuotaResource::ALL, 0);
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
-        if (!is_array($user)) {
-            return null;
-        }
 
         $storageUsed = (int) $this->db->getColumn(
-            'SELECT COALESCE(SUM(size), 0) FROM pre_file WHERE uid=:uid AND lifecycle_status=:active',
+            'SELECT COALESCE(SUM(size), 0) FROM kd_file WHERE uid=:uid AND lifecycle_status=:active',
             [':uid' => $uid, ':active' => FileLifecycle::ACTIVE->value]
         );
         $trafficUsed = max(0, (int) ($user['traffic_used'] ?? 0));
 
         if ($storageUsed !== (int) ($user['storage_used'] ?? 0)) {
-            $this->db->exec('UPDATE pre_user SET storage_used=:storage_used WHERE uid=:uid', [':storage_used' => $storageUsed, ':uid' => $uid]);
+            $this->db->exec('UPDATE kd_user SET storage_used=:storage_used WHERE uid=:uid', [':storage_used' => $storageUsed, ':uid' => $uid]);
         }
 
         $storageExtra = max(0, (int) ($user['u_storage_quota'] ?? 0));
@@ -104,13 +95,20 @@ final class QuotaService
         );
     }
 
-    /**
-     * @return array<string, mixed>|false
-     */
     public function resourceInfo(int $uid): array|false
     {
         $summary = $this->resourceSummary($uid);
         return $summary !== null ? $summary->toArray() : false;
+    }
+
+    public function evaluateUserRecord(
+        UserRecord $user,
+        bool $isAccessingExisting = false,
+        QuotaResource $checkType = QuotaResource::ALL,
+        int $requiredBytes = 0
+    ): QuotaCheckResult {
+        $row = $user->toArray();
+        return $this->evaluateQuota($row, $isAccessingExisting, $checkType, $requiredBytes);
     }
 
     public function evaluateQuota(
@@ -156,9 +154,6 @@ final class QuotaService
         return $this->cycle->resetIfNeeded($uid);
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
     public function trafficResetStatus(int $uid): ?array
     {
         return $this->cycle->getResetStatus($uid);

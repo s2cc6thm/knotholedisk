@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Mail\EmailSender;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\Input\UserCenterUpdateInput;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Mail\EmailSender;
+use KnotholeDisk\User\Input\UserCenterUpdateInput;
 
 final class UserCenterPageService
 {
@@ -41,7 +40,8 @@ final class UserCenterPageService
     public function __construct(
         private ConnectionInterface $db,
         private array $conf,
-        private string $siteUrl = ''
+        private string $siteUrl,
+        private SessionStoreInterface $session
     ) {
         $this->repo = new UserPanelRepository($db);
         $this->quota = new QuotaService($db, $conf);
@@ -49,22 +49,17 @@ final class UserCenterPageService
 
     public function handlePost(int $uid, UserRecord $user, UserCenterUpdateInput $input): array
     {
-        if (!Http::checkRefererHost()) {
-            return ['code' => -1, 'msg' => '请求来源非法'];
-        }
         $action = $input->action;
         if ($action === '') {
             return ['code' => -1, 'msg' => '缺少操作参数'];
-        }
-        if (!Security::csrfVerify($input->csrfToken)) {
-            return ['code' => -1, 'msg' => '请求验证失败，请刷新页面重试'];
         }
         $service = new AccountCenterService(
             $this->db,
             $this->conf,
             $uid,
             $user,
-            $this->emailEnabled()
+            $this->emailEnabled(),
+            $this->session
         );
         return $service->handleAction($action, $input);
     }
@@ -104,7 +99,6 @@ final class UserCenterPageService
             'viewTitle' => $viewTitle,
             'viewDescription' => $viewDescription,
             'title' => $title,
-            'csrf' => Security::csrfToken(),
             'resourceInfo' => is_array($resourceInfo) ? $resourceInfo : null,
             'announcements' => $announcements,
             'emailEnabled' => $this->emailEnabled(),

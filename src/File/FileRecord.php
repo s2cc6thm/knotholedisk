@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* pre_file 数据表记录的强类型只读 DTO，统一文件基础属性与状态判断。 */
-
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 final class FileRecord
 {
@@ -41,9 +39,6 @@ final class FileRecord
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $row
-     */
     public static function fromRow(array $row): self
     {
         $rawLifecycle = (string) ($row['lifecycle_status'] ?? FileLifecycle::ACTIVE->value);
@@ -108,9 +103,6 @@ final class FileRecord
         return $this->block !== FileLimits::BLOCK_NONE;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function toRow(): array
     {
         return [

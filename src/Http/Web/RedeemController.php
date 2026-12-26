@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Billing\CardRedemptionRecord;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Billing\CardRedemptionRecord;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class RedeemController extends Controller
 {
@@ -26,13 +26,13 @@ final class RedeemController extends Controller
             ($this->ctx->services()->billing()->cardRedemptions())->recentByUser($this->ctx->uid(), 10)
         );
 
-        return Response::html(View::htmlPage('pages/redeem', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/redeem', [
             'title' => '卡密兑换 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => ['redeem.css'],
             'pageJs' => ['redeem.js'],
             'cdnJs' => ['layer_js'],
             'history' => $history,
-            'csrfToken' => Security::csrfToken(),
+            'csrfToken' => $this->ctx->csrf()->token(),
         ]));
     }
 }

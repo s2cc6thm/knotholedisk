@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FolderPathNode;
-use RainbowDrive\File\FolderRecord;
-use RainbowDrive\File\FolderRepository;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FolderPathNode;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\File\FolderRepository;
 
 final class DriveAccess
 {
@@ -67,9 +67,6 @@ final class DriveAccess
         return $this->folders->uniqueFolderName($this->uid, $parentId, $name, $excludeId);
     }
 
-    /**
-     * @return list<FolderPathNode>
-     */
     public function folderPath(int $folderId): array
     {
         return $this->folders->path($this->uid, $folderId);

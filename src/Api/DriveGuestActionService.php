@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileShareUpdate;
-use RainbowDrive\File\GuestDriveService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileShareUpdate;
+use KnotholeDisk\File\GuestDriveService;
 
 final class DriveGuestActionService
 {
@@ -14,15 +14,12 @@ final class DriveGuestActionService
     {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function dispatch(string $action, ApiInput $in): array
     {
         return match ($action) {
             'list' => $this->list($in),
             'rename_file' => $this->okWith('重命名成功', fn () => $this->guest->renameFile($in->int('file_id', 0), $in->string('new_name'))),
-            'get_password' => ['code' => ApiCode::OK->value, 'password' => $this->guest->getPassword($in->int('file_id', 0))],
+            'get_password' => ['code' => ApiCode::OK->value, 'file_id' => $in->int('file_id', 0), 'has_password' => $this->guest->hasPassword($in->int('file_id', 0))],
             'set_password' => $this->okWith('密码设置成功', fn () => $this->guest->setPassword($in->int('file_id', 0), $in->string('password'), $in->string('old_password'))),
             'get_description' => ['code' => ApiCode::OK->value, 'description' => $this->guest->getDescription($in->int('file_id', 0))],
             'set_description' => $this->okWith('保存成功', fn () => $this->guest->setDescription($in->int('file_id', 0), $in->string('description'))),
@@ -33,9 +30,6 @@ final class DriveGuestActionService
         };
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function list(ApiInput $in): array
     {
         return [
@@ -47,9 +41,6 @@ final class DriveGuestActionService
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function batchDelete(ApiInput $in): array
     {
         $fileIds = isset($in->all()['file_ids']) && is_array($in->all()['file_ids']) ? $in->all()['file_ids'] : [];
@@ -57,9 +48,6 @@ final class DriveGuestActionService
         return ['code' => ApiCode::OK->value, 'msg' => '成功删除 ' . $res['success'] . ' 项，失败 ' . $res['fail'] . ' 项'];
     }
 
-    /**
-     * @return array{code: int, msg: string}
-     */
     private function okWith(string $message, callable $callback): array
     {
         $callback();

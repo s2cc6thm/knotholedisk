@@ -2,14 +2,12 @@
 
 declare(strict_types=1);
 
-/* API 会话令牌服务：负责 Bearer Token 签发、解析、签名校验与账号状态校验。 */
+namespace KnotholeDisk\Api\Auth;
 
-namespace RainbowDrive\Api\Auth;
-
-use RainbowDrive\Api\ApiHelper;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Api\ApiHelper;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Support\Security;
 
 final class ApiTokenService
 {
@@ -17,25 +15,19 @@ final class ApiTokenService
 
     public function __construct(
         private ConnectionInterface $db,
-        private array $conf
+        private array $conf,
+        private string $systemKey
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $user
-     * @return array{token: string, expires_at: int, expires_in: int}
-     */
     public function issue(array $user): array
     {
         $expire = time() + self::TOKEN_TTL;
-        $sid = md5((string) $user['username'] . (string) $user['password'] . $this->passwordHash());
-        $token = Security::authcode(intval($user['uid']) . "\t" . $sid . "\t" . $expire, 'ENCODE', SYS_KEY);
+        $sid = $this->userSignature((string) $user['username'], (string) $user['password']);
+        $token = Security::encryptToken(intval($user['uid']) . "\t" . $sid . "\t" . $expire, $this->systemKey, self::TOKEN_TTL);
         return ['token' => $token, 'expires_at' => $expire, 'expires_in' => self::TOKEN_TTL];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function authenticate(?string $authorizationHeader = null): array
     {
         $header = trim($authorizationHeader ?? '');
@@ -46,7 +38,7 @@ final class ApiTokenService
         if ($token === '') {
             ApiHelper::fail('令牌不能为空', ApiCode::UNAUTHORIZED->value);
         }
-        $decoded = Security::authcode($token, 'DECODE', SYS_KEY);
+        $decoded = Security::decryptToken($token, $this->systemKey);
         if ($decoded === '') {
             ApiHelper::fail('Token 无效或已过期，请重新登录', ApiCode::UNAUTHORIZED->value);
         }
@@ -60,11 +52,11 @@ final class ApiTokenService
         if ($tokenUid <= 0 || $tokenExpire <= time()) {
             ApiHelper::fail('Token 无效或已过期，请重新登录', ApiCode::UNAUTHORIZED->value);
         }
-        $user = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $tokenUid]);
+        $user = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $tokenUid]);
         if (!is_array($user)) {
             ApiHelper::fail('Token 无效或已过期，请重新登录', ApiCode::UNAUTHORIZED->value);
         }
-        $expected = md5((string) $user['username'] . (string) $user['password'] . $this->passwordHash());
+        $expected = $this->userSignature((string) $user['username'], (string) $user['password']);
         if (!hash_equals($expected, $tokenSid)) {
             ApiHelper::fail('Token 无效或已过期，请重新登录', ApiCode::UNAUTHORIZED->value);
         }
@@ -77,5 +69,10 @@ final class ApiTokenService
     private function passwordHash(): string
     {
         return (string) ($this->conf['syskey'] ?? '!@#%!s!0');
+    }
+
+    private function userSignature(string $username, string $password): string
+    {
+        return hash_hmac('sha256', $username . "\t" . $password, $this->passwordHash());
     }
 }

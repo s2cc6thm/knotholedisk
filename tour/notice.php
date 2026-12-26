@@ -4,4 +4,4 @@ declare(strict_types=1);
 
 $bootOptions = ['session' => true];
 require dirname(__DIR__) . '/bootstrap.php';
-\RainbowDrive\Http\Tour\NoticeController::run();
+\KnotholeDisk\Http\Tour\NoticeController::run();

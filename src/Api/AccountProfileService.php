@@ -2,13 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
 final class AccountProfileService
 {
-    /**
-     * @param array<string, mixed>|null $authUser
-     */
+
     public function __construct(
         private ApiAuthService $auth,
         private int $uid,
@@ -16,9 +14,6 @@ final class AccountProfileService
     ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function profile(): array
     {
         $user = $this->authUser ?? [];
@@ -35,17 +30,11 @@ final class AccountProfileService
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function accountUpdate(ApiInput $input): array
     {
         return $this->auth->updateAccount($this->uid, $input);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function accountChangePassword(ApiInput $input): array
     {
         return $this->auth->changePassword($this->uid, $input);

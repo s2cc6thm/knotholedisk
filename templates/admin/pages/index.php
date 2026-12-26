@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $conf = is_array($data['conf'] ?? null) ? $data['conf'] : [];
@@ -22,7 +22,6 @@ return static function (array $data): void {
 ?>
 <div id="popup-notice-modal"></div>
 <div class="main-content od-dash">
-<div id="browser-notice"></div>
 <div class="page-header-section">
     <div class="page-title">
         <div class="page-title-icon"><i class="fa fa-home"></i></div>

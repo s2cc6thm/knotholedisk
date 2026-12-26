@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\User;
+namespace KnotholeDisk\User;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class UserAuthRepository
 {
@@ -14,7 +14,7 @@ final class UserAuthRepository
 
     public function userByUsername(string $username): ?UserRecord
     {
-        $row = $this->db->getRow('SELECT * FROM pre_user WHERE username=:username LIMIT 1', [':username' => $username]);
+        $row = $this->db->getRow('SELECT * FROM kd_user WHERE username=:username LIMIT 1', [':username' => $username]);
         return is_array($row) ? UserRecord::fromRow($row) : null;
     }
 
@@ -22,7 +22,7 @@ final class UserAuthRepository
     {
         $column = $type === 'wx' ? 'wx_openid' : 'qq_openid';
         $row = $this->db->getRow(
-            sprintf('SELECT * FROM pre_user WHERE %s=:openid LIMIT 1', $column),
+            sprintf('SELECT * FROM kd_user WHERE %s=:openid LIMIT 1', $column),
             [':openid' => $openid]
         );
         return is_array($row) ? UserRecord::fromRow($row) : null;
@@ -31,7 +31,7 @@ final class UserAuthRepository
     public function usernameExists(string $username): bool
     {
         return intval($this->db->getColumn(
-            'SELECT COUNT(*) FROM pre_user WHERE username=:username',
+            'SELECT COUNT(*) FROM kd_user WHERE username=:username',
             [':username' => $username]
         )) > 0;
     }
@@ -40,20 +40,20 @@ final class UserAuthRepository
     {
         $column = $type === 'wx' ? 'wx_openid' : 'qq_openid';
         return intval($this->db->getColumn(
-            sprintf('SELECT COUNT(*) FROM pre_user WHERE %s=:openid', $column),
+            sprintf('SELECT COUNT(*) FROM kd_user WHERE %s=:openid', $column),
             [':openid' => $openid]
         )) > 0;
     }
 
     public function clearBan(int $uid): void
     {
-        $this->db->exec('UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid=:uid', [':uid' => $uid]);
+        $this->db->exec('UPDATE kd_user SET enable=1, ban_until=NULL WHERE uid=:uid', [':uid' => $uid]);
     }
 
     public function updateUserLogin(int $uid, string $ip): void
     {
         $this->db->exec(
-            'UPDATE pre_user SET loginip=:loginip, login_count=login_count+1, lasttime=NOW() WHERE uid=:uid',
+            'UPDATE kd_user SET loginip=:loginip, login_count=login_count+1, lasttime=NOW() WHERE uid=:uid',
             [':loginip' => $ip, ':uid' => $uid]
         );
     }
@@ -68,7 +68,7 @@ final class UserAuthRepository
         string $ip
     ): int {
         $result = $this->db->exec(
-            'INSERT INTO pre_user (username, password, nickname, qq_openid, wx_openid, faceimg, enable, regip, loginip, addtime, lasttime) VALUES (:username, :password, :nickname, :qq_openid, :wx_openid, :faceimg, 1, :regip, :regip, NOW(), NOW())',
+            'INSERT INTO kd_user (username, password, nickname, qq_openid, wx_openid, faceimg, enable, regip, loginip, addtime, lasttime) VALUES (:username, :password, :nickname, :qq_openid, :wx_openid, :faceimg, 1, :regip, :regip, NOW(), NOW())',
             [
                 ':username' => $username,
                 ':password' => $passwordHash,
@@ -90,7 +90,7 @@ final class UserAuthRepository
         string $ip
     ): bool {
         return $this->db->exec(
-            'INSERT INTO `pre_user` (`username`, `password`, `email`, `nickname`, `enable`, `regip`, `loginip`, `addtime`, `lasttime`) VALUES (:username, :password, :email, :nickname, 1, :regip, :regip, NOW(), NOW())',
+            'INSERT INTO `kd_user` (`username`, `password`, `email`, `nickname`, `enable`, `regip`, `loginip`, `addtime`, `lasttime`) VALUES (:username, :password, :email, :nickname, 1, :regip, :regip, NOW(), NOW())',
             [
                 ':username' => $username,
                 ':password' => $passwordHash,
@@ -105,7 +105,7 @@ final class UserAuthRepository
     {
         $column = $type === 'wx' ? 'wx_openid' : 'qq_openid';
         return $this->db->exec(
-            sprintf('UPDATE pre_user SET %s=:openid, faceimg=:faceimg WHERE uid=:uid', $column),
+            sprintf('UPDATE kd_user SET %s=:openid, faceimg=:faceimg WHERE uid=:uid', $column),
             [':openid' => $openid, ':faceimg' => $faceimg, ':uid' => $uid]
         ) !== false;
     }
@@ -123,7 +123,7 @@ final class UserAuthRepository
             $params[$key] = intval($fileId);
         }
         $this->db->exec(
-            'UPDATE pre_file SET uid=:uid WHERE id IN (' . implode(',', $placeholders) . ') AND uid=0',
+            'UPDATE kd_file SET uid=:uid WHERE id IN (' . implode(',', $placeholders) . ') AND uid=0',
             $params
         );
     }
@@ -134,7 +134,7 @@ final class UserAuthRepository
             return;
         }
         $this->db->exec(
-            'UPDATE pre_file SET uid=:uid WHERE guest_token=:token AND uid=0',
+            'UPDATE kd_file SET uid=:uid WHERE guest_token=:token AND uid=0',
             [':uid' => $uid, ':token' => $guestToken]
         );
     }

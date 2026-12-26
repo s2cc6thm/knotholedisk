@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class DelayPaymentController extends Controller
 {
@@ -22,6 +22,6 @@ final class DelayPaymentController extends Controller
         }
         $data = is_array($result['data'] ?? null) ? $result['data'] : [];
         $data['pageCss'] = ['shop.css'];
-        return Response::html(View::htmlPage('user/delay_payment', $data));
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/delay_payment', $data));
     }
 }

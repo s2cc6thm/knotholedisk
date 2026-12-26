@@ -2,17 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\WebDav;
+namespace KnotholeDisk\WebDav;
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FolderRecord;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FolderRecord;
 
 final class WebDavXml
 {
-    /**
-     * @param list<array{href: string, kind: string, row: FileRecord|FolderRecord}> $items
-     */
+
     public static function document(array $items): string
     {
         $xml = '<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">';

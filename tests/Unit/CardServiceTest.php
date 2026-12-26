@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Billing\CardCode;
-use RainbowDrive\Billing\CardService;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Billing\CardCode;
+use KnotholeDisk\Billing\CardService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class CardServiceTest extends TestCase
 {
@@ -80,6 +80,16 @@ final class CardServiceTest extends TestCase
                 return $name;
             }
 
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            public function transaction(callable $callback): mixed
+            {
+                return $callback($this);
+            }
+
             public function beginTransaction(): bool
             {
                 $this->calls[] = ['beginTransaction'];
@@ -103,10 +113,13 @@ final class CardServiceTest extends TestCase
             public function getRow(string $sql, ?array $params = null): array|false
             {
                 $this->calls[] = ['getRow', $sql, $params];
-                if (str_contains($sql, 'pre_card')) {
+                if (str_contains($sql, 'COUNT(*) AS total')) {
+                    return ['total' => 8, 'unused' => 3, 'used' => 4, 'disabled' => 1];
+                }
+                if (str_contains($sql, 'kd_card')) {
                     return $this->card ?? false;
                 }
-                if (str_contains($sql, 'pre_user')) {
+                if (str_contains($sql, 'kd_user')) {
                     return $this->user ?? false;
                 }
                 return false;
@@ -126,6 +139,18 @@ final class CardServiceTest extends TestCase
         };
     }
 
+    public function testGenerateCardCodeAndStatisticsUseSecureRandomAndSingleAggregateQuery(): void
+    {
+        $db = $this->fakeDb(null);
+        $service = new CardService($db);
+        $service->createCard('storage', 1, 0);
+        $insert = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'))[0];
+        $this->assertMatchesRegularExpression('/^[A-F0-9]{32}$/', (string) $insert[2][':card_code']);
+        $this->assertSame(['total' => 8, 'unused' => 3, 'used' => 4, 'disabled' => 1], $service->statistics());
+        $queries = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'getRow' && str_contains((string) $call[1], 'COUNT(*) AS total')));
+        $this->assertCount(1, $queries);
+        $this->assertSame([':unused' => 0, ':used' => 1, ':disabled' => 2], $queries[0][2]);
+    }
     public function testValidateCardDistinguishesAllStatuses(): void
     {
         $missing = (new CardService($this->fakeDb(null)))->validateCardResult('NONE', 1);

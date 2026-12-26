@@ -2,26 +2,25 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http;
+namespace KnotholeDisk\Http;
 
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\Auth;
-use RainbowDrive\Core\AuthContext;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Core\Auth;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\Security\CsrfGuard;
 
 final class ApplicationContext
 {
     private ?ApplicationServices $services = null;
+    private ?CsrfGuard $csrf = null;
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public function __construct(
         public readonly Request $request,
         public readonly ConnectionInterface $db,
-        public readonly array $conf,
+        public array $conf,
         public readonly StorageInterface $stor,
         public readonly AuthContext $auth,
         public readonly SessionStoreInterface $session,
@@ -67,6 +66,11 @@ final class ApplicationContext
         return $this->request->siteUrl;
     }
 
+    public function setSetting(string $key, mixed $value): void
+    {
+        $this->conf[$key] = $value;
+    }
+
     public function setting(string $key, mixed $default = null): mixed
     {
         return array_key_exists($key, $this->conf) ? $this->conf[$key] : $default;
@@ -75,5 +79,10 @@ final class ApplicationContext
     public function services(): ApplicationServices
     {
         return $this->services ??= new ApplicationServices($this);
+    }
+
+    public function csrf(): CsrfGuard
+    {
+        return $this->csrf ??= new CsrfGuard($this->request, $this->session);
     }
 }

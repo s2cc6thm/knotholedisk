@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\Upload\UploadRequestInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\Upload\UploadRequestInput;
 
 final class UploadController extends Controller
 {
@@ -24,16 +24,9 @@ final class UploadController extends Controller
             if (intval($conf['forcelogin'] ?? 0) === 1 && !$this->ctx->isLoggedIn()) {
                 return Response::redirect('./user/login.php');
             }
-            $db = $this->ctx->db;
             $selectedFolderId = $this->ctx->isLoggedIn() ? max(0, $request->queryInt('folder_id')) : 0;
-            if ($selectedFolderId > 0) {
-                $folderRow = $db->getRow(
-                    'SELECT folder_id FROM pre_folder WHERE folder_id=:fid AND uid=:uid LIMIT 1',
-                    [':fid' => $selectedFolderId, ':uid' => $this->ctx->uid()]
-                );
-                if (!is_array($folderRow)) {
-                    $selectedFolderId = 0;
-                }
+            if ($selectedFolderId > 0 && $this->ctx->services()->file()->folders()->findById($selectedFolderId, $this->ctx->uid()) === null) {
+                $selectedFolderId = 0;
             }
             $folderOptions = [['id' => 0, 'name' => '根目录', 'depth' => 0]];
             if ($this->ctx->isLoggedIn()) {
@@ -55,20 +48,20 @@ final class UploadController extends Controller
                 };
                 $appendChildren(0, 1);
             }
-            return Response::html(View::htmlPage('pages/upload', [
+            return Response::html(View::htmlPageForContext($this->ctx, 'pages/upload', [
                 'title' => '上传文件 - ' . (string) ($conf['title'] ?? ''),
                 'pageCss' => ['upload.css'],
                 'pageJs' => ['spark-md5.min.js', 'batch_upload.js', 'upload/config.js', 'upload/queue.js', 'upload/drag-drop.js', 'upload/page.js'],
                 'cdnJs' => ['layer_js'],
                 'bodyClassExtra' => 'page-upload',
-                'csrfToken' => Security::csrfToken(),
+                'csrfToken' => $this->ctx->csrf()->token(),
                 'selectedFolderId' => $selectedFolderId,
                 'folderOptions' => $folderOptions,
                 'uploadRedirect' => $this->ctx->isLoggedIn() ? 'user/disk.php' : 'tour/index.php',
             ]));
         }
 
-        if ($method !== 'POST' && !Http::checkRefererHost()) {
+        if ($method !== 'POST' || !$this->ctx->csrf()->verifyRequest()) {
             return Response::jsonError('非法请求', 403, 403);
         }
 

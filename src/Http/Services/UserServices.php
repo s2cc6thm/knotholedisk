@@ -2,21 +2,20 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Services;
+namespace KnotholeDisk\Http\Services;
 
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\File\GuestTourRepository;
-use RainbowDrive\Http\ApplicationContext;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\User\UserCenterPageService;
-use RainbowDrive\User\UserContentService;
-use RainbowDrive\User\UserInboxService;
-use RainbowDrive\User\UserLoginService;
-use RainbowDrive\User\UserOAuthService;
-use RainbowDrive\User\UserRegistrationService;
-use RainbowDrive\User\UserWalletService;
-use RainbowDrive\WebDav\WebDavAccountRepository;
-use RainbowDrive\WebDav\WebDavAccountService;
+use KnotholeDisk\File\GuestTourRepository;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\User\UserCenterPageService;
+use KnotholeDisk\User\UserContentService;
+use KnotholeDisk\User\UserInboxService;
+use KnotholeDisk\User\UserLoginService;
+use KnotholeDisk\User\UserOAuthService;
+use KnotholeDisk\User\UserRegistrationService;
+use KnotholeDisk\User\UserWalletService;
+use KnotholeDisk\WebDav\WebDavAccountRepository;
+use KnotholeDisk\WebDav\WebDavAccountService;
 
 final class UserServices
 {
@@ -45,7 +44,8 @@ final class UserServices
         return $this->userCenterPage ??= new UserCenterPageService(
             $this->ctx->db,
             $this->ctx->conf,
-            $this->ctx->siteUrl()
+            $this->ctx->siteUrl(),
+            $this->ctx->session
         );
     }
 
@@ -55,7 +55,8 @@ final class UserServices
             $this->ctx->db,
             $this->ctx->conf,
             $this->ctx->stor,
-            $this->ctx->clientIp()
+            $this->ctx->clientIp(),
+            $this->ctx->session
         );
     }
 
@@ -66,7 +67,7 @@ final class UserServices
 
     public function userLogin(): UserLoginService
     {
-        return $this->userLogin ??= new UserLoginService($this->ctx->db, $this->ctx->passwordHash);
+        return $this->userLogin ??= new UserLoginService($this->ctx->db, $this->ctx->passwordHash, $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''));
     }
 
     public function userOAuth(): UserOAuthService
@@ -76,7 +77,8 @@ final class UserServices
             $this->ctx->conf,
             $this->ctx->siteUrl(),
             $this->ctx->passwordHash,
-            $this->ctx->session
+            $this->ctx->session,
+            (string) ($this->ctx->conf['syskey'] ?? '')
         );
     }
 
@@ -84,7 +86,8 @@ final class UserServices
     {
         return $this->userRegistration ??= new UserRegistrationService(
             $this->ctx->db,
-            $this->ctx->clientIp()
+            $this->ctx->clientIp(),
+            $this->ctx->session
         );
     }
 
@@ -102,7 +105,7 @@ final class UserServices
     {
         return $this->webDavAccounts ??= new WebDavAccountService(
             new WebDavAccountRepository($this->ctx->db),
-            new FolderRepository($this->ctx->db),
+            $this->ctx->services()->file()->folders(),
             $this->ctx->uid()
         );
     }

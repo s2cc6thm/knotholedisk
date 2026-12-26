@@ -2,30 +2,31 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Pay;
+namespace KnotholeDisk\Http\Pay;
 
-use RainbowDrive\Billing\EpaySigner;
-use RainbowDrive\Billing\OrderService;
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Billing\ShopOrderRepository;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Http\Pay\Input\PaymentNotifyInput;
-use RainbowDrive\Http\Response;
+use KnotholeDisk\Billing\EpaySigner;
+use KnotholeDisk\Billing\OrderService;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Billing\ShopOrderRepository;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Http\Pay\Input\PaymentNotifyInput;
+use KnotholeDisk\Http\Response;
 
 final class PaymentNotifyService
 {
     public function __construct(
         private ConnectionInterface $db,
-        private array $conf
+        private array $conf,
+        private string $siteUrl
     ) {
     }
 
     public function handle(PaymentNotifyInput $input): Response
     {
         $shop = new ShopHelper($this->db, $this->conf);
-        $orders = new OrderService($this->db, $this->conf);
+        $orders = new OrderService($this->db, $this->conf, $this->siteUrl);
         $repository = new ShopOrderRepository($this->db);
         $pid = trim((string) $shop->setting('epay_pid'));
         $key = trim((string) $shop->setting('epay_key'));

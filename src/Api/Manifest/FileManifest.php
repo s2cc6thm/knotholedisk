@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api\Manifest;
+namespace KnotholeDisk\Api\Manifest;
 
 final class FileManifest
 {
@@ -110,14 +110,14 @@ final class FileManifest
             ],
             'file_get_password' => [
                 'module' => 'files', 'public' => false, 'method' => 'GET',
-                'title' => '获取文件访问密码',
-                'desc' => '获取当前用户文件的访问密码。若密码为哈希存储则返回空字符串。',
+                'title' => '获取文件加密状态',
+                'desc' => '获取当前用户文件是否已设置访问密码。密码以不可逆哈希存储，不返回明文。',
                 'params' => [
                     ['file_id', 'int', '是', '文件 ID'],
                 ],
                 'returns' => [
                     ['file_id', 'int', '文件 ID'],
-                    ['password', 'string', '访问密码'],
+                    ['has_password', 'bool', '是否已设置访问密码'],
                 ],
             ],
             'file_set_description' => [

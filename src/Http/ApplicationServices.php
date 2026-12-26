@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http;
+namespace KnotholeDisk\Http;
 
-use RainbowDrive\Http\Services\AdminServices;
-use RainbowDrive\Http\Services\BillingServices;
-use RainbowDrive\Http\Services\FileServices;
-use RainbowDrive\Http\Services\UserServices;
+use KnotholeDisk\Http\Services\AdminServices;
+use KnotholeDisk\Http\Services\BillingServices;
+use KnotholeDisk\Http\Services\FileServices;
+use KnotholeDisk\Http\Services\UserServices;
 
 final class ApplicationServices
 {

@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Admin\Input\AdminCardBulkInput;
-use RainbowDrive\Admin\Input\AdminCardCustomInput;
-use RainbowDrive\Admin\Input\AdminCardGenerateInput;
-use RainbowDrive\Admin\Input\AdminCardQuery;
-use RainbowDrive\Billing\CardRecord;
-use RainbowDrive\Billing\CardService;
-use RainbowDrive\Billing\CardType;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Admin\Input\AdminCardBulkInput;
+use KnotholeDisk\Admin\Input\AdminCardCustomInput;
+use KnotholeDisk\Admin\Input\AdminCardGenerateInput;
+use KnotholeDisk\Admin\Input\AdminCardQuery;
+use KnotholeDisk\Billing\CardRecord;
+use KnotholeDisk\Billing\CardService;
+use KnotholeDisk\Billing\CardType;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class CardAdminService
 {
@@ -38,8 +38,8 @@ final class CardAdminService
         $params = [];
         if ($kw !== '') {
             $where[] = '(card_code LIKE :kw_card OR used_uid LIKE :kw_uid)';
-            $params[':kw_card'] = '%' . $kw . '%';
-            $params[':kw_uid'] = '%' . $kw . '%';
+            $params[':kw_card'] = '%' . addcslashes($kw, '%_\\') . '%';
+            $params[':kw_uid'] = '%' . addcslashes($kw, '%_\\') . '%';
         }
         if ($status >= 0) {
             $where[] = 'status=:status';
@@ -52,11 +52,11 @@ final class CardAdminService
         $sql = $where !== [] ? implode(' AND ', $where) : '1=1';
         $page = $query->page;
         $pageSize = 20;
-        $total = intval($this->db->getColumn("SELECT count(*) FROM pre_card WHERE {$sql}", $params));
+        $total = intval($this->db->getColumn("SELECT count(*) FROM kd_card WHERE {$sql}", $params));
         $pages = (int) ceil($total / $pageSize);
         $page = max(1, min($page, max(1, $pages)));
         $offset = ($page - 1) * $pageSize;
-        $rawRows = $this->db->getAll("SELECT * FROM pre_card WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pageSize}", $params);
+        $rawRows = $this->db->getAll("SELECT * FROM kd_card WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pageSize}", $params);
         $rows = [];
         foreach (is_array($rawRows) ? $rawRows : [] as $row) {
             $rows[] = CardRecord::fromRow($row)->toArray();
@@ -71,10 +71,10 @@ final class CardAdminService
             'total' => $total,
             'rows' => $rows,
             'stats' => [
-                'total' => intval($this->db->getColumn('SELECT count(*) FROM pre_card')),
-                'unused' => intval($this->db->getColumn('SELECT count(*) FROM pre_card WHERE status=0')),
-                'used' => intval($this->db->getColumn('SELECT count(*) FROM pre_card WHERE status=1')),
-                'today' => intval($this->db->getColumn('SELECT count(*) FROM pre_card WHERE created_at>:today', [':today' => $today])),
+                'total' => intval($this->db->getColumn('SELECT count(*) FROM kd_card')),
+                'unused' => intval($this->db->getColumn('SELECT count(*) FROM kd_card WHERE status=0')),
+                'used' => intval($this->db->getColumn('SELECT count(*) FROM kd_card WHERE status=1')),
+                'today' => intval($this->db->getColumn('SELECT count(*) FROM kd_card WHERE created_at>:today', [':today' => $today])),
             ],
         ];
     }
@@ -100,10 +100,20 @@ final class CardAdminService
         }
         $storageMb = in_array($type, ['storage', 'both'], true) ? $value : 0;
         $trafficMb = in_array($type, ['traffic', 'both'], true) ? $value : 0;
-        for ($i = 0; $i < $count; $i++) {
-            if ($this->cards->createCard($type, $storageMb, $trafficMb, $days, null, $adminUid) === false) {
-                return ['code' => -1, 'msg' => '生成失败，请稍后重试', 'http' => 500];
+        if (!$this->db->beginTransaction()) {
+            return ['code' => -1, 'msg' => '生成失败，请稍后重试', 'http' => 500];
+        }
+        try {
+            for ($i = 0; $i < $count; $i++) {
+                if ($this->cards->createCard($type, $storageMb, $trafficMb, $days, null, $adminUid) === false) {
+                    $this->db->rollBack();
+                    return ['code' => -1, 'msg' => '生成失败，请稍后重试', 'http' => 500];
+                }
             }
+            $this->db->commit();
+        } catch (\Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
         }
         return ['code' => 0, 'msg' => '成功生成 ' . $count . ' 张卡密', 'http' => 200];
     }
@@ -122,14 +132,23 @@ final class CardAdminService
         if ($input->cardType === CardType::BOTH && ($input->storageQuota <= 0 || $input->trafficQuota <= 0)) {
             return ['ok' => false, 'msg' => '存储+流量卡密必须同时设置存储和流量配额'];
         }
-        $remark = $input->remark !== '' ? htmlspecialchars($input->remark, ENT_QUOTES, 'UTF-8') : null;
-        $successCount = 0;
-        for ($i = 0; $i < $input->count; $i++) {
-            if ($this->cards->createCard($input->cardType, $input->storageQuota, $input->trafficQuota, $input->expireDays, $remark, $input->adminUid) !== false) {
-                $successCount++;
-            }
+        $remark = $input->remark !== '' ? $input->remark : null;
+        if (!$this->db->beginTransaction()) {
+            return ['ok' => false, 'msg' => '生成失败'];
         }
-        return ['ok' => true, 'count' => $successCount];
+        try {
+            for ($i = 0; $i < $input->count; $i++) {
+                if ($this->cards->createCard($input->cardType, $input->storageQuota, $input->trafficQuota, $input->expireDays, $remark, $input->adminUid) === false) {
+                    $this->db->rollBack();
+                    return ['ok' => false, 'msg' => '生成失败'];
+                }
+            }
+            $this->db->commit();
+        } catch (\Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+        return ['ok' => true, 'count' => $input->count];
     }
 
     public function deleteCards(AdminCardBulkInput $input): bool
@@ -151,25 +170,25 @@ final class CardAdminService
             $marks[] = $key;
             $params[$key] = $id;
         }
-        return $this->db->exec('DELETE FROM pre_card WHERE id IN (' . implode(',', $marks) . ')', $params) !== false;
+        return $this->db->exec('DELETE FROM kd_card WHERE id IN (' . implode(',', $marks) . ')', $params) !== false;
     }
 
     public function deleteCard(int $id): bool
     {
-        return $this->db->exec('DELETE FROM pre_card WHERE id=:id', [':id' => $id]) !== false;
+        return $this->db->exec('DELETE FROM kd_card WHERE id=:id', [':id' => $id]) !== false;
     }
 
     public function deleteUsed(): bool
     {
-        return $this->db->exec('DELETE FROM pre_card WHERE status=1') !== false;
+        return $this->db->exec('DELETE FROM kd_card WHERE status=1') !== false;
     }
 
     public function unusedCodes(string $cardType): array
     {
         if ($cardType !== '') {
-            $rows = $this->db->getAll('SELECT card_code FROM pre_card WHERE status=0 AND card_type=:type ORDER BY created_at DESC', [':type' => $cardType]);
+            $rows = $this->db->getAll('SELECT card_code FROM kd_card WHERE status=0 AND card_type=:type ORDER BY created_at DESC', [':type' => $cardType]);
         } else {
-            $rows = $this->db->getAll('SELECT card_code FROM pre_card WHERE status=0 ORDER BY created_at DESC');
+            $rows = $this->db->getAll('SELECT card_code FROM kd_card WHERE status=0 ORDER BY created_at DESC');
         }
         $codes = [];
         foreach ((is_array($rows) ? $rows : []) as $row) {

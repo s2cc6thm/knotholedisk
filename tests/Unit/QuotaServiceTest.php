@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\User\QuotaResource;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\User\TrafficService;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\User\QuotaResource;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\User\UserRecord;
+use KnotholeDisk\User\TrafficService;
 
 final class QuotaServiceTest extends TestCase
 {
@@ -77,6 +78,16 @@ final class QuotaServiceTest extends TestCase
             public function table(string $name): string
             {
                 return $name;
+            }
+
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            public function transaction(callable $callback): mixed
+            {
+                return $callback($this);
             }
 
             public function beginTransaction(): bool
@@ -213,5 +224,68 @@ final class QuotaServiceTest extends TestCase
             'traffic_quota_reset_interval' => 30,
         ]);
         $this->assertTrue($serviceOne->resetTrafficIfNeeded(15));
+    }
+    public function testResourceSummaryQueriesUserOnceAndUsesSyncedQuotaFields(): void
+    {
+        $row = [
+            'uid' => 21,
+            'storage_used' => 100,
+            'traffic_used' => 50,
+            'u_storage_quota' => 999,
+            'u_storage_expire' => '2000-01-01 00:00:00',
+            'u_traffic_quota' => 777,
+            'u_traffic_expire' => '2000-01-01 00:00:00',
+            'last_traffic_reset_time' => date('Y-m-d H:i:s'),
+        ];
+        $db = $this->fakeDb(100, $row, 1);
+        $service = new QuotaService($db, [
+            'user_storage_quota' => 1,
+            'user_traffic_quota' => 1,
+            'traffic_quota_reset_interval' => 30,
+        ]);
+
+        $summary = $service->resourceSummary(21);
+
+        $this->assertNotNull($summary);
+        $userQueries = array_values(array_filter(
+            $db->calls,
+            static fn (array $call): bool => $call[0] === 'getRow' && str_contains((string) $call[1], 'FROM kd_user')
+        ));
+        $this->assertCount(1, $userQueries);
+        $this->assertSame(0, $summary->storageExtra);
+        $this->assertSame(0, $summary->trafficExtra);
+        $this->assertSame(1048576, $summary->storageTotal);
+        $this->assertSame(1048576, $summary->trafficTotal);
+    }
+
+    public function testEvaluateUserRecordEnforcesStructuredQuotaLimits(): void
+    {
+        $record = UserRecord::fromRow([
+            'uid' => 33,
+            'storage_used' => 1048576,
+            'traffic_used' => 1048576,
+            'last_traffic_reset_time' => date('Y-m-d H:i:s'),
+        ]);
+        $db = $this->fakeDb(0, null, 1);
+        $service = new QuotaService($db, [
+            'user_storage_quota' => 1,
+            'user_traffic_quota' => 1,
+            'traffic_quota_reset_interval' => 30,
+        ]);
+
+        $traffic = $service->evaluateUserRecord($record, false, QuotaResource::TRAFFIC, 1);
+        $this->assertFalse($traffic->isAllowed());
+        $this->assertSame(QuotaService::CODE_TRAFFIC_EXCEEDED, $traffic->code);
+
+        $storage = $service->evaluateUserRecord($record, false, QuotaResource::STORAGE, 1);
+        $this->assertFalse($storage->isAllowed());
+        $this->assertSame(QuotaService::CODE_STORAGE_EXCEEDED, $storage->code);
+
+        $existing = $service->evaluateUserRecord($record, true, QuotaResource::ALL, 1);
+        $this->assertTrue($existing->isAllowed());
+
+        $allowed = $service->evaluateUserRecord($record, false, QuotaResource::STORAGE, 0);
+        $this->assertFalse($allowed->isAllowed());
+        $this->assertSame(QuotaService::CODE_STORAGE_EXCEEDED, $allowed->code);
     }
 }

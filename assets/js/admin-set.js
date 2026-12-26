@@ -68,13 +68,13 @@
                 html += '</tbody></table>';
                 const issues = Array.isArray(data.issues) ? data.issues : [];
                 if (issues.length > 0) {
-                    html += '<h5 style="color:#f0ad4e;margin-top:15px;">发现的问题：</h5><ul style="color:#92400e;">';
+                    html += '<h5 class="text-warning reset-issues-heading">发现的问题：</h5><ul class="text-warning reset-issues-list">';
                     issues.forEach(function (issue) {
                         html += '<li>' + KD.escapeHtml(issue) + '</li>';
                     });
                     html += '</ul>';
                 } else {
-                    html += '<h5 style="color:#10b981;margin-top:15px;"><i class="fa fa-check-circle"></i> 未发现问题</h5>';
+                    html += '<h5 class="text-success reset-clear-heading"><i class="fa fa-check-circle"></i> 未发现问题</h5>';
                 }
                 const infoEl = document.getElementById('reset-status-info');
                 if (infoEl) {

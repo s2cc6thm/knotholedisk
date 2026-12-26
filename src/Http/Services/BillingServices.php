@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Services;
+namespace KnotholeDisk\Http\Services;
 
-use RainbowDrive\Billing\CardRedemptionRepository;
-use RainbowDrive\Billing\CardService;
-use RainbowDrive\Billing\FilePaymentRepository;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Billing\ShopOrderRepository;
-use RainbowDrive\Http\ApplicationContext;
-use RainbowDrive\Http\Pay\DelaySubmitService;
-use RainbowDrive\Http\Pay\FilePaymentEntryService;
-use RainbowDrive\Http\Pay\FilePaymentNotifyService;
-use RainbowDrive\Http\Pay\PaymentCheckoutService;
-use RainbowDrive\Http\Pay\PaymentNotifyService;
-use RainbowDrive\User\WalletService;
+use KnotholeDisk\Billing\CardRedemptionRepository;
+use KnotholeDisk\Billing\CardService;
+use KnotholeDisk\Billing\FilePaymentRepository;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Billing\ShopOrderRepository;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\Http\Pay\DelaySubmitService;
+use KnotholeDisk\Http\Pay\FilePaymentEntryService;
+use KnotholeDisk\Http\Pay\FilePaymentNotifyService;
+use KnotholeDisk\Http\Pay\PaymentCheckoutService;
+use KnotholeDisk\Http\Pay\PaymentNotifyService;
+use KnotholeDisk\User\WalletService;
 
 final class BillingServices
 {
@@ -67,7 +67,7 @@ final class BillingServices
 
     public function paymentCheckout(): PaymentCheckoutService
     {
-        return $this->paymentCheckout ??= new PaymentCheckoutService($this->ctx->db, $this->ctx->conf);
+        return $this->paymentCheckout ??= new PaymentCheckoutService($this->ctx->db, $this->ctx->conf, $this->ctx->siteUrl());
     }
 
     public function delaySubmit(): DelaySubmitService
@@ -84,16 +84,16 @@ final class BillingServices
 
     public function filePaymentEntry(): FilePaymentEntryService
     {
-        return $this->filePaymentEntry ??= new FilePaymentEntryService($this->ctx->db, $this->ctx->conf);
+        return $this->filePaymentEntry ??= new FilePaymentEntryService($this->ctx->db, $this->ctx->conf, $this->ctx->siteUrl(), $this->ctx->session);
     }
 
     public function paymentNotify(): PaymentNotifyService
     {
-        return $this->paymentNotify ??= new PaymentNotifyService($this->ctx->db, $this->ctx->conf);
+        return $this->paymentNotify ??= new PaymentNotifyService($this->ctx->db, $this->ctx->conf, $this->ctx->siteUrl());
     }
 
     public function filePaymentNotify(): FilePaymentNotifyService
     {
-        return $this->filePaymentNotify ??= new FilePaymentNotifyService($this->ctx->db, $this->ctx->conf);
+        return $this->filePaymentNotify ??= new FilePaymentNotifyService($this->ctx->db, $this->ctx->conf, $this->ctx->siteUrl(), $this->ctx->session);
     }
 }

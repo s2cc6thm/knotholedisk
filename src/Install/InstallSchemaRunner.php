@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Install;
+namespace KnotholeDisk\Install;
 
 use Throwable;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 use PDOException;
 use PDO;
-use RainbowDrive\Core\App;
-use RainbowDrive\Update\DatabaseMigrator;
+use KnotholeDisk\Core\App;
+use KnotholeDisk\Update\DatabaseMigrator;
 
 final class InstallSchemaRunner
 {
@@ -79,11 +79,14 @@ final class InstallSchemaRunner
         }
         $stmt = null;
         foreach ([
+            ['admin_pwd', password_hash('123456', PASSWORD_BCRYPT, ['cost' => 12])],
             ['syskey', bin2hex(random_bytes(16))],
+            ['recycle_cron_token', bin2hex(random_bytes(32))],
+            ['version', defined('DB_VERSION') ? (string) DB_VERSION : ''],
             ['build', date('Y-m-d')],
         ] as $row) {
             try {
-                $stmt ??= $pdo->prepare('INSERT INTO pre_config (k, v) VALUES (:k, :v)');
+                $stmt ??= $pdo->prepare('INSERT INTO kd_config (k, v) VALUES (:k, :v)');
                 $stmt->execute([':k' => $row[0], ':v' => $row[1]]);
                 $success++;
             } catch (PDOException $e) {

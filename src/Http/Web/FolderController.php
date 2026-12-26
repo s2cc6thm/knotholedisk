@@ -2,27 +2,36 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Security\HtmlSanitizer;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\File\FileAccessPolicy;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Security\HtmlSanitizer;
+use KnotholeDisk\Security\LoginRateLimiter;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class FolderController extends Controller
 {
+    private const PASSWORD_RATE_LIMIT = 10;
+    private const PASSWORD_RATE_WINDOW = 300;
+
     public function handle(): Response
     {
         $request = $this->ctx->request;
-        $db = $this->ctx->db;
         $conf = $this->ctx->conf;
         $uid = $this->ctx->uid();
         $isLoggedIn = $this->ctx->isLoggedIn();
         $shareKey = $request->queryString('key');
-        $inputPwd = $request->hasQuery('pwd') ? $request->queryString('pwd') : null;
+        if ($shareKey === '') {
+            $shareKey = $request->postString('key');
+        }
         if ($shareKey === '') {
             return StatusPage::response([
                 'code' => 400,
@@ -51,35 +60,34 @@ final class FolderController extends Controller
         $needPwd = $folderRow->shareNeedPwd === 1 && !$isOwner;
         $pageCss = ['folder.css'];
         if ($needPwd) {
-            $storedPwd = $folderRow->sharePwd;
-            $pwdValid = $inputPwd !== null && $storedPwd !== '' && FilePasswordService::verify($inputPwd, $storedPwd);
-            if (!$pwdValid) {
-                return Response::html(View::htmlPage('pages/folder', [
-                    'title' => '请输入访问密码 - ' . (string) ($conf['title'] ?? ''),
-                    'pageCss' => $pageCss,
-                    'pageJs' => ['password-gate.js'],
-                    'locked' => true,
-                    'shareKey' => $shareKey,
-                    'pwdError' => $inputPwd !== null,
-                ]));
+            $gate = $this->handlePasswordGate($folderRow, $shareKey, $pageCss);
+            if ($gate instanceof Response) {
+                return $gate;
             }
         }
 
         $ownerUid = intval($folderRow->uid);
         $folderId = intval($folderRow->folderId);
-        $shareService = $this->ctx->services()->file()->fileShare();
         $folderItems = [];
         foreach ($folders->listByParent($ownerUid, $folderId) as $child) {
-            $child = $shareService->ensureFolderShareKey($child);
+            $childKey = $child->shareKey;
+            if ($childKey === null && !$isOwner) {
+                continue;
+            }
             $folderItems[] = [
                 'name' => $child->name,
-                'url' => './folder.php?key=' . rawurlencode((string) ($child->shareKey ?? '')),
+                'url' => $childKey !== null ? './folder.php?key=' . rawurlencode($childKey) : '',
                 'updated_at' => (string) ($child->updatedAt ?? ''),
             ];
         }
         $fileItems = [];
         $fileRows = ($this->ctx->services()->file()->files())->listActiveInFolder($ownerUid, $folderId);
         foreach ($fileRows as $file) {
+            if (!$isOwner) {
+                if ($file->hide === 1 || FilePaymentPolicy::isRequired($file) || $file->isBlocked() || !FileSharePolicy::isDirectEnabled($file)) {
+                    continue;
+                }
+            }
             $name = $file->name;
             $type = strtolower($file->type);
             if ($type === '') {
@@ -98,7 +106,7 @@ final class FolderController extends Controller
         $notice = $folderRow->shareNotice;
         $noticeHtml = $notice !== '' ? HtmlSanitizer::sanitize($notice) : '';
 
-        return Response::html(View::htmlPage('pages/folder', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/folder', [
             'title' => $folderRow->name !== '' ? $folderRow->name : '文件夹分享' . ' - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => $pageCss,
             'locked' => false,
@@ -112,6 +120,55 @@ final class FolderController extends Controller
             'files' => $fileItems,
             'totalFolders' => count($folderItems),
             'totalFiles' => count($fileItems),
+        ]));
+    }
+
+    private function handlePasswordGate(FolderRecord $folderRow, string $shareKey, array $pageCss): ?Response
+    {
+        $session = $this->ctx->session;
+        $storedPwd = $folderRow->sharePwd;
+        if ($storedPwd !== '' && FileAccessPolicy::isFolderPasswordUnlocked($folderRow->folderId, $storedPwd, $session)) {
+            return null;
+        }
+        $request = $this->ctx->request;
+        $isPost = $request->isPost() && $request->hasPost('pwd');
+        $input = '';
+        if ($isPost) {
+            $input = $request->postString('pwd');
+        } elseif ($request->hasQuery('pwd')) {
+            $input = $request->queryString('pwd');
+        }
+        if ($input === '') {
+            return $this->gateResponse($shareKey, $pageCss);
+        }
+        if ($isPost && !$this->ctx->csrf()->verifyRequest()) {
+            return $this->gateResponse($shareKey, $pageCss, true);
+        }
+        $scope = 'folder_pwd:' . $folderRow->folderId;
+        $ip = $this->ctx->clientIp();
+        if (!LoginRateLimiter::isAllowed($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW)) {
+            return $this->gateResponse($shareKey, $pageCss, false, true);
+        }
+        if ($storedPwd === '' || !FilePasswordService::verify($input, $storedPwd)) {
+            LoginRateLimiter::recordFailure($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW);
+            return $this->gateResponse($shareKey, $pageCss, true);
+        }
+        LoginRateLimiter::reset($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW);
+        FileAccessPolicy::grantFolderPasswordUnlock($folderRow->folderId, $storedPwd, $session);
+        return Response::redirect('folder.php?key=' . rawurlencode($shareKey));
+    }
+
+    private function gateResponse(string $shareKey, array $pageCss, bool $pwdError = false, bool $pwdLocked = false): Response
+    {
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/folder', [
+            'title' => '请输入访问密码 - ' . (string) ($this->ctx->conf['title'] ?? ''),
+            'pageCss' => $pageCss,
+            'pageJs' => ['password-gate.js'],
+            'locked' => true,
+            'shareKey' => $shareKey,
+            'pwdError' => $pwdError,
+            'pwdLocked' => $pwdLocked,
+            'csrfToken' => $this->ctx->csrf()->token(),
         ]));
     }
 }

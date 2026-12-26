@@ -2,25 +2,22 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Pay;
+namespace KnotholeDisk\Http\Pay;
 
-use RainbowDrive\Billing\OrderService;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Billing\ShopOrderRepository;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Http\Pay\Input\PaymentCreateOrderInput;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
+use KnotholeDisk\Billing\OrderService;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopOrderRepository;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Http\Pay\Input\PaymentCreateOrderInput;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\StatusPage;
 
 final class PaymentCheckoutService
 {
     public function __construct(
         private ConnectionInterface $db,
-        private array $conf
+        private array $conf,
+        private string $siteUrl
     ) {
     }
 
@@ -30,31 +27,13 @@ final class PaymentCheckoutService
             ['label' => '返回商城', 'href' => '../user/shop.php', 'icon' => 'fa-shopping-bag', 'variant' => 'primary'],
             ['label' => '返回首页', 'href' => '../', 'icon' => 'fa-home', 'variant' => 'secondary'],
         ];
-        if (!Http::checkRefererHost() || !Security::csrfVerify($input->csrfToken)) {
-            return StatusPage::response([
-                'code' => 400,
-                'badge' => '400',
-                'tone' => 'warning',
-                'icon' => 'fa-exclamation-triangle',
-                'title' => '请求无效',
-                'message' => '请从商城页面重新发起购买请求。',
-                'actions' => $shopActions,
-            ]);
-        }
-
         $payment = $input->paymentType;
         $method = $input->paymentMethod;
-        $shop = new ShopHelper($this->db, $this->conf);
-        $orders = new OrderService($this->db, $this->conf);
+        $orders = new OrderService($this->db, $this->conf, $this->siteUrl);
         $repository = new ShopOrderRepository($this->db);
         $product = $repository->activeProduct($input->productId);
-        $labels = ShopFormatter::paymentLabels();
-        $delayQr = (string) $shop->setting('delay_' . $method . '_qr');
-        $valid = $product !== null && (
-            ($payment === PaymentType::EPAY->value && (string) $shop->setting('epay_enabled') === '1' && isset($labels[$method]))
-            || ($payment === PaymentType::DELAY->value && (string) $shop->setting('delay_enabled') === '1' && isset($labels[$method]) && $delayQr !== '')
-            || $payment === PaymentType::WALLET->value
-        );
+        $paymentType = PaymentType::tryFrom($payment);
+        $valid = $product !== null && $paymentType !== null && $orders->isPaymentMethodAvailable($paymentType, $method);
         if (!$valid) {
             return StatusPage::response([
                 'code' => 400,
@@ -84,8 +63,8 @@ final class PaymentCheckoutService
         }
 
         if ($payment === PaymentType::DELAY->value) {
-            $repository->cancelStaleDelayOrders($uid);
-            if ($repository->countPendingDelayOrders($uid) > 0) {
+            $preparation = $orders->prepareDelayOrderCreation($uid);
+            if (!$preparation->isOk()) {
                 return StatusPage::response([
                     'code' => 409,
                     'badge' => '待处理',

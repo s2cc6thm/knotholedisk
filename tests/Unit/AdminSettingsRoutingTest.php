@@ -2,12 +2,57 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use KnotholeDisk\Admin\Input\AdminAccountSaveInput;
+use KnotholeDisk\Admin\Input\AdminSettingsInput;
+use KnotholeDisk\Admin\SettingsAdminService;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Tests\Support\FakeConnection;
 
 final class AdminSettingsRoutingTest extends TestCase
 {
+    private function request(array $post = []): Request
+    {
+        return new Request('POST', '/admin/set.php', '/admin/set.php', '', [], $post, [], [], [], new ArraySessionStore(), '127.0.0.1', 'https://example.com/');
+    }
+
+    public function testSaveAllRejectsProtectedConfigurationKeys(): void
+    {
+        foreach (['admin_pwd', 'syskey', 'version'] as $key) {
+            $db = new FakeConnection();
+            $service = new SettingsAdminService($db);
+            $input = AdminSettingsInput::fromRequest($this->request([$key => 'attacker-value']));
+            try {
+                $service->saveAll($input);
+                $this->fail('Expected InvalidArgumentException for ' . $key);
+            } catch (InvalidArgumentException) {
+                $this->assertCount(0, array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
+            }
+        }
+    }
+
+    public function testSaveAccountDoesNotChangeUsernameWhenOldPasswordIsWrong(): void
+    {
+        $db = new FakeConnection();
+        $service = new SettingsAdminService($db);
+        $result = $service->saveAccount(new AdminAccountSaveInput('changed', 'wrong', 'newpass1', 'newpass1'), ['admin_pwd' => 'correct']);
+        $this->assertFalse($result['ok']);
+        $this->assertCount(0, array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
+    }
+
+    public function testSaveAccountRejectsOneSidedNewPassword(): void
+    {
+        $db = new FakeConnection();
+        $service = new SettingsAdminService($db);
+        $result = $service->saveAccount(new AdminAccountSaveInput('changed', 'correct', 'newpass1', ''), ['admin_pwd' => 'correct']);
+        $this->assertFalse($result['ok']);
+        $this->assertCount(0, array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
+    }
+
     public function testSettingsModesDispatchThroughSetController(): void
     {
         $root = dirname(__DIR__, 2);
@@ -45,7 +90,7 @@ final class AdminSettingsRoutingTest extends TestCase
         $header = (string) file_get_contents($root . '/templates/admin/layout/header.php');
         $sidebar = (string) file_get_contents($root . '/assets/js/admin-sidebar.js');
 
-        $this->assertStringContainsString('$_GET[\'mode\']', $header);
+        $this->assertStringContainsString('currentMode', $header);
         $this->assertStringNotContainsString('$_GET[\'mod\']', $header);
         $this->assertStringContainsString("item.querySelector('.submenu .active')", $sidebar);
         $this->assertStringContainsString("item.classList.add('active', 'open')", $sidebar);

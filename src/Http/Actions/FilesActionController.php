@@ -2,15 +2,16 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Actions;
+namespace KnotholeDisk\Http\Actions;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileAccessPolicy;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\GuestSession;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileAccessPolicy;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\GuestSession;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
 
 final class FilesActionController extends Controller
 {
@@ -37,6 +38,9 @@ final class FilesActionController extends Controller
             return Response::jsonError('请先登录');
         }
         $request = $this->ctx->request;
+        if (!$request->isPost() || !$this->ctx->csrf()->verifyRequest()) {
+            return Response::jsonError('请求已过期');
+        }
         $type = $request->postString('type');
         $folderId = $request->postInt('folder_id', -1);
         $rawIds = $request->post('ids');
@@ -65,8 +69,8 @@ final class FilesActionController extends Controller
 
     private function toggleHide(): Response
     {
-        if (!Security::csrfVerify()) {
-            return Response::jsonError('CSRF TOKEN ERROR');
+        if (!$this->ctx->csrf()->verifyRequest()) {
+            return Response::jsonError('请求已过期');
         }
         $files = $this->ctx->services()->file()->fileActions();
         $id = $this->ctx->request->postInt('id');
@@ -74,7 +78,7 @@ final class FilesActionController extends Controller
         if ($row === null) {
             return Response::jsonError('文件不存在');
         }
-        if (!FileAccessPolicy::owns($row, $this->ctx->isLoggedIn(), $this->ctx->uid())) {
+        if (!FileAccessPolicy::owns($row, $this->ctx->isLoggedIn(), $this->ctx->uid(), $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''))) {
             return Response::jsonError('无权限');
         }
         if (FilePaymentPolicy::isRequired($row)) {
@@ -85,9 +89,13 @@ final class FilesActionController extends Controller
 
     private function syncGuestIds(): Response
     {
-        $ids = $this->ctx->request->post('ids', []);
+        $request = $this->ctx->request;
+        if (!$request->isPost() || !$this->ctx->csrf()->verifyRequest()) {
+            return Response::jsonError('请求已过期');
+        }
+        $ids = $request->post('ids', []);
         if (!is_array($ids)) {
-            return Response::jsonError('Invalid data');
+            return Response::jsonError('参数不合法');
         }
         $session = $this->ctx->session;
         $existing = $session->get('fileids');
@@ -104,7 +112,7 @@ final class FilesActionController extends Controller
         }
         $session->set('fileids', $existing);
         if ($newIds !== []) {
-            GuestSession::addGuestFileId($newIds, $session);
+            GuestSession::addGuestFileId($newIds, $session, (string) ($this->ctx->conf['syskey'] ?? ''));
         }
         return Response::jsonSuccess(['count' => count($newIds)], '同步成功');
     }
@@ -114,7 +122,7 @@ final class FilesActionController extends Controller
         if (!$this->ctx->isLoggedIn()) {
             return Response::jsonError('请先登录');
         }
-        if (!Security::csrfVerify()) {
+        if (!$this->ctx->csrf()->verifyRequest()) {
             return Response::jsonError('请求已过期');
         }
         $request = $this->ctx->request;
@@ -123,7 +131,7 @@ final class FilesActionController extends Controller
         if (!preg_match('/^[0-9a-z]{32}$/i', $hash)) {
             return Response::jsonError('文件参数错误');
         }
-        if ($price < 0 || $price > 999999.99) {
+        if ($price < 0 || $price > FileLimits::MAX_PRICE) {
             return Response::jsonError('金额范围不合法');
         }
         $files = $this->ctx->services()->file()->fileActions();
@@ -146,26 +154,26 @@ final class FilesActionController extends Controller
         $request = $this->ctx->request;
         $hash = $request->postString('hash');
         if ($hash === '') {
-            return Response::jsonError('no hash');
+            return Response::jsonError('缺少文件参数');
         }
-        if (!Security::csrfVerify()) {
-            return Response::jsonError('CSRF TOKEN ERROR');
+        if (!$this->ctx->csrf()->verifyRequest()) {
+            return Response::jsonError('请求已过期');
         }
         if (!preg_match('/^[0-9a-z]{32}$/i', $hash)) {
-            return Response::jsonError('hash error');
+            return Response::jsonError('文件参数错误');
         }
         $files = $this->ctx->services()->file()->fileActions();
         $row = $files->findByHash($hash);
         if ($row === null) {
             return Response::jsonError('文件不存在');
         }
-        if (!FileAccessPolicy::owns($row, $this->ctx->isLoggedIn(), $this->ctx->uid())) {
+        if (!FileAccessPolicy::owns($row, $this->ctx->isLoggedIn(), $this->ctx->uid(), $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''))) {
             return Response::jsonError('无权限');
         }
         if ($row->isBanned()) {
             return Response::jsonError('文件已被冻结，无法删除');
         }
-        if (!$this->ctx->isLoggedIn() && !FileAccessPolicy::guestOwnsRecent($row)) {
+        if (!$this->ctx->isLoggedIn() && !FileAccessPolicy::guestOwnsRecent($row, $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''))) {
             return Response::jsonError('无法删除7天前的文件');
         }
         $lifecycle = $this->ctx->services()->file()->fileLifecycle();

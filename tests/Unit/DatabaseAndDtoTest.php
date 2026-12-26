@@ -2,23 +2,22 @@
 
 declare(strict_types=1);
 
-/* 数据库异常传播、SqlExpression 显式表达以及核心领域 DTO 单元测试。 */
-
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Billing\CardService;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\DatabaseException;
-use RainbowDrive\Database\SqlExpression;
-use RainbowDrive\File\FileLifecycle;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FolderRecord;
-use RainbowDrive\File\UploadSession;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\User\QuotaCheckResult;
-use RainbowDrive\User\QuotaSummary;
+use KnotholeDisk\Billing\CardService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\Connection;
+use KnotholeDisk\Database\DatabaseException;
+use KnotholeDisk\Database\SqlExpression;
+use KnotholeDisk\File\FileLifecycle;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\File\UploadSession;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\User\QuotaCheckResult;
+use KnotholeDisk\User\QuotaSummary;
 
 final class DatabaseAndDtoTest extends TestCase
 {
@@ -29,13 +28,13 @@ final class DatabaseAndDtoTest extends TestCase
         $this->assertSame('CURTIME()', SqlExpression::curTime()->sql);
 
         $this->expectException(InvalidArgumentException::class);
-        SqlExpression::raw('DROP TABLE pre_user');
+        SqlExpression::raw('DROP TABLE kd_user');
     }
 
     public function testDatabaseExceptionTriggersTransactionRollbackInCardRedeem(): void
     {
         $db = new FakeConnection();
-        $db->rows['pre_card'] = [
+        $db->rows['kd_card'] = [
             'card_code' => 'ERR1',
             'card_type' => 'storage',
             'status' => '0',
@@ -43,14 +42,14 @@ final class DatabaseAndDtoTest extends TestCase
             'traffic_quota' => '0',
             'expire_days' => '7',
         ];
-        $db->rows['pre_user'] = [
+        $db->rows['kd_user'] = [
             'uid' => 5,
             'u_storage_quota' => '0',
             'u_storage_expire' => null,
             'u_traffic_quota' => '0',
             'u_traffic_expire' => null,
         ];
-        $db->throwOnExec = new DatabaseException('[1213]Deadlock found', 'UPDATE pre_user', '40001', 1213);
+        $db->throwOnExec = new DatabaseException('[1213]Deadlock found', 'UPDATE kd_user', '40001', 1213);
 
         $result = (new CardService($db))->redeemCardResult('ERR1', 5);
 
@@ -61,6 +60,88 @@ final class DatabaseAndDtoTest extends TestCase
         $ops = array_map(static fn (array $call): string => (string) $call[0], $db->calls);
         $this->assertContains('rollBack', $ops);
         $this->assertNotContains('commit', $ops);
+    }
+
+    public function testConnectionEscapesLikePatternsAndRejectsInvalidIdentifiers(): void
+    {
+        $this->assertSame('a\\\\b\\%\\_', Connection::escapeLike('a\\b%_'));
+        $connection = (new \ReflectionClass(Connection::class))->newInstanceWithoutConstructor();
+        $prefix = new \ReflectionProperty(Connection::class, 'prefix');
+        $prefix->setValue($connection, 'kd_');
+        $this->expectException(InvalidArgumentException::class);
+        $connection->table('users;DROP');
+    }
+
+    public function testConnectionTransactionCommitsRollsBackAndAvoidsNestedTransactions(): void
+    {
+        $connection = (new \ReflectionClass(Connection::class))->newInstanceWithoutConstructor();
+        $pdo = new \PDO('sqlite::memory:');
+        $pdoProperty = new \ReflectionProperty(Connection::class, 'pdo');
+        $pdoProperty->setValue($connection, $pdo);
+
+        $this->assertSame('complete', $connection->transaction(static function (Connection $db): string {
+            if (!$db->inTransaction()) {
+                throw new \RuntimeException('Transaction did not start');
+            }
+            return 'complete';
+        }));
+        $this->assertFalse($connection->inTransaction());
+
+        $pdo->beginTransaction();
+        $connection->transaction(static fn (Connection $db) => 'nested');
+        $this->assertTrue($connection->inTransaction());
+        $pdo->rollBack();
+
+        try {
+            $connection->transaction(static function (): never {
+                throw new \RuntimeException('rollback');
+            });
+            $this->fail('Transaction exception was not rethrown');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('rollback', $exception->getMessage());
+        }
+        $this->assertFalse($connection->inTransaction());
+    }
+
+    public function testConnectionRejectsInvalidColumnIdentifiers(): void
+    {
+        $connection = (new \ReflectionClass(Connection::class))->newInstanceWithoutConstructor();
+        $prefix = new \ReflectionProperty(Connection::class, 'prefix');
+        $prefix->setValue($connection, 'kd_');
+        $this->expectException(InvalidArgumentException::class);
+        $connection->insert('valid_table', ['bad-column' => 1]);
+    }
+
+    public function testConnectionBuildWherePreservesMixedCustomAndColumnConditions(): void
+    {
+        $connection = (new \ReflectionClass(Connection::class))->newInstanceWithoutConstructor();
+        $method = new \ReflectionMethod(Connection::class, 'buildWhere');
+        $result = $method->invoke($connection, ['uid > :min_uid', ':min_uid' => 5, 'status' => 1]);
+        $this->assertSame(' WHERE (uid > :min_uid) AND `status` = :status', $result['where']);
+        $this->assertSame([':min_uid' => 5, ':status' => 1], $result['params']);
+
+        $custom = $method->invoke($connection, ['uid > :min_uid', ':min_uid' => 5]);
+        $this->assertSame(' WHERE uid > :min_uid', $custom['where']);
+        $this->assertSame([':min_uid' => 5], $custom['params']);
+    }
+
+    public function testFakeConnectionTransactionCommitsRollsBackAndAvoidsNestedTransactions(): void
+    {
+        $db = new FakeConnection();
+        $result = $db->transaction(static fn (FakeConnection $connection): string => 'ok');
+        $this->assertSame('ok', $result);
+        $this->assertSame(['beginTransaction', 'commit'], array_column($db->calls, 0));
+
+        $db->calls = [];
+        $db->transactionActive = true;
+        $db->transaction(static fn (FakeConnection $connection) => null);
+        $this->assertSame([], $db->calls);
+
+        $db->transactionActive = false;
+        $this->expectException(\RuntimeException::class);
+        $db->transaction(static function (): never {
+            throw new \RuntimeException('failed');
+        });
     }
 
     public function testCoreDomainDtosRoundTripCleanly(): void

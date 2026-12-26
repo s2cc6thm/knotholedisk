@@ -2,24 +2,28 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\File\FileAccessPolicy;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FilePagePresenter;
-use RainbowDrive\File\FilePaymentPolicy;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\File\FileSharePolicy;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\QuotaCheckResult;
-use RainbowDrive\User\QuotaResource;
+use KnotholeDisk\File\FileAccessPolicy;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FilePagePresenter;
+use KnotholeDisk\File\FilePaymentPolicy;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Security\LoginRateLimiter;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\QuotaCheckResult;
+use KnotholeDisk\User\QuotaResource;
 
 final class FileController extends Controller
 {
+    private const PASSWORD_RATE_LIMIT = 10;
+    private const PASSWORD_RATE_WINDOW = 300;
+
     public function handle(): Response
     {
         $request = $this->ctx->request;
@@ -45,15 +49,15 @@ final class FileController extends Controller
             ]);
         }
 
-        if ($isLoggedIn && $row->uid === 0 && FileAccessPolicy::canClaimGuestFile($row)) {
+        if ($isLoggedIn && $row->uid === 0 && FileAccessPolicy::canClaimGuestFile($row, $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''))) {
             if ($pageRepo->claimGuestFile($row->id, $uid)) {
                 $services->user()->quota()->recalculateStorageUsed($uid);
                 $row = FileRecord::fromRow(array_merge($row->toRow(), ['uid' => $uid, 'guest_token' => null]));
             }
         }
 
-        $isShareOwner = FileAccessPolicy::ownsRecent($row, $isLoggedIn, $uid);
-        if (!FileSharePolicy::isAccessAllowed($row, $isShareOwner, FileSharePolicy::CHANNEL_DIRECT)) {
+        $isShareOwner = FileAccessPolicy::ownsRecent($row, $isLoggedIn, $uid, $this->ctx->session, (string) ($this->ctx->conf['syskey'] ?? ''));
+        if (!FileSharePolicy::isAccessAllowed($row, $isShareOwner, FileSharePolicy::CHANNEL_DIRECT, $this->ctx->session)) {
             return StatusPage::response([
                 'code' => 404,
                 'badge' => '404',
@@ -69,14 +73,11 @@ final class FileController extends Controller
             return Response::redirect('file_pay.php?hash=' . rawurlencode($row->hash));
         }
 
-        if ($row->hasPassword() && !$isShareOwner && !$this->passwordAccepted($hash)) {
-            return Response::html(View::htmlPage('pages/file', [
-                'title' => '文件查看 - ' . (string) ($conf['title'] ?? ''),
-                'pageCss' => ['file.css'],
-                'showPasswordGate' => true,
-                'pwdError' => $request->hasPost('pwd') || $request->hasQuery('pwd'),
-                'hash' => $row->hash,
-            ]));
+        if ($row->hasPassword() && !$isShareOwner) {
+            $gate = $this->handlePasswordGate($row);
+            if ($gate instanceof Response) {
+                return $gate;
+            }
         }
 
         $ownerRow = $row->uid > 0 ? $pageRepo->findUserByUid($row->uid) : false;
@@ -98,19 +99,55 @@ final class FileController extends Controller
             $isOwner,
             $isShareOwner,
             $this->ctx->siteUrl(),
-            Security::csrfToken()
+            $this->ctx->csrf()->token()
         );
-        return Response::html(View::htmlPage('pages/file', $data));
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/file', $data));
     }
 
-    private function passwordAccepted(string $hash): bool
+    private function handlePasswordGate(FileRecord $row): ?Response
     {
-        $request = $this->ctx->request;
-        $input = $request->hasPost('pwd') ? $request->postString('pwd') : $request->queryString('pwd');
-        if ($input === '') {
-            return false;
+        $session = $this->ctx->session;
+        if (FileAccessPolicy::isPasswordUnlocked($row, $session)) {
+            return null;
         }
-        $row = $this->ctx->services()->file()->files()->findActiveByHash($hash);
-        return $row !== null && FileAccessPolicy::verifyPassword($input, (string) $row->pwd);
+        $request = $this->ctx->request;
+        $isPost = $request->isPost() && $request->hasPost('pwd');
+        $input = '';
+        if ($isPost) {
+            $input = $request->postString('pwd');
+        } elseif ($request->hasQuery('pwd')) {
+            $input = $request->queryString('pwd');
+        }
+        if ($input === '') {
+            return $this->gateResponse($row);
+        }
+        if ($isPost && !$this->ctx->csrf()->verifyRequest()) {
+            return $this->gateResponse($row, true);
+        }
+        $scope = 'file_pwd:' . $row->id;
+        $ip = $this->ctx->clientIp();
+        if (!LoginRateLimiter::isAllowed($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW)) {
+            return $this->gateResponse($row, false, true);
+        }
+        if (!FileAccessPolicy::verifyPassword($input, (string) $row->pwd)) {
+            LoginRateLimiter::recordFailure($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW);
+            return $this->gateResponse($row, true);
+        }
+        LoginRateLimiter::reset($scope, $ip, self::PASSWORD_RATE_LIMIT, self::PASSWORD_RATE_WINDOW);
+        FileAccessPolicy::grantPasswordUnlock($row, $session);
+        return Response::redirect('file.php?hash=' . rawurlencode($row->hash));
+    }
+
+    private function gateResponse(FileRecord $row, bool $pwdError = false, bool $pwdLocked = false): Response
+    {
+        return Response::html(View::htmlPageForContext($this->ctx, 'pages/file', [
+            'title' => '文件查看 - ' . (string) ($this->ctx->conf['title'] ?? ''),
+            'pageCss' => ['file.css'],
+            'showPasswordGate' => true,
+            'pwdError' => $pwdError,
+            'pwdLocked' => $pwdLocked,
+            'hash' => $row->hash,
+            'csrfToken' => $this->ctx->csrf()->token(),
+        ]));
     }
 }

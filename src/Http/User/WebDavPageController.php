@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
 use RuntimeException;
 use InvalidArgumentException;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class WebDavPageController extends Controller
 {
@@ -30,7 +30,7 @@ final class WebDavPageController extends Controller
         }
         $request = $this->ctx->request;
         if ($request->isPost()) {
-            if (!Security::csrfVerify($request->postString('csrf')) || !Http::checkRefererHost()) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 $flash = '请求验证失败，请刷新后重试。';
             } else {
                 $action = $request->postString('action');
@@ -75,7 +75,7 @@ final class WebDavPageController extends Controller
             || str_contains($flash, '不存在') || str_contains($flash, '错误')
         );
         $webdavUrl = (Http::isHttps() ? 'https://' : 'http://') . (string) $request->server('HTTP_HOST', '') . '/webdav/';
-        return Response::html(View::htmlPage('user/webdav', [
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/webdav', [
             'title' => 'WebDAV 同步 - ' . (string) ($conf['title'] ?? ''),
             'pageCss' => [
                 'user-center/dashboard.css',
@@ -90,7 +90,7 @@ final class WebDavPageController extends Controller
             'newCredentials' => $newCredentials,
             'flash' => $flash,
             'flashIsError' => $flashIsError,
-            'csrf' => Security::csrfToken(),
+            'csrf' => $this->ctx->csrf()->token(),
             'webdavUrl' => $webdavUrl,
         ]));
     }

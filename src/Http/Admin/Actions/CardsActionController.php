@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin\Actions;
+namespace KnotholeDisk\Http\Admin\Actions;
 
-use RainbowDrive\Admin\Input\AdminCardCustomInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Admin\Input\AdminCardCustomInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
 
 final class CardsActionController extends Controller
 {
@@ -23,7 +23,7 @@ final class CardsActionController extends Controller
         $cards = $this->ctx->services()->billing()->cards();
         switch ($action) {
             case 'create_card':
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('CSRF TOKEN ERROR');
                 }
                 if (!$this->ctx->isAdmin()) {
@@ -37,7 +37,7 @@ final class CardsActionController extends Controller
             case 'disable_card':
             case 'enable_card':
             case 'delete_card':
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('CSRF TOKEN ERROR');
                 }
                 if (!$this->ctx->isAdmin()) {
@@ -53,7 +53,7 @@ final class CardsActionController extends Controller
                 }
                 return Response::jsonSuccess([], $action === 'disable_card' ? '禁用成功' : ($action === 'enable_card' ? '启用成功' : '删除成功'));
             case 'delete_used_cards':
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('CSRF TOKEN ERROR');
                 }
                 if (!$this->ctx->isAdmin()) {

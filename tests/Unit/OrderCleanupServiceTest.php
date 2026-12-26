@@ -2,28 +2,60 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Admin\OrderCleanupService;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Tests\Support\FakeConnection;
+use KnotholeDisk\Admin\OrderCleanupLogEntry;
+use KnotholeDisk\Admin\OrderCleanupOverview;
+use KnotholeDisk\Admin\OrderCleanupReport;
+use KnotholeDisk\Admin\OrderCleanupService;
+use KnotholeDisk\Admin\OrderCleanupSettings;
+use KnotholeDisk\Admin\RecycleCronService;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Tests\Support\FakeConnection;
 
 final class OrderCleanupServiceTest extends TestCase
 {
     public function testRejectsBlankNegativeAndFractionalRetentionDaysBeforeWriting(): void
     {
-        foreach (['', '-1', '1.5', '1x'] as $value) {
+        foreach (['', '-1', '1.5', '1x', ' 5', '+1', 5] as $value) {
             $db = new FakeConnection();
             $service = new OrderCleanupService($db);
             try {
-                $service->saveSettings(['file' => $value, 'shop' => '20', 'withdrawal' => '30']);
+                $settings = OrderCleanupSettings::fromInput($value, '20', '30');
+                $service->saveSettings($settings);
                 self::fail('Invalid retention days were accepted.');
             } catch (BusinessException $e) {
-                self::assertStringContainsString('付费文件订单', $e->getMessage());
+                self::assertSame('付费文件订单保留天数必须填写 0 或正整数。', $e->getMessage());
             }
             self::assertSame([], $db->calls);
         }
+    }
+
+    public function testRejectsInvalidDaysWithCategorySpecificMessages(): void
+    {
+        foreach (
+            [
+                ['file' => ['', '1', '2'], 'expected' => '付费文件订单保留天数必须填写 0 或正整数。'],
+                ['file' => ['1', '-2', '3'], 'expected' => '商城/套餐订单保留天数必须填写 0 或正整数。'],
+                ['file' => ['1', '2', '0.5'], 'expected' => '提现审核保留天数必须填写 0 或正整数。'],
+            ] as $case
+        ) {
+            try {
+                OrderCleanupSettings::fromInput($case['file'][0], $case['file'][1], $case['file'][2]);
+                self::fail('Invalid retention days were accepted.');
+            } catch (BusinessException $e) {
+                self::assertSame($case['expected'], $e->getMessage());
+            }
+        }
+    }
+
+    public function testConstructorRejectsNegativeDays(): void
+    {
+        $this->expectException(BusinessException::class);
+        $this->expectExceptionMessage('保留天数必须填写 0 或正整数。');
+        new OrderCleanupSettings(-1, 0, 0);
     }
 
     public function testSavesCustomIntegerRetentionDaysIncludingZero(): void
@@ -31,13 +63,211 @@ final class OrderCleanupServiceTest extends TestCase
         $db = new FakeConnection();
         $service = new OrderCleanupService($db);
 
-        $service->saveSettings(['file' => '0', 'shop' => '20', 'withdrawal' => '30']);
+        $service->saveSettings(new OrderCleanupSettings(0, 20, 30));
 
         $writes = array_values(array_filter($db->calls, static fn (array $call): bool => ($call[0] ?? '') === 'exec'));
         self::assertCount(3, $writes);
         self::assertSame([':v' => '0', ':k' => 'order_cleanup_file_days'], $writes[0][2]);
         self::assertSame([':v' => '20', ':k' => 'order_cleanup_shop_days'], $writes[1][2]);
         self::assertSame([':v' => '30', ':k' => 'order_cleanup_withdraw_days'], $writes[2][2]);
+    }
+
+    public function testSettingsDtoMapsDaysAndConfigKeys(): void
+    {
+        $settings = OrderCleanupSettings::fromInput('7', '0', '30');
+
+        self::assertSame(7, $settings->fileDays);
+        self::assertSame(0, $settings->shopDays);
+        self::assertSame(30, $settings->withdrawDays);
+        self::assertSame(7, $settings->daysFor(OrderCleanupSettings::CATEGORY_FILE));
+        self::assertSame(0, $settings->daysFor(OrderCleanupSettings::CATEGORY_SHOP));
+        self::assertSame(30, $settings->daysFor(OrderCleanupSettings::CATEGORY_WITHDRAWAL));
+        self::assertSame('order_cleanup_file_days', OrderCleanupSettings::configKey(OrderCleanupSettings::CATEGORY_FILE));
+        self::assertSame('order_cleanup_shop_days', OrderCleanupSettings::configKey(OrderCleanupSettings::CATEGORY_SHOP));
+        self::assertSame('order_cleanup_withdraw_days', OrderCleanupSettings::configKey(OrderCleanupSettings::CATEGORY_WITHDRAWAL));
+        self::assertSame(
+            [
+                'order_cleanup_file_days' => '7',
+                'order_cleanup_shop_days' => '0',
+                'order_cleanup_withdraw_days' => '30',
+            ],
+            $settings->toConfigMap()
+        );
+    }
+
+    public function testStoredSettingsFallBackToZeroForInvalidValues(): void
+    {
+        $settings = OrderCleanupSettings::fromStored('12', '-3', 'abc');
+
+        self::assertSame(12, $settings->fileDays);
+        self::assertSame(0, $settings->shopDays);
+        self::assertSame(0, $settings->withdrawDays);
+
+        $empty = OrderCleanupSettings::fromStored(null, '', '1.5');
+        self::assertSame(0, $empty->fileDays);
+        self::assertSame(0, $empty->shopDays);
+        self::assertSame(0, $empty->withdrawDays);
+    }
+
+    public function testUnknownCategoryIsRejected(): void
+    {
+        $settings = new OrderCleanupSettings(1, 2, 3);
+        $overview = new OrderCleanupOverview(1, 2, 3, []);
+
+        foreach (['daysFor', 'dueFor'] as $method) {
+            try {
+                $method === 'daysFor' ? $settings->daysFor('unknown') : $overview->dueFor('unknown');
+                self::fail('Unknown category was accepted.');
+            } catch (InvalidArgumentException $e) {
+                self::assertStringContainsString('未知的订单清理类别', $e->getMessage());
+            }
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        OrderCleanupSettings::configKey('unknown');
+    }
+
+    public function testLogEntryDtoMapsRowAndCleanedState(): void
+    {
+        $pending = OrderCleanupLogEntry::fromRow([
+            'category' => 'shop',
+            'order_id' => '18',
+            'order_uid' => '7',
+            'order_status' => 'paid',
+            'order_summary' => '订单 S1，套餐，金额 9.90',
+            'reminded_at' => '2026-01-01 00:00:00',
+            'cleaned_at' => null,
+            'retention_reason' => '当前状态为 paid，保留原始记录。',
+        ]);
+
+        self::assertSame('shop', $pending->category);
+        self::assertSame(18, $pending->orderId);
+        self::assertSame(7, $pending->orderUid);
+        self::assertSame('paid', $pending->orderStatus);
+        self::assertSame('订单 S1，套餐，金额 9.90', $pending->orderSummary);
+        self::assertSame('2026-01-01 00:00:00', $pending->remindedAt);
+        self::assertNull($pending->cleanedAt);
+        self::assertSame('当前状态为 paid，保留原始记录。', $pending->retentionReason);
+        self::assertFalse($pending->isCleaned());
+
+        $cleaned = OrderCleanupLogEntry::fromRow([
+            'category' => 'file',
+            'order_id' => 9,
+            'order_uid' => 3,
+            'order_status' => 'cancelled',
+            'order_summary' => '订单 F1',
+            'reminded_at' => '2026-01-02 00:00:00',
+            'cleaned_at' => '2026-01-03 00:00:00',
+            'retention_reason' => null,
+        ]);
+
+        self::assertSame(9, $cleaned->orderId);
+        self::assertSame('2026-01-03 00:00:00', $cleaned->cleanedAt);
+        self::assertNull($cleaned->retentionReason);
+        self::assertTrue($cleaned->isCleaned());
+    }
+
+    public function testOverviewDtoExposesDueCountsAndRecentEntries(): void
+    {
+        $entry = new OrderCleanupLogEntry(
+            'withdrawal',
+            5,
+            2,
+            'pending',
+            '提现申请 #5，金额 10',
+            '2026-01-01 00:00:00',
+            null,
+            '提现记录涉及钱包余额及审核账本，保留原始记录。'
+        );
+        $overview = new OrderCleanupOverview(4, 6, 0, [$entry]);
+
+        self::assertSame(4, $overview->dueFile);
+        self::assertSame(6, $overview->dueShop);
+        self::assertSame(0, $overview->dueWithdraw);
+        self::assertSame(4, $overview->dueFor(OrderCleanupSettings::CATEGORY_FILE));
+        self::assertSame(6, $overview->dueFor(OrderCleanupSettings::CATEGORY_SHOP));
+        self::assertSame(0, $overview->dueFor(OrderCleanupSettings::CATEGORY_WITHDRAWAL));
+        self::assertSame([$entry], $overview->recent);
+        self::assertSame('withdrawal', $overview->recent[0]->category);
+    }
+
+    public function testServiceReturnsTypedOverviewAndReport(): void
+    {
+        $db = new FakeConnection();
+        $db->allRows = [
+            'FROM kd_config' => [
+                ['k' => 'order_cleanup_file_days', 'v' => '5'],
+                ['k' => 'order_cleanup_shop_days', 'v' => 'bad'],
+                ['k' => 'order_cleanup_withdraw_days', 'v' => '0'],
+            ],
+            'FROM kd_order_cleanup_log ORDER BY' => [
+                [
+                    'category' => 'file',
+                    'order_id' => 11,
+                    'order_uid' => 4,
+                    'order_status' => 'cancelled',
+                    'order_summary' => '订单 F11',
+                    'reminded_at' => '2026-01-01 00:00:00',
+                    'cleaned_at' => null,
+                    'retention_reason' => '订单存在钱包流水，保留原始记录。',
+                ],
+            ],
+        ];
+        $db->columnValue = 3;
+
+        $service = new OrderCleanupService($db);
+        $settings = $service->settings();
+        self::assertSame(5, $settings->fileDays);
+        self::assertSame(0, $settings->shopDays);
+        self::assertSame(0, $settings->withdrawDays);
+
+        $overview = $service->overview();
+        self::assertInstanceOf(OrderCleanupOverview::class, $overview);
+        self::assertSame(3, $overview->dueFile);
+        self::assertSame(0, $overview->dueShop);
+        self::assertSame(0, $overview->dueWithdraw);
+        self::assertCount(1, $overview->recent);
+        self::assertInstanceOf(OrderCleanupLogEntry::class, $overview->recent[0]);
+        self::assertSame(11, $overview->recent[0]->orderId);
+
+        $report = $service->run();
+        self::assertInstanceOf(OrderCleanupReport::class, $report);
+        self::assertSame(0, $report->reminded);
+        self::assertSame(0, $report->deleted);
+        self::assertSame(0, $report->retained);
+        self::assertSame(0, $report->failed);
+    }
+
+    public function testRecycleCronServiceWrapsTypedOrderCleanupDtos(): void
+    {
+        $db = new FakeConnection();
+        $db->allRows = [
+            'FROM kd_config' => [
+                ['k' => 'order_cleanup_file_days', 'v' => '2'],
+                ['k' => 'order_cleanup_shop_days', 'v' => '4'],
+                ['k' => 'order_cleanup_withdraw_days', 'v' => '0'],
+            ],
+            'FROM kd_order_cleanup_log ORDER BY' => [],
+        ];
+
+        $service = new RecycleCronService($db);
+        $settings = $service->orderCleanupSettings();
+        self::assertInstanceOf(OrderCleanupSettings::class, $settings);
+        self::assertSame(2, $settings->fileDays);
+        self::assertSame(4, $settings->shopDays);
+
+        $overview = $service->orderCleanupOverview();
+        self::assertInstanceOf(OrderCleanupOverview::class, $overview);
+        self::assertSame([], $overview->recent);
+
+        $report = $service->cleanupOrders();
+        self::assertInstanceOf(OrderCleanupReport::class, $report);
+        self::assertSame(0, $report->failed);
+
+        $service->saveOrderCleanupSettings(new OrderCleanupSettings(1, 2, 3));
+        $writes = array_values(array_filter($db->calls, static fn (array $call): bool => ($call[0] ?? '') === 'exec'));
+        self::assertCount(3, $writes);
+        self::assertSame([':v' => '3', ':k' => 'order_cleanup_withdraw_days'], $writes[2][2]);
     }
 
     public function testRecycleCronPageUsesCustomDayInputsAndCsrfTokenField(): void
@@ -54,5 +284,6 @@ final class OrderCleanupServiceTest extends TestCase
         $this->assertSame(1, substr_count($template, 'type="number" min="0" step="1"'));
         $this->assertStringNotContainsString('<select', $template);
         $this->assertStringContainsString("postString('action') === 'save_order_cleanup'", $controller);
+        $this->assertStringContainsString('OrderCleanupSettings::fromInput', $controller);
     }
 }

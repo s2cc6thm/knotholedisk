@@ -2,23 +2,26 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Admin\Input\AdminUserBulkInput;
-use RainbowDrive\Admin\Input\AdminUserListActionInput;
-use RainbowDrive\Admin\Input\AdminUserListQuery;
-use RainbowDrive\Admin\Input\AdminUserSaveInput;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\User\UserRecord;
-use RainbowDrive\User\TrafficService;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\Admin\Input\AdminUserBulkInput;
+use KnotholeDisk\Admin\Input\AdminUserListActionInput;
+use KnotholeDisk\Admin\Input\AdminUserListQuery;
+use KnotholeDisk\Admin\Input\AdminUserSaveInput;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\User\UserRecord;
+use KnotholeDisk\User\TrafficService;
 
 final class UserAdminService
 {
     public function __construct(
         private ConnectionInterface $db,
-        private array $conf = []
+        private array $conf = [],
+        private ?StorageInterface $stor = null
     ) {
     }
 
@@ -31,7 +34,7 @@ final class UserAdminService
         if ($kw !== '') {
             $conds = ['username = :kw_name', 'nickname LIKE :kw_like'];
             $bind[':kw_name'] = $kw;
-            $bind[':kw_like'] = '%' . $kw . '%';
+            $bind[':kw_like'] = '%' . addcslashes($kw, '%_\\') . '%';
             if (ctype_digit($kw)) {
                 $conds[] = 'uid = :kw_uid';
                 $bind[':kw_uid'] = (int) $kw;
@@ -44,16 +47,17 @@ final class UserAdminService
         }
         $page = $query->page;
         $pageSize = 20;
-        $total = (int) $this->db->getColumn("SELECT count(*) FROM pre_user WHERE {$where}", $bind);
+        $total = (int) $this->db->getColumn("SELECT count(*) FROM kd_user WHERE {$where}", $bind);
         $pages = (int) ceil($total / $pageSize);
         $page = max(1, min($page, max(1, $pages)));
         $offset = ($page - 1) * $pageSize;
-        $rawRows = $this->db->getAll("SELECT * FROM pre_user WHERE {$where} ORDER BY uid DESC LIMIT {$offset},{$pageSize}", $bind);
+        $rawRows = $this->db->getAll("SELECT * FROM kd_user WHERE {$where} ORDER BY uid DESC LIMIT {$offset},{$pageSize}", $bind);
         $rows = [];
         foreach (is_array($rawRows) ? $rawRows : [] as $row) {
             $rows[] = UserRecord::fromRow($row)->toArray();
         }
         $today = date('Y-m-d');
+        $statsRow = $this->db->getRow('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN enable=1 THEN 1 ELSE 0 END), 0) AS normal, COALESCE(SUM(CASE WHEN enable=0 THEN 1 ELSE 0 END), 0) AS banned, COALESCE(SUM(CASE WHEN addtime>:today THEN 1 ELSE 0 END), 0) AS today FROM kd_user', [':today' => $today]);
         return [
             'kw' => $kw,
             'enable' => $enable,
@@ -62,10 +66,10 @@ final class UserAdminService
             'total' => $total,
             'rows' => $rows,
             'stats' => [
-                'total' => (int) $this->db->getColumn('SELECT count(*) FROM pre_user'),
-                'normal' => (int) $this->db->getColumn('SELECT count(*) FROM pre_user WHERE enable=1'),
-                'banned' => (int) $this->db->getColumn('SELECT count(*) FROM pre_user WHERE enable=0'),
-                'today' => (int) $this->db->getColumn('SELECT count(*) FROM pre_user WHERE addtime>:today', [':today' => $today]),
+                'total' => (int) ($statsRow['total'] ?? 0),
+                'normal' => (int) ($statsRow['normal'] ?? 0),
+                'banned' => (int) ($statsRow['banned'] ?? 0),
+                'today' => (int) ($statsRow['today'] ?? 0),
             ],
         ];
     }
@@ -93,13 +97,13 @@ final class UserAdminService
         }
         $in = implode(',', $marks);
         if ($do === 'del') {
-            $result = $this->db->exec("DELETE FROM pre_user WHERE uid IN ({$in})", $params);
-            $message = $result !== false ? '删除成功' : '删除失败';
+            $result = $this->deleteUsers($clean);
+            $message = $result ? '删除成功' : '删除失败';
         } elseif ($do === 'ban') {
-            $result = $this->db->exec("UPDATE pre_user SET enable=0 WHERE uid IN ({$in})", $params);
+            $result = $this->db->exec("UPDATE kd_user SET enable=0 WHERE uid IN ({$in})", $params);
             $message = $result !== false ? '封禁成功' : '封禁失败';
         } elseif ($do === 'unban') {
-            $result = $this->db->exec("UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid IN ({$in})", $params);
+            $result = $this->db->exec("UPDATE kd_user SET enable=1, ban_until=NULL WHERE uid IN ({$in})", $params);
             $message = $result !== false ? '解封成功' : '解封失败';
         } else {
             return ['code' => -1, 'msg' => '不支持的操作'];
@@ -127,7 +131,7 @@ final class UserAdminService
                 $params[':kw_openid'] = $kw;
             } elseif ($type === 3) {
                 $where .= ' AND `nickname` LIKE :kw_like';
-                $params[':kw_like'] = '%' . $kw . '%';
+                $params[':kw_like'] = '%' . addcslashes($kw, '%_\\') . '%';
             } elseif ($type === 4) {
                 $where .= ' AND `regip`=:kw_regip';
                 $params[':kw_regip'] = $kw;
@@ -138,17 +142,15 @@ final class UserAdminService
         }
         $offset = max(0, $input->offset);
         $limit = max(1, min(500, $input->limit));
-        $total = (int) $this->db->getColumn("SELECT count(*) from pre_user WHERE{$where}", $params);
-        $rawList = $this->db->getAll("SELECT * FROM pre_user WHERE{$where} order by uid desc limit {$offset},{$limit}", $params);
+        $total = (int) $this->db->getColumn("SELECT count(*) from kd_user WHERE{$where}", $params);
+        $rawList = $this->db->getAll("SELECT * FROM kd_user WHERE{$where} order by uid desc limit {$offset},{$limit}", $params);
         $quota = new QuotaService($this->db, $this->conf);
-        $traffic = new TrafficService($this->db, $this->conf);
         $list = [];
         foreach (is_array($rawList) ? $rawList : [] as $rawRow) {
             $record = UserRecord::fromRow($rawRow);
             $row = $record->toArray();
             $row['storage_total'] = $quota->getUserStorageLimitBytes($row);
-            $trafficInfo = $traffic->getTrafficQuota($record->uid);
-            $row['traffic_total'] = isset($trafficInfo['quota_limit']) ? intval($trafficInfo['quota_limit']) : 0;
+            $row['traffic_total'] = $quota->getUserTrafficLimitBytes($row);
             $list[] = $row;
         }
         return ['total' => $total, 'rows' => $list];
@@ -156,21 +158,21 @@ final class UserAdminService
 
     public function find(int $uid): ?UserRecord
     {
-        $row = $this->db->getRow('SELECT * FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $row = $this->db->getRow('SELECT * FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         return is_array($row) ? UserRecord::fromRow($row) : null;
     }
 
     public function setEnable(int $uid, int $enable): bool
     {
         if ($enable === 1) {
-            return $this->db->exec('UPDATE pre_user SET enable=1, ban_until=NULL WHERE uid=:uid', [':uid' => $uid]) !== false;
+            return $this->db->exec('UPDATE kd_user SET enable=1, ban_until=NULL WHERE uid=:uid', [':uid' => $uid]) !== false;
         }
-        return $this->db->exec('UPDATE pre_user SET enable=:enable WHERE uid=:uid', [':enable' => $enable, ':uid' => $uid]) !== false;
+        return $this->db->exec('UPDATE kd_user SET enable=:enable WHERE uid=:uid', [':enable' => $enable, ':uid' => $uid]) !== false;
     }
 
     public function saveInfo(int $uid, int $level): bool
     {
-        return $this->db->exec('UPDATE pre_user SET level=:level WHERE uid=:uid', [':level' => $level, ':uid' => $uid]) !== false;
+        return $this->db->exec('UPDATE kd_user SET level=:level WHERE uid=:uid', [':level' => $level, ':uid' => $uid]) !== false;
     }
 
     public function saveQuota(int $uid, float $storageMb, float $trafficMb): bool
@@ -178,14 +180,48 @@ final class UserAdminService
         $storageBytes = $storageMb > 0 ? intval($storageMb * 1048576) : 0;
         $trafficBytes = $trafficMb > 0 ? intval($trafficMb * 1048576) : 0;
         return $this->db->exec(
-            'UPDATE pre_user SET u_storage_quota=:s, u_traffic_quota=:t WHERE uid=:uid',
+            'UPDATE kd_user SET u_storage_quota=:s, u_traffic_quota=:t WHERE uid=:uid',
             [':s' => $storageBytes, ':t' => $trafficBytes, ':uid' => $uid]
         ) !== false;
     }
 
     public function delete(int $uid): bool
     {
-        return $this->db->exec('DELETE FROM pre_user WHERE uid=:uid', [':uid' => $uid]) !== false;
+        return $this->deleteUsers([$uid]);
+    }
+
+    private function deleteUsers(array $uids): bool
+    {
+        if ($uids === []) {
+            return false;
+        }
+        $params = [];
+        $marks = [];
+        foreach (array_values(array_unique(array_map('intval', $uids))) as $index => $uid) {
+            $key = ':uid' . $index;
+            $marks[] = $key;
+            $params[$key] = $uid;
+        }
+        $in = implode(',', $marks);
+        if ($this->stor !== null) {
+            $lifecycle = new FileLifecycleService($this->db, $this->stor, $this->conf);
+            $files = $this->db->getAll("SELECT * FROM kd_file WHERE uid IN ({$in})", $params);
+            foreach (is_array($files) ? $files : [] as $file) {
+                if (!$lifecycle->hardDelete(FileRecord::fromRow($file), 'admin', 0, 'user.deleted_file')) {
+                    return false;
+                }
+            }
+        } else {
+            if ($this->db->exec("DELETE FROM kd_file WHERE uid IN ({$in})", $params) === false) {
+                return false;
+            }
+        }
+        foreach ([['kd_folder', 'uid'], ['kd_webdav_account', 'uid'], ['kd_user_message', 'recipient_uid'], ['kd_user_message', 'sender_uid']] as [$table, $column]) {
+            if ($this->db->exec("DELETE FROM {$table} WHERE {$column} IN ({$in})", $params) === false) {
+                return false;
+            }
+        }
+        return $this->db->exec("DELETE FROM kd_user WHERE uid IN ({$in})", $params) !== false;
     }
 
     public function editData(int $uid): ?array
@@ -217,7 +253,7 @@ final class UserAdminService
             return ['ok' => false, 'msg' => '用户名不能为空', 'redirect' => ''];
         }
         if ($action === 'add') {
-            $exists = $this->db->getRow('SELECT uid FROM pre_user WHERE username=:username LIMIT 1', [':username' => $username]);
+            $exists = $this->db->getRow('SELECT uid FROM kd_user WHERE username=:username LIMIT 1', [':username' => $username]);
             if ($exists) {
                 return ['ok' => false, 'msg' => '用户名已存在', 'redirect' => ''];
             }
@@ -226,7 +262,7 @@ final class UserAdminService
             }
             $now = date('Y-m-d H:i:s');
             $ok = $this->db->exec(
-                'INSERT INTO pre_user (username, nickname, password, email, level, u_storage_quota, u_traffic_quota, last_traffic_reset_time, enable, addtime, lasttime, regip) VALUES (:username, :nickname, :pwd, :email, :level, :storage_quota, :traffic_quota, NOW(), :enable, :addtime, :lasttime, :regip)',
+                'INSERT INTO kd_user (username, nickname, password, email, level, u_storage_quota, u_traffic_quota, last_traffic_reset_time, enable, addtime, lasttime, regip) VALUES (:username, :nickname, :pwd, :email, :level, :storage_quota, :traffic_quota, NOW(), :enable, :addtime, :lasttime, :regip)',
                 [
                     ':username' => $username,
                     ':nickname' => $nickname,
@@ -238,7 +274,7 @@ final class UserAdminService
                     ':enable' => $enable,
                     ':addtime' => $now,
                     ':lasttime' => $now,
-                    ':regip' => Http::realIp(),
+                    ':regip' => '',
                 ]
             );
             if ($ok !== false) {
@@ -255,7 +291,7 @@ final class UserAdminService
             ':enable' => $enable,
             ':uid' => $uid,
         ];
-        $sql = 'UPDATE pre_user SET nickname=:nickname, email=:email, level=:level, u_storage_quota=:storage_quota, u_traffic_quota=:traffic_quota, enable=:enable';
+        $sql = 'UPDATE kd_user SET nickname=:nickname, email=:email, level=:level, u_storage_quota=:storage_quota, u_traffic_quota=:traffic_quota, enable=:enable';
         if ($enable === 1) {
             $sql .= ', ban_until=NULL';
         }

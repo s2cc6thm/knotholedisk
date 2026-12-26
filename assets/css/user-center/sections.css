@@ -1,4 +1,4 @@
-/* 用户中心资料设置与功能分区样式 */
+
 .center-entry-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

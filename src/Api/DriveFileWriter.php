@@ -2,22 +2,20 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FilePasswordService;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaResource;
-use RainbowDrive\User\QuotaService;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FilePasswordService;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaResource;
+use KnotholeDisk\User\QuotaService;
 
 final class DriveFileWriter
 {
-    /**
-     * @param array<string, mixed> $conf
-     */
+
     public function __construct(
         private FileWriteRepository $writes,
         private QuotaService $quota,

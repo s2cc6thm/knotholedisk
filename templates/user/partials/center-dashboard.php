@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\Support\View;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $resourceInfo = is_array($data['resourceInfo'] ?? null) ? $data['resourceInfo'] : null;
@@ -94,22 +94,22 @@ return static function (array $data): void {
 <?php endif; ?>
 
 <nav class="center-entry-grid" aria-label="个人中心功能入口">
-    <a class="center-entry-card quota" href="quota.php">
+    <a class="center-entry-card quota" href="user_center.php?view=quota">
         <span class="center-entry-icon"><i class="fa fa-database"></i></span>
         <span class="center-entry-copy"><strong>资源配额</strong><small>空间、流量与使用情况</small></span>
         <i class="fa fa-angle-right"></i>
     </a>
-    <a class="center-entry-card profile" href="profile.php">
+    <a class="center-entry-card profile" href="user_center.php?view=profile">
         <span class="center-entry-icon"><i class="fa fa-user"></i></span>
         <span class="center-entry-copy"><strong>个人资料</strong><small>头像、昵称和联系方式</small></span>
         <i class="fa fa-angle-right"></i>
     </a>
-    <a class="center-entry-card redeem" href="redeem.php">
+    <a class="center-entry-card redeem" href="user_center.php?view=redeem">
         <span class="center-entry-icon"><i class="fa fa-ticket"></i></span>
         <span class="center-entry-copy"><strong>卡密兑换</strong><small>兑换空间与会员权益</small></span>
         <i class="fa fa-angle-right"></i>
     </a>
-    <a class="center-entry-card security" href="security.php">
+    <a class="center-entry-card security" href="user_center.php?view=security">
         <span class="center-entry-icon"><i class="fa fa-shield"></i></span>
         <span class="center-entry-copy"><strong>账号安全</strong><small>密码与账号绑定设置</small></span>
         <i class="fa fa-angle-right"></i>

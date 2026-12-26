@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\Asset;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\Asset;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $title = (string) ($data['title'] ?? '用户登录');
     $brandName = (string) ($data['brandName'] ?? '树洞网盘');
-    $verifycode = (int) ($data['verifycode'] ?? 0);
     $verifyConfig = is_array($data['verifyConfig'] ?? null) ? $data['verifyConfig'] : ['enabled' => false, 'provider' => 'off'];
     $isHttps = !empty($data['isHttps']);
     $verifyPayload = json_encode($verifyConfig, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
@@ -39,11 +38,7 @@ return static function (array $data): void {
         <span class="ol-badge ol-badge--info">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>管理后台
         </span>
-        <?php if ($verifycode === 1): ?>
-        <span class="ol-badge ol-badge--warning">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>图形验证码
-        </span>
-        <?php endif; ?>
+
         <?php if ($isHttps): ?>
         <span class="ol-badge ol-badge--success">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><polyline points="9 12 11 14 15 10"/></svg>HTTPS 加密
@@ -52,7 +47,7 @@ return static function (array $data): void {
       </div>
       <form method="post" id="adminLoginForm">
         <input type="hidden" name="verify_payload" id="adminVerifyPayload" value="">
-        <input type="hidden" name="csrf_token" value="<?= View::e(Security::csrfToken()) ?>">
+        <input type="hidden" name="csrf_token" value="<?= View::e(($data['csrfToken'] ?? '')) ?>">
         <div class="ol-field">
           <label class="ol-sr-only" for="user">用户名</label>
           <input id="user" class="ol-input" type="text" name="user" placeholder="请输入管理员账号" autocomplete="username" required autofocus>
@@ -67,15 +62,7 @@ return static function (array $data): void {
             <svg class="ol-eye__off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
           </button>
         </div>
-        <?php if ($verifycode === 1): ?>
-        <div class="ol-captcha">
-          <div class="ol-field">
-            <label class="ol-sr-only" for="code">验证码</label>
-            <input id="code" class="ol-input" type="text" name="code" placeholder="请输入验证码" autocomplete="off" maxlength="8" required>
-          </div>
-          <img id="codeImg" class="ol-code" src="code.php?r=<?= time() ?>" alt="验证码图片，点击刷新" title="点击刷新验证码">
-        </div>
-        <?php endif; ?>
+
         <div class="ol-actions">
           <button type="reset" class="ol-btn ol-btn--ghost">清 空</button>
           <button type="submit" class="ol-btn ol-btn--primary">

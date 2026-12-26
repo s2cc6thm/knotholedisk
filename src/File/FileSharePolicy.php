@@ -2,12 +2,9 @@
 
 declare(strict_types=1);
 
-/* 文件直链与普通分享访问权限策略，通过 SessionStoreInterface 记录普通分享页临时放行凭证。 */
+namespace KnotholeDisk\File;
 
-namespace RainbowDrive\File;
-
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
 
 final class FileSharePolicy
 {
@@ -34,28 +31,28 @@ final class FileSharePolicy
         return !self::isExpired($file) && $file->shareKey !== null && $file->normalShareEnabled === 1;
     }
 
-    public static function grantNormalAccess(FileRecord $file, ?SessionStoreInterface $session = null): void
+    public static function grantNormalAccess(FileRecord $file, SessionStoreInterface $session): void
     {
         if ($file->id > 0) {
-            ($session ?? App::session())->set(
+            $session->set(
                 'normal_share_grant_' . $file->id,
                 time() + FileLimits::SHARE_GRANT_TTL_SECONDS
             );
         }
     }
 
-    public static function hasNormalGrant(FileRecord $file, ?SessionStoreInterface $session = null): bool
+    public static function hasNormalGrant(FileRecord $file, SessionStoreInterface $session): bool
     {
         $key = 'normal_share_grant_' . $file->id;
-        $grant = ($session ?? App::session())->get($key);
+        $grant = $session->get($key);
         return !empty($grant) && intval($grant) >= time();
     }
 
     public static function isAccessAllowed(
         FileRecord $file,
         bool $isOwner,
-        string $channel = self::CHANNEL_DIRECT,
-        ?SessionStoreInterface $session = null
+        string $channel,
+        SessionStoreInterface $session
     ): bool {
         if ($isOwner) {
             return true;

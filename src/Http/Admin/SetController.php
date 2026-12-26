@@ -2,16 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminAccountSaveInput;
-use RainbowDrive\Admin\Input\AdminAnnouncementInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\StatusPage;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminAccountSaveInput;
+use KnotholeDisk\Admin\Input\AdminAnnouncementInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\StatusPage;
+use KnotholeDisk\Support\View;
 
 final class SetController extends Controller
 {
@@ -33,13 +31,13 @@ final class SetController extends Controller
         $this->ctx->auth->requireAdmin('login.php');
         $request = $this->ctx->request;
         $conf = $this->ctx->conf;
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         $settings = $this->ctx->services()->admin()->settingsAdmin();
         $announcements = $this->ctx->services()->admin()->announcementAdmin();
         $mod = $settings->normalizeMod($mode);
 
         if ($mod === 'account' && $request->isPost() && $request->postString('do') === 'submit') {
-            if (!Http::checkRefererHost() || !Security::csrfVerify()) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return $this->notice('请求验证失败，请刷新页面后重试！', false);
             }
             $result = $settings->saveAccount(AdminAccountSaveInput::fromRequest($request), $conf);
@@ -49,7 +47,7 @@ final class SetController extends Controller
         $extra = [];
         if ($mod === 'announcement') {
             if ($request->isPost() && $request->hasPost('do')) {
-                if (!Http::checkRefererHost()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::empty(403);
                 }
                 $do = $request->postString('do');
@@ -97,7 +95,7 @@ final class SetController extends Controller
             'mod' => $mod,
             'currentTitle' => $settings->titleFor($mod),
         ], $settings->pageData($mod, $conf), $extra);
-        return Response::html(View::htmlAdmin('admin/pages/set', $data));
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/set', $data));
     }
 
     private function notice(string $message, bool $ok): Response

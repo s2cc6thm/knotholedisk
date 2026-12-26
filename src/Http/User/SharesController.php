@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\User;
+namespace KnotholeDisk\Http\User;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
 
 final class SharesController extends Controller
 {
@@ -19,6 +19,6 @@ final class SharesController extends Controller
         $data['title'] = '我的分享 - ' . (string) ($conf['title'] ?? '');
         $data['pageCss'] = ['shares.css'];
         $data['pageJs'] = ['user/shares.js'];
-        return Response::html(View::htmlPage('user/shares', $data));
+        return Response::html(View::htmlPageForContext($this->ctx, 'user/shares', $data));
     }
 }

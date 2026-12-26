@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Pay\Input;
+namespace KnotholeDisk\Http\Pay\Input;
 
-use RainbowDrive\Http\Input\RequestValues;
-use RainbowDrive\Http\Request;
+use KnotholeDisk\Http\Input\RequestValues;
+use KnotholeDisk\Http\Request;
 
 final class PaymentFileCreateInput
 {
@@ -23,7 +23,7 @@ final class PaymentFileCreateInput
         return new self(
             hash: self::postTrimmed($request, 'hash'),
             choice: self::postTrimmed($request, 'choice'),
-            csrfToken: self::csrfToken($request)
+            csrfToken: $request->postString('csrf_token')
         );
     }
 }

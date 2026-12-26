@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminEmailConfigInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminEmailConfigInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class SetEmailController extends Controller
 {
@@ -23,9 +23,9 @@ final class SetEmailController extends Controller
             $this->ctx->auth->requireAdmin('login.php');
         }
         $service = $this->ctx->services()->admin()->emailAdmin();
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         if ($request->isPost()) {
-            if (!Http::checkRefererHost() || !hash_equals($csrf, $request->postString('csrf_token'))) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return Response::json(['code' => -1, 'msg' => '请求验证失败，请刷新页面后重试'], 403);
             }
             $action = $request->postString('action');
@@ -43,7 +43,7 @@ final class SetEmailController extends Controller
                 return Response::json(['code' => 0, 'msg' => '已清理 ' . $service->cleanup($days) . ' 条过期记录']);
             }
         }
-        return Response::html(View::htmlAdmin('admin/pages/set_email', [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/set_email', [
             'title' => '邮箱配置 - 树洞网盘管理中心',
             'pageCss' => ['admin-email.css'],
             'pageJs' => ['admin-set-email.js'],

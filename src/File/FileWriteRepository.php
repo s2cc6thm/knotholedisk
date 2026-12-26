@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class FileWriteRepository
 {
@@ -15,7 +15,7 @@ final class FileWriteRepository
     public function insert(array $data): int|false
     {
         $ok = $this->db->exec(
-            'INSERT INTO pre_file (name,type,size,hash,addtime,ip,hide,pwd,uid,folder_id,lifecycle_status,direct_share_enabled,normal_share_enabled) VALUES (:name,:type,:size,:hash,NOW(),:ip,:hide,:pwd,:uid,:folder_id,:lifecycle,0,0)',
+            'INSERT INTO kd_file (name,type,size,hash,addtime,ip,hide,pwd,uid,folder_id,lifecycle_status,direct_share_enabled,normal_share_enabled) VALUES (:name,:type,:size,:hash,NOW(),:ip,:hide,:pwd,:uid,:folder_id,:lifecycle,0,0)',
             [
                 ':name' => (string) $data['name'],
                 ':type' => (string) ($data['type'] ?? ''),
@@ -79,7 +79,7 @@ final class FileWriteRepository
         }
         [$marks, $params] = $this->inClause($ids, [':pwd' => $stored, ':uid' => $uid]);
         $affected = $this->db->execAffected(
-            "UPDATE pre_file SET pwd=:pwd WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND id IN ({$marks})",
+            "UPDATE kd_file SET pwd=:pwd WHERE uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "' AND id IN ({$marks})",
             $params
         );
         return $affected === false ? 0 : $affected;
@@ -129,7 +129,7 @@ final class FileWriteRepository
 
     public function updateBlock(int $id, int $block): bool
     {
-        return $this->db->exec('UPDATE pre_file SET block=:block WHERE id=:id', [':block' => $block, ':id' => $id]) !== false;
+        return $this->db->exec('UPDATE kd_file SET block=:block WHERE id=:id', [':block' => $block, ':id' => $id]) !== false;
     }
 
     public function updateContent(int $id, int $uid, string $type, int $size, string $hash, string $ip): bool
@@ -144,14 +144,14 @@ final class FileWriteRepository
 
     public function incrementDownload(int $id): bool
     {
-        return $this->db->exec('UPDATE pre_file SET count=count+1,lasttime=NOW() WHERE id=:id', [':id' => $id]) !== false;
+        return $this->db->exec('UPDATE kd_file SET count=count+1,lasttime=NOW() WHERE id=:id', [':id' => $id]) !== false;
     }
 
     public function markDeleted(int $id, int $uid, int $retentionDays = FileLimits::RECYCLE_RETENTION_DAYS): bool
     {
         $days = max(1, $retentionDays);
         return $this->db->exec(
-            "UPDATE pre_file SET lifecycle_status='" . FileLifecycle::DELETED->value . "', deleted_at=NOW(), purge_after=DATE_ADD(NOW(), INTERVAL {$days} DAY) WHERE id=:id AND uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "'",
+            "UPDATE kd_file SET lifecycle_status='" . FileLifecycle::DELETED->value . "', deleted_at=NOW(), purge_after=DATE_ADD(NOW(), INTERVAL {$days} DAY) WHERE id=:id AND uid=:uid AND lifecycle_status='" . FileLifecycle::ACTIVE->value . "'",
             [':id' => $id, ':uid' => $uid]
         ) !== false;
     }
@@ -159,14 +159,14 @@ final class FileWriteRepository
     public function markRestored(int $id, int $uid, int $folderId): bool
     {
         return $this->db->exec(
-            "UPDATE pre_file SET lifecycle_status='" . FileLifecycle::ACTIVE->value . "', deleted_at=NULL, purge_after=NULL, folder_id=:fid WHERE id=:id AND uid=:uid AND lifecycle_status='" . FileLifecycle::DELETED->value . "'",
+            "UPDATE kd_file SET lifecycle_status='" . FileLifecycle::ACTIVE->value . "', deleted_at=NULL, purge_after=NULL, folder_id=:fid WHERE id=:id AND uid=:uid AND lifecycle_status='" . FileLifecycle::DELETED->value . "'",
             [':fid' => $folderId, ':id' => $id, ':uid' => $uid]
         ) !== false;
     }
 
     public function deleteById(int $id, ?int $uid = null, ?FileLifecycle $lifecycle = null): bool
     {
-        $sql = 'DELETE FROM pre_file WHERE id=:id';
+        $sql = 'DELETE FROM kd_file WHERE id=:id';
         $params = [':id' => $id];
         if ($uid !== null) {
             $sql .= ' AND uid=:uid';
@@ -194,7 +194,7 @@ final class FileWriteRepository
 
     private function updateRow(int $id, int $uid, string $assignments, array $params, string $extraWhere = ''): bool
     {
-        $sql = 'UPDATE pre_file SET ' . $assignments . ' WHERE id=:id AND uid=:uid' . $extraWhere;
+        $sql = 'UPDATE kd_file SET ' . $assignments . ' WHERE id=:id AND uid=:uid' . $extraWhere;
         $params[':id'] = $id;
         $params[':uid'] = $uid;
         return $this->db->exec($sql, $params) !== false;

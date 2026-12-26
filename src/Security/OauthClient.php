@@ -2,13 +2,10 @@
 
 declare(strict_types=1);
 
-/* 聚合 OAuth 快捷登录客户端，通过注入 SessionStoreInterface 与显式参数避免直接读写超全局变量。 */
+namespace KnotholeDisk\Security;
 
-namespace RainbowDrive\Security;
-
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\SessionStoreInterface;
 
 class OauthClient
 {
@@ -25,19 +22,16 @@ class OauthClient
         string $appId,
         string $appKey,
         string $siteUrl,
-        ?SessionStoreInterface $session = null
+        SessionStoreInterface $session
     ) {
         $base = rtrim($apiUrl, '/') . '/';
         $this->apiUrl = $base . 'connect.php';
         $this->appId = $appId;
         $this->appKey = $appKey;
         $this->callback = rtrim($siteUrl, '/') . '/login.php';
-        $this->session = $session ?? App::session();
+        $this->session = $session;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function login(string $type, ?string $callback = null, ?string $state = null): array
     {
         if ($state === null) {
@@ -65,9 +59,6 @@ class OauthClient
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function callback(string $code = ''): array
     {
         $query = http_build_query([
@@ -84,9 +75,6 @@ class OauthClient
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function query(string $type, string $socialUid): array
     {
         $query = http_build_query([
@@ -104,9 +92,6 @@ class OauthClient
         );
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function requestJson(string $url, string $emptyMsg, string $invalidMsg): array
     {
         $ch = curl_init();

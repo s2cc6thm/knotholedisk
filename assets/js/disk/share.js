@@ -4,13 +4,68 @@
     const KD = window.KD || {};
     const disk = KD.disk;
     const state = disk.state;
+    const NOTICE_ALLOWED_TAGS = [
+        'b', 'i', 'u', 's', 'strong', 'em', 'p', 'br', 'ul', 'ol', 'li',
+        'code', 'pre', 'blockquote', 'h2', 'h3', 'h4', 'hr', 'span', 'div', 'a'
+    ];
+    const NOTICE_BLOCKED_TAGS = [
+        'script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript',
+        'svg', 'math', 'form', 'input', 'button', 'textarea', 'select', 'link',
+        'meta', 'base'
+    ];
+
+    function sanitizeNoticeHtml(value) {
+        const source = String(value == null ? '' : value);
+        if (source.trim() === '') {
+            return '';
+        }
+        const parsed = new window.DOMParser().parseFromString(source, 'text/html');
+        const container = document.createElement('div');
+        function appendSafe(target, node) {
+            if (node.nodeType === 3) {
+                target.appendChild(document.createTextNode(node.nodeValue || ''));
+                return;
+            }
+            if (node.nodeType !== 1) {
+                return;
+            }
+            const tag = node.nodeName.toLowerCase();
+            if (NOTICE_BLOCKED_TAGS.indexOf(tag) !== -1) {
+                return;
+            }
+            if (NOTICE_ALLOWED_TAGS.indexOf(tag) === -1) {
+                Array.prototype.forEach.call(node.childNodes, function (child) {
+                    appendSafe(target, child);
+                });
+                return;
+            }
+            const element = document.createElement(tag);
+            if (tag === 'a') {
+                const href = String(node.getAttribute('href') || '').trim();
+                if (/^(https?:\/\/|mailto:)/i.test(href)) {
+                    element.setAttribute('href', href);
+                    element.setAttribute('rel', 'noopener noreferrer');
+                    element.setAttribute('target', '_blank');
+                }
+            }
+            Array.prototype.forEach.call(node.childNodes, function (child) {
+                appendSafe(element, child);
+            });
+            target.appendChild(element);
+        }
+        Array.prototype.forEach.call(parsed.body ? parsed.body.childNodes : [], function (child) {
+            appendSafe(container, child);
+        });
+        return container.innerHTML;
+    }
 
     function buildShareModalHtml(data, shareUrl) {
         const needPwd = !!data.share_need_pwd;
         const attrShareUrl = disk.escapeAttr(shareUrl);
         const attrSharePwd = disk.escapeAttr(data.share_pwd || '');
         const safeNotice = disk.escapeHtml(data.share_notice || '');
-        const noticePreview = data.share_notice || '<span class="text-muted">暂无公告内容</span>';
+        const noticePreview = sanitizeNoticeHtml(data.share_notice || '');
+        const previewHtml = noticePreview !== '' ? noticePreview : '<span class="text-muted">暂无公告内容</span>';
 
         return '<div class="share-settings-modal"><div class="share-settings-scroll">' +
             '<div class="share-section"><h4><i class="fa fa-link"></i> 分享链接</h4>' +
@@ -28,7 +83,7 @@
             '</div>' +
             '<input type="hidden" id="share_need_pwd" value="' + (needPwd ? '1' : '0') + '">' +
             '</div>' +
-            '<div class="pwd-input-area" id="pwd_input_group" style="' + (needPwd ? '' : 'display:none;') + '">' +
+            '<div class="pwd-input-area" id="pwd_input_group"' + (needPwd ? '' : ' hidden') + '>' +
             '<div class="pwd-input-header"><i class="fa fa-key"></i><span>访问密码设置</span></div>' +
             '<div class="pwd-input-wrapper">' +
             '<input type="password" id="share_pwd" class="form-control" ' +
@@ -47,7 +102,7 @@
             '&lt;a href="..."&gt;链接&lt;/a&gt; 等</p>' +
             '</div></div>' +
             '<div class="share-section share-preview-section"><h4><i class="fa fa-eye"></i> 公告预览</h4>' +
-            '<div id="notice_preview" class="notice-preview-box">' + noticePreview + '</div>' +
+            '<div id="notice_preview" class="notice-preview-box">' + previewHtml + '</div>' +
             '</div></div></div>';
     }
 
@@ -69,22 +124,19 @@
                 $toggle.removeClass('active');
                 $toggle.find('.capsule-label').text('未开启访问密码');
                 $hidden.val('0');
-                layero.find('#pwd_input_group').slideUp(200);
+                layero.find('#pwd_input_group').prop('hidden', true);
             } else {
                 $toggle.addClass('active');
                 $toggle.find('.capsule-label').text('已开启访问密码');
                 $hidden.val('1');
-                layero.find('#pwd_input_group').slideDown(200);
+                layero.find('#pwd_input_group').prop('hidden', false);
             }
         });
 
         layero.find('#share_notice').on('input', function () {
             const content = $(this).val();
-            if (content.trim() === '') {
-                layero.find('#notice_preview').html('<span class="text-muted">暂无公告内容</span>');
-            } else {
-                layero.find('#notice_preview').html(content);
-            }
+            const clean = sanitizeNoticeHtml(content);
+            layero.find('#notice_preview').html(clean !== '' ? clean : '<span class="text-muted">暂无公告内容</span>');
         });
     }
 
@@ -98,7 +150,7 @@
                 return;
             }
             const data = res.data;
-            const shareUrl = window.location.origin + '/folder.php?key=' + encodeURIComponent(data.share_key);
+            const shareUrl = new URL('../folder.php?key=' + encodeURIComponent(data.share_key), window.location.href).href;
             const isMobile = window.innerWidth <= 768;
 
             layer.open({
@@ -208,7 +260,7 @@
         KD.postJson('../ajax.php?act=transfer', {
             url: url,
             password: password,
-            target_folder: state.currentFolderId,
+            target_folder_id: state.currentFolderId,
             csrf_token: $('#csrf_token').val()
         }).done(function (res) {
             layer.close(loadIndex);

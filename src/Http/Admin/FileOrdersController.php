@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\Input\AdminOrderReviewInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\Input\AdminOrderReviewInput;
+use KnotholeDisk\Admin\Presenter\AdminOrderPresenter;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class FileOrdersController extends Controller
 {
@@ -19,24 +20,24 @@ final class FileOrdersController extends Controller
         $request = $this->ctx->request;
         $conf = $this->ctx->conf;
         $service = $this->ctx->services()->admin()->orderAdmin();
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         $flash = '';
         if ($request->isPost()) {
-            if (!Http::checkRefererHost()) {
-                $flash = '请求来源无效，请刷新页面后重试。';
-            } elseif (!Security::csrfVerify()) {
-                $flash = '请求已失效，请刷新页面后重试。';
+            if (!$this->ctx->csrf()->verifyRequest()) {
+                $flash = '请求验证失败，请刷新页面后重试。';
             } else {
                 $flash = $service->handleFileAction(AdminOrderReviewInput::fromRequest($request), (string) ($conf['admin_user'] ?? ''), (string) ($conf['title'] ?? ''));
             }
         }
-        return Response::html(View::htmlAdmin('admin/pages/file_orders', [
+        $status = $request->queryString('status');
+        $view = (new AdminOrderPresenter())->presentFileOrders($status, $service->fileList($status));
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/file_orders', [
             'title' => '付费文件订单',
             'pageCss' => ['admin-pages/common.css'],
             'flash' => $flash,
             'csrf' => $csrf,
-            'status' => $request->queryString('status'),
-            'list' => $service->fileList($request->queryString('status')),
+            'filters' => $view->filters,
+            'list' => $view->rows,
         ]));
     }
 }

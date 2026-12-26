@@ -2,19 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http;
+namespace KnotholeDisk\Http;
 
-use RainbowDrive\Core\SessionStoreInterface;
+use KnotholeDisk\Core\SessionStoreInterface;
 
 final class Request
 {
-    /**
-     * @param array<string, mixed> $query
-     * @param array<string, mixed> $post
-     * @param array<string, mixed> $files
-     * @param array<string, mixed> $cookies
-     * @param array<string, mixed> $server
-     */
     public function __construct(
         public readonly string $method,
         public readonly string $scriptName,
@@ -27,12 +20,15 @@ final class Request
         public readonly array $server,
         public readonly SessionStoreInterface $session,
         public readonly string $clientIp,
-        public readonly string $siteUrl
+        public readonly string $siteUrl,
+        public readonly string $rawBody = ''
     ) {
     }
 
     public static function capture(SessionStoreInterface $session, string $clientIp, string $siteUrl): self
     {
+        $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+        $rawBody = str_contains($contentType, 'application/json') ? (string) file_get_contents('php://input') : '';
         return new self(
             strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')),
             (string) ($_SERVER['SCRIPT_NAME'] ?? ''),
@@ -45,8 +41,18 @@ final class Request
             $_SERVER,
             $session,
             $clientIp,
-            $siteUrl
+            $siteUrl,
+            $rawBody
         );
+    }
+
+    public function jsonBody(): array
+    {
+        if ($this->rawBody === '') {
+            return [];
+        }
+        $decoded = json_decode($this->rawBody, true);
+        return is_array($decoded) ? $decoded : [];
     }
 
     public function isPost(): bool
@@ -135,9 +141,6 @@ final class Request
         return is_string($value) ? $value : null;
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
     public function file(string $key): ?array
     {
         $file = $this->files[$key] ?? null;

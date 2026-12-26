@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* 分片/直传上传会话状态值对象，替代裸数组在 UploadSessionStore 与 UploadService 之间传递。 */
-
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 final class UploadSession
 {
@@ -20,9 +18,6 @@ final class UploadSession
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $data
-     */
     public static function fromArray(array $data): self
     {
         return new self(
@@ -37,9 +32,6 @@ final class UploadSession
         );
     }
 
-    /**
-     * @return array{name: string, hash: string, size: int, ext: string, hide: int, pwd: ?string, folder_id: int, chunks: int}
-     */
     public function toArray(): array
     {
         return [

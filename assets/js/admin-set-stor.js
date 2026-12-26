@@ -5,7 +5,7 @@
 
     function updateStorageCards() {
         const storage = String($('#storage_select').val() || '');
-        if (storage === 'local' || storage === 'sae') {
+        if (storage === 'local') {
             $('#cloud_stor').hide();
         } else {
             $('#cloud_stor').show();

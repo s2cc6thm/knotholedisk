@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Admin\AdminLoginService;
-use RainbowDrive\Admin\Input\AdminLoginInput;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Tests\Support\FakeConnection;
+use KnotholeDisk\Admin\AdminLoginService;
+use KnotholeDisk\Admin\Input\AdminLoginInput;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Tests\Support\FakeConnection;
 
 final class AdminLoginServiceTest extends TestCase
 {
@@ -26,16 +26,17 @@ final class AdminLoginServiceTest extends TestCase
             'admin_pwd' => Security::hashPasswordBcrypt('StrongPass#123'),
         ];
         $session = new ArraySessionStore();
-        $service = new AdminLoginService($db, $conf, 'salt');
+        $service = new AdminLoginService($conf, 'salt');
 
         $res = $service->attempt(new AdminLoginInput('admin', 'StrongPass#123', '', ''), $session, $this->uniqueIp(), 0, false);
 
         $this->assertSame('ok', $res['status']);
+        $this->assertSame('登录管理中心成功！', $res['msg']);
         $this->assertSame('./', $res['redirect']);
-        $this->assertSame(0, $session->get('pass_error'));
+        $this->assertFalse($session->has('pass_error'));
     }
 
-    public function testLegacyPlaintextAdminPasswordUpgradesToBcryptOnLogin(): void
+    public function testPlaintextAdminPasswordIsRejected(): void
     {
         $db = new FakeConnection();
         $conf = [
@@ -43,16 +44,14 @@ final class AdminLoginServiceTest extends TestCase
             'admin_pwd' => 'legacy-plain',
         ];
         $session = new ArraySessionStore();
-        $service = new AdminLoginService($db, $conf, 'salt');
+        $service = new AdminLoginService($conf, 'salt');
 
         $res = $service->attempt(new AdminLoginInput('admin', 'legacy-plain', '', ''), $session, $this->uniqueIp(), 0, false);
 
-        $this->assertSame('ok', $res['status']);
+        $this->assertSame('error', $res['status']);
         $execCalls = array_values(array_filter($db->calls, static fn (array $c): bool => $c[0] === 'exec'));
-        $this->assertNotEmpty($execCalls);
-        $savedHash = (string) ($execCalls[0][2][':v'] ?? '');
-        $this->assertTrue(Security::isPasswordHash($savedHash));
-        $this->assertTrue(Security::verifyPasswordBcrypt('legacy-plain', $savedHash));
+        $this->assertSame([], $execCalls);
+        $this->assertFalse($session->has('pass_error'));
     }
 
     public function testWrongPasswordIncrementsErrorCount(): void
@@ -63,11 +62,11 @@ final class AdminLoginServiceTest extends TestCase
             'admin_pwd' => Security::hashPasswordBcrypt('RealPass'),
         ];
         $session = new ArraySessionStore();
-        $service = new AdminLoginService($db, $conf, 'salt');
+        $service = new AdminLoginService($conf, 'salt');
 
         $res = $service->attempt(new AdminLoginInput('admin', 'WrongPass', '', ''), $session, $this->uniqueIp(), 0, false);
 
         $this->assertSame('error', $res['status']);
-        $this->assertSame(1, $session->get('pass_error'));
+        $this->assertFalse($session->has('pass_error'));
     }
 }

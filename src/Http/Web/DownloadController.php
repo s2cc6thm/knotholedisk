@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\TrafficAccessType;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\TrafficAccessType;
 
 final class DownloadController extends AbstractFileStreamController
 {

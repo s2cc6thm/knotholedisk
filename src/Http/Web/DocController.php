@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Api\ApiHelper;
-use RainbowDrive\Api\Manifest\ApiManifest;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Api\ApiHelper;
+use KnotholeDisk\Api\Manifest\ApiManifest;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
 
 final class DocController extends Controller
 {
@@ -17,7 +17,7 @@ final class DocController extends Controller
     {
         $conf = $this->ctx->conf;
         $manifest = ApiManifest::all();
-        $baseUrl = ShopFormatter::baseUrl();
+        $baseUrl = ShopFormatter::baseUrl($this->ctx->siteUrl());
         $apiEnabled = !empty($conf['api_open']) && (string) $conf['api_open'] === '1';
         $moduleActions = [];
         foreach ($manifest['actions'] as $actionName => $actionMeta) {

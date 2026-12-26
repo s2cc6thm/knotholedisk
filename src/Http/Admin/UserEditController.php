@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Admin\AdminResponse;
-use RainbowDrive\Admin\Input\AdminUserSaveInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Admin\AdminResponse;
+use KnotholeDisk\Admin\Input\AdminUserSaveInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 final class UserEditController extends Controller
 {
@@ -24,9 +24,9 @@ final class UserEditController extends Controller
         if ($action === 'edit' && $uid > 0 && $service->find($uid) === null) {
             return AdminResponse::back('用户不存在');
         }
-        $csrf = Security::csrfToken();
+        $csrf = $this->ctx->csrf()->token();
         if ($request->isPost()) {
-            if (!Http::checkRefererHost() || !hash_equals($csrf, $request->postString('csrf_token'))) {
+            if (!$this->ctx->csrf()->verifyRequest()) {
                 return AdminResponse::back('请求已失效，请刷新页面后重试');
             }
             $result = $service->saveEdit($action, $uid, AdminUserSaveInput::fromRequest($request));
@@ -38,7 +38,7 @@ final class UserEditController extends Controller
             return AdminResponse::back($message);
         }
         $edit = $action === 'edit' && $uid > 0 ? $service->editData($uid) : null;
-        return Response::html(View::htmlAdmin('admin/pages/user_edit', [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/user_edit', [
             'title' => '用户管理',
             'pageCss' => ['admin-user-edit.css'],
             'action' => $action,

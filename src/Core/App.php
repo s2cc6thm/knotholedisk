@@ -2,21 +2,19 @@
 
 declare(strict_types=1);
 
-/* 请求级运行时上下文容器，仅在应用启动与入口层使用，领域服务通过构造器显式注入依赖。 */
-
-namespace RainbowDrive\Core;
+namespace KnotholeDisk\Core;
 
 use RuntimeException;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Http\Request;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Http\Request;
+use KnotholeDisk\Storage\StorageInterface;
 
 final class App
 {
     private static ?ConnectionInterface $db = null;
-    /** @var array<string, mixed> */
+
     private static array $dbConfig = [];
-    /** @var array<string, mixed> */
+
     private static array $conf = [];
     private static ?StorageInterface $stor = null;
     private static ?SessionStoreInterface $session = null;
@@ -43,33 +41,21 @@ final class App
         return self::$db !== null;
     }
 
-    /**
-     * @param array<string, mixed> $config
-     */
     public static function setDbConfig(array $config): void
     {
         self::$dbConfig = $config;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public static function dbConfig(): array
     {
         return self::$dbConfig;
     }
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public static function setConf(array $conf): void
     {
         self::$conf = $conf;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public static function conf(): array
     {
         return self::$conf;

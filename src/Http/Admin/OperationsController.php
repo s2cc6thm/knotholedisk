@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin;
+namespace KnotholeDisk\Http\Admin;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
 
 final class OperationsController extends Controller
 {
@@ -14,9 +14,9 @@ final class OperationsController extends Controller
     {
         $this->ctx->auth->requireAdmin('login.php');
         $data = ($this->ctx->services()->admin()->operationsAdmin())->data();
-        return Response::html(View::htmlAdmin('admin/pages/operations', array_merge($data, [
+        return Response::html(View::htmlAdminForContext($this->ctx, 'admin/pages/operations', array_merge($data, [
             'title' => '运营核对',
-            'pageCss' => ['admin-pages/operations.css'],
+            'pageCss' => ['admin-pages/common.css'],
             'conf' => $this->ctx->conf,
         ])));
     }

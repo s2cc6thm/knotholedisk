@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Admin\Input\AdminFileQuery;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FileLifecycle;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\User\UserRecord;
+use KnotholeDisk\Admin\Input\AdminFileQuery;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FileLifecycle;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\User\UserRecord;
 
 final class FileAdminQuery
 {
@@ -42,11 +42,11 @@ final class FileAdminQuery
         [$whereSql, $bind] = $this->buildFilterWhere($kw, $block, $filterUid, $folderId);
         $pageSize = FileLimits::PAGE_DEFAULT_LIMIT;
         $page = $query->page;
-        $total = (int) $this->db->getColumn("SELECT count(*) FROM pre_file WHERE {$whereSql}", $bind);
+        $total = (int) $this->db->getColumn("SELECT count(*) FROM kd_file WHERE {$whereSql}", $bind);
         $pages = (int) ceil($total / $pageSize);
         $page = max(1, min($page, max(1, $pages)));
         $offset = ($page - 1) * $pageSize;
-        $fileRows = $this->db->getAll("SELECT * FROM pre_file WHERE {$whereSql} ORDER BY addtime DESC LIMIT {$offset},{$pageSize}", $bind);
+        $fileRows = $this->db->getAll("SELECT * FROM kd_file WHERE {$whereSql} ORDER BY addtime DESC LIMIT {$offset},{$pageSize}", $bind);
 
         $rows = [];
         foreach (is_array($fileRows) ? $fileRows : [] as $row) {
@@ -122,7 +122,7 @@ final class FileAdminQuery
         $bind = [];
         if ($kw !== '') {
             $where[] = '(name LIKE :kw OR hash=:exact_hash)';
-            $bind[':kw'] = '%' . $kw . '%';
+            $bind[':kw'] = '%' . addcslashes($kw, '%_\\') . '%';
             $bind[':exact_hash'] = $kw;
         }
         if ($block >= 0) {
@@ -149,7 +149,7 @@ final class FileAdminQuery
             $statBind[':stat_uid'] = $filterUid;
         }
         $statRow = $this->db->getRow(
-            "SELECT COUNT(*) AS total_count, SUM(CASE WHEN block=0 THEN 1 ELSE 0 END) AS normal_count, SUM(CASE WHEN block=1 THEN 1 ELSE 0 END) AS banned_count, COALESCE(SUM(size), 0) AS total_size FROM pre_file WHERE {$statWhere}",
+            "SELECT COUNT(*) AS total_count, SUM(CASE WHEN block=0 THEN 1 ELSE 0 END) AS normal_count, SUM(CASE WHEN block=1 THEN 1 ELSE 0 END) AS banned_count, COALESCE(SUM(size), 0) AS total_size FROM kd_file WHERE {$statWhere}",
             $statBind
         );
         $statRow = is_array($statRow) ? $statRow : [];
@@ -165,7 +165,7 @@ final class FileAdminQuery
 
     private function findUser(int $uid): ?UserRecord
     {
-        $row = $this->db->getRow('SELECT uid,username,nickname,email FROM pre_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
+        $row = $this->db->getRow('SELECT uid,username,nickname,email FROM kd_user WHERE uid=:uid LIMIT 1', [':uid' => $uid]);
         return is_array($row) ? UserRecord::fromRow($row) : null;
     }
 }

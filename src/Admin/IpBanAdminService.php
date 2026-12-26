@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Admin\Input\AdminIpBanAddInput;
-use RainbowDrive\Admin\Input\AdminIpBanBulkInput;
-use RainbowDrive\Admin\Input\AdminIpBanQuery;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Admin\Input\AdminIpBanAddInput;
+use KnotholeDisk\Admin\Input\AdminIpBanBulkInput;
+use KnotholeDisk\Admin\Input\AdminIpBanQuery;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class IpBanAdminService
 {
@@ -22,17 +22,17 @@ final class IpBanAdminService
         $params = [];
         if ($kw !== '') {
             $where[] = '(ip LIKE :kw_ip OR ban_reason LIKE :kw_reason)';
-            $params[':kw_ip'] = '%' . $kw . '%';
-            $params[':kw_reason'] = '%' . $kw . '%';
+            $params[':kw_ip'] = '%' . addcslashes($kw, '%_\\') . '%';
+            $params[':kw_reason'] = '%' . addcslashes($kw, '%_\\') . '%';
         }
         $sql = $where !== [] ? implode(' AND ', $where) : '1=1';
         $page = $query->page;
         $pageSize = 20;
-        $total = intval($this->db->getColumn("SELECT count(*) FROM pre_ip_ban WHERE {$sql}", $params));
+        $total = intval($this->db->getColumn("SELECT count(*) FROM kd_ip_ban WHERE {$sql}", $params));
         $pages = (int) ceil($total / $pageSize);
         $page = max(1, min($page, max(1, $pages)));
         $offset = ($page - 1) * $pageSize;
-        $rows = $this->db->getAll("SELECT * FROM pre_ip_ban WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pageSize}", $params);
+        $rows = $this->db->getAll("SELECT * FROM kd_ip_ban WHERE {$sql} ORDER BY id DESC LIMIT {$offset},{$pageSize}", $params);
         $loadFailed = $rows === false;
         $list = [];
         if (is_array($rows)) {
@@ -50,10 +50,10 @@ final class IpBanAdminService
             'rows' => $list,
             'loadFailed' => $loadFailed,
             'stats' => [
-                'total' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban')),
-                'active' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban WHERE ban_end IS NULL OR ban_end>NOW()')),
-                'expired' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban WHERE ban_end IS NOT NULL AND ban_end<=NOW()')),
-                'today' => intval($this->db->getColumn('SELECT count(*) FROM pre_ip_ban WHERE ban_start>:today', [':today' => $today])),
+                'total' => intval($this->db->getColumn('SELECT count(*) FROM kd_ip_ban')),
+                'active' => intval($this->db->getColumn('SELECT count(*) FROM kd_ip_ban WHERE ban_end IS NULL OR ban_end>NOW()')),
+                'expired' => intval($this->db->getColumn('SELECT count(*) FROM kd_ip_ban WHERE ban_end IS NOT NULL AND ban_end<=NOW()')),
+                'today' => intval($this->db->getColumn('SELECT count(*) FROM kd_ip_ban WHERE ban_start>:today', [':today' => $today])),
             ],
         ];
     }
@@ -73,7 +73,7 @@ final class IpBanAdminService
             $params[':ban_end'] = $expireTime;
         }
         $result = $this->db->exec(
-            'INSERT INTO pre_ip_ban (ip,ban_reason,ban_start,ban_end,ban_type,status,created_at,updated_at) VALUES (:ip,:reason,NOW(),' . $banEndSql . ",'manual',1,NOW(),NOW())",
+            'INSERT INTO kd_ip_ban (ip,ban_reason,ban_start,ban_end,ban_type,status,created_at,updated_at) VALUES (:ip,:reason,NOW(),' . $banEndSql . ",'manual',1,NOW(),NOW())",
             $params
         );
         if ($result === false) {
@@ -84,7 +84,7 @@ final class IpBanAdminService
 
     public function delete(int $id): void
     {
-        $this->db->exec('DELETE FROM pre_ip_ban WHERE id=:id', [':id' => $id]);
+        $this->db->exec('DELETE FROM kd_ip_ban WHERE id=:id', [':id' => $id]);
     }
 
     public function deleteMany(AdminIpBanBulkInput $input): void
@@ -106,7 +106,7 @@ final class IpBanAdminService
             $marks[] = $key;
             $params[$key] = $id;
         }
-        $this->db->exec('DELETE FROM pre_ip_ban WHERE id IN (' . implode(',', $marks) . ')', $params);
+        $this->db->exec('DELETE FROM kd_ip_ban WHERE id IN (' . implode(',', $marks) . ')', $params);
     }
 
     public function isExpired(?string $banEnd): bool

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Admin\Actions;
+namespace KnotholeDisk\Http\Admin\Actions;
 
-use RainbowDrive\Admin\Input\AdminTrafficTestInput;
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\Security;
+use KnotholeDisk\Admin\Input\AdminTrafficTestInput;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\Security;
 
 final class TrafficActionController extends Controller
 {
@@ -22,7 +22,7 @@ final class TrafficActionController extends Controller
         $service = $this->ctx->services()->admin()->trafficAdmin();
         switch ($action) {
             case 'test_traffic_log':
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('CSRF TOKEN ERROR');
                 }
                 if (!$this->ctx->isAdmin()) {
@@ -33,7 +33,7 @@ final class TrafficActionController extends Controller
                 }
                 return Response::jsonError('插入失败');
             case 'clear_test_traffic':
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('CSRF TOKEN ERROR');
                 }
                 if (!$this->ctx->isAdmin()) {
@@ -49,7 +49,7 @@ final class TrafficActionController extends Controller
                     $service->trafficStats($request->queryString('start_date'), $request->queryString('end_date'))
                 ));
             case 'check_traffic_reset_status':
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('CSRF TOKEN ERROR');
                 }
                 if (!$this->ctx->isAdmin()) {
@@ -57,7 +57,7 @@ final class TrafficActionController extends Controller
                 }
                 return Response::json($service->resetStatus());
             case 'fix_traffic_reset':
-                if (!Security::csrfVerify()) {
+                if (!$this->ctx->csrf()->verifyRequest()) {
                     return Response::jsonError('CSRF TOKEN ERROR');
                 }
                 if (!$this->ctx->isAdmin()) {

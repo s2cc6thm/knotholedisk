@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileLifecycle;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FolderRepository;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileLifecycle;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FolderRepository;
 
 final class DriveRecycleService
 {

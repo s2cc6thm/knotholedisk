@@ -2,13 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http;
+namespace KnotholeDisk\Http;
 
 final class FileRequestParser
 {
-    /**
-     * @return array{0: string, 1: string|null}
-     */
+
     public static function resolve(Request $request, bool $stripExtension): array
     {
         $pwd = $request->hasQuery('pwd') && is_scalar($request->query('pwd'))

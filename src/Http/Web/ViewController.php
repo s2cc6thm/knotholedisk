@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Support\View;
-use RainbowDrive\User\TrafficAccessType;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Support\View;
+use KnotholeDisk\User\TrafficAccessType;
 
 final class ViewController extends AbstractFileStreamController
 {

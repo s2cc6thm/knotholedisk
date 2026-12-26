@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\WebDav;
+namespace KnotholeDisk\WebDav;
 
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FolderRecord;
-use RainbowDrive\File\FolderRepository;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FolderRecord;
+use KnotholeDisk\File\FolderRepository;
 
 final class WebDavPathResolver
 {
@@ -16,10 +16,6 @@ final class WebDavPathResolver
     ) {
     }
 
-    /**
-     * @param list<string> $parts
-     * @return array{kind: string, row: \RainbowDrive\File\FileRecord|\RainbowDrive\File\FolderRecord}|false
-     */
     public function resolve(int $uid, int $rootFolderId, array $parts): array|false
     {
         $parentId = $rootFolderId;
@@ -57,9 +53,6 @@ final class WebDavPathResolver
         return ['kind' => 'folder', 'row' => $folder];
     }
 
-    /**
-     * @return array{folders: list<\RainbowDrive\File\FolderRecord>, files: list<\RainbowDrive\File\FileRecord>}
-     */
     public function children(int $uid, int $folderId): array
     {
         return [

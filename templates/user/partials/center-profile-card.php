@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $csrf = (string) ($data['csrf'] ?? '');
@@ -33,8 +33,8 @@ return static function (array $data): void {
                 <?php if ($emailEnabled): ?>
                 <div class="form-card form-card-full">
                     <label>邮箱</label>
-                    <input type="email" name="email" value="<?= View::e($email) ?>" placeholder="用于找回密码" readonly>
-                    <div class="help-text">请在“账号安全”中的“邮箱绑定”标签管理邮箱</div>
+                    <input type="email" value="<?= View::e($email) ?>" placeholder="尚未绑定邮箱" readonly>
+                    <div class="help-text">请在“账号安全”中的“邮箱绑定”标签通过验证码绑定或解绑邮箱</div>
                 </div>
                 <?php endif; ?>
                 <div class="form-actions">

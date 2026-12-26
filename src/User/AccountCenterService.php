@@ -2,18 +2,14 @@
 
 declare(strict_types=1);
 
-/* 个人账户中心操作服务：资料修改、密码变更、第三方与邮箱绑定解绑及卡密兑换。 */
+namespace KnotholeDisk\User;
 
-namespace RainbowDrive\User;
-
-use RainbowDrive\Billing\CardService;
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\Mail\EmailVerify;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\Input\UserCenterUpdateInput;
+use KnotholeDisk\Billing\CardService;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\Mail\EmailVerify;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\User\Input\UserCenterUpdateInput;
 
 final class AccountCenterService
 {
@@ -25,9 +21,10 @@ final class AccountCenterService
         private int $uid,
         private UserRecord $user,
         private bool $emailEnabled,
-        ?SessionStoreInterface $session = null
+        SessionStoreInterface $session,
+        private ?string $clientIp = null
     ) {
-        $this->session = $session ?? App::session();
+        $this->session = $session;
     }
 
     public function handleAction(string $action, UserCenterUpdateInput $input): array
@@ -58,23 +55,37 @@ final class AccountCenterService
         if (mb_strlen($nickname, 'UTF-8') > 20) {
             return ['code' => -1, 'msg' => '昵称不能超过20个字符'];
         }
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if ($this->emailEnabled) {
+            if ($email !== '' && $email !== $this->user->email) {
+                return ['code' => -1, 'msg' => '邮箱需前往“账号安全”通过邮箱验证码绑定或换绑'];
+            }
+            $result = $this->db->exec('UPDATE kd_user SET nickname=:nickname WHERE uid=:uid', [
+                ':nickname' => $nickname,
+                ':uid' => $this->uid,
+            ]);
+            if ($result !== false) {
+                return ['code' => 0, 'msg' => '资料更新成功'];
+            }
+            return ['code' => -1, 'msg' => '更新失败，请稍后重试'];
+        }
+        $emailToSave = $email !== '' ? $email : $this->user->email;
+        if ($emailToSave !== '' && !filter_var($emailToSave, FILTER_VALIDATE_EMAIL)) {
             return ['code' => -1, 'msg' => '邮箱格式不正确'];
         }
-        if ($email !== '' && $email !== $this->user->email) {
-            if ($this->db->getRow('SELECT uid FROM pre_user WHERE email=:email AND uid!=:uid LIMIT 1', [':email' => $email, ':uid' => $this->uid])) {
+        if ($emailToSave !== '' && $emailToSave !== $this->user->email) {
+            if ($this->db->getRow('SELECT uid FROM kd_user WHERE email=:email AND uid!=:uid LIMIT 1', [':email' => $emailToSave, ':uid' => $this->uid])) {
                 return ['code' => -1, 'msg' => '邮箱已被其他用户使用'];
             }
         }
 
-        $result = $this->db->exec('UPDATE pre_user SET nickname=:nickname, email=:email WHERE uid=:uid', [
+        $result = $this->db->exec('UPDATE kd_user SET nickname=:nickname, email=:email WHERE uid=:uid', [
             ':nickname' => $nickname,
-            ':email' => $email,
+            ':email' => $emailToSave,
             ':uid' => $this->uid,
         ]);
 
         if ($result !== false) {
-            return ['code' => 0, 'msg' => '资料更新成功', 'new_csrf' => Security::csrfToken()];
+            return ['code' => 0, 'msg' => '资料更新成功'];
         }
         return ['code' => -1, 'msg' => '更新失败，请稍后重试'];
     }
@@ -98,7 +109,7 @@ final class AccountCenterService
             return ['code' => -1, 'msg' => '两次输入的新密码不一致'];
         }
 
-        $result = $this->db->exec('UPDATE pre_user SET password=:password WHERE uid=:uid', [
+        $result = $this->db->exec('UPDATE kd_user SET password=:password WHERE uid=:uid', [
             ':password' => password_hash($newPassword, PASSWORD_DEFAULT),
             ':uid' => $this->uid,
         ]);
@@ -111,7 +122,7 @@ final class AccountCenterService
                 'httponly' => true,
                 'samesite' => 'Lax',
             ]);
-            return ['code' => 0, 'msg' => '密码修改成功，请重新登录', 'redirect' => 'login.php', 'new_csrf' => Security::csrfToken()];
+            return ['code' => 0, 'msg' => '密码修改成功，请重新登录', 'redirect' => 'login.php'];
         }
         return ['code' => -1, 'msg' => '密码修改失败，请稍后重试'];
     }
@@ -141,11 +152,11 @@ final class AccountCenterService
             return ['code' => -1, 'msg' => '您尚未绑定该账号'];
         }
         $sql = $type === 'qq'
-            ? 'UPDATE pre_user SET qq_openid=NULL WHERE uid=:uid'
-            : 'UPDATE pre_user SET wx_openid=NULL WHERE uid=:uid';
+            ? 'UPDATE kd_user SET qq_openid=NULL WHERE uid=:uid'
+            : 'UPDATE kd_user SET wx_openid=NULL WHERE uid=:uid';
         $result = $this->db->exec($sql, [':uid' => $this->uid]);
         if ($result !== false) {
-            return ['code' => 0, 'msg' => '解绑成功', 'new_csrf' => Security::csrfToken()];
+            return ['code' => 0, 'msg' => '解绑成功'];
         }
         return ['code' => -1, 'msg' => '解绑失败，请稍后重试'];
     }
@@ -166,7 +177,7 @@ final class AccountCenterService
         if ($emailVerify->isEmailBoundByOther($email, $this->uid)) {
             return ['code' => -1, 'msg' => '该邮箱已被其他用户绑定'];
         }
-        return (array) $emailVerify->sendCode($email, 'bind', $this->uid);
+        return (array) $emailVerify->sendCode($email, 'bind', $this->uid, $this->clientIp ?? Http::realIp());
     }
 
     private function bindEmail(UserCenterUpdateInput $input): array
@@ -190,9 +201,9 @@ final class AccountCenterService
         if (($verifyResult['code'] ?? -1) !== 0) {
             return ['code' => -1, 'msg' => '验证码错误或已过期'];
         }
-        $result = $this->db->exec('UPDATE pre_user SET email=:email WHERE uid=:uid', [':email' => $email, ':uid' => $this->uid]);
+        $result = $this->db->exec('UPDATE kd_user SET email=:email WHERE uid=:uid', [':email' => $email, ':uid' => $this->uid]);
         if ($result !== false) {
-            return ['code' => 0, 'msg' => '邮箱绑定成功', 'new_csrf' => Security::csrfToken()];
+            return ['code' => 0, 'msg' => '邮箱绑定成功'];
         }
         return ['code' => -1, 'msg' => '邮箱绑定失败，请稍后重试'];
     }
@@ -213,7 +224,7 @@ final class AccountCenterService
             return ['code' => -1, 'msg' => '请输入您当前绑定的邮箱地址'];
         }
         $emailVerify = EmailVerify::fromDatabase($this->db);
-        return (array) $emailVerify->sendCode($email, 'unbind', $this->uid);
+        return (array) $emailVerify->sendCode($email, 'unbind', $this->uid, $this->clientIp ?? Http::realIp());
     }
 
     private function unbindEmail(UserCenterUpdateInput $input): array
@@ -237,9 +248,9 @@ final class AccountCenterService
         if (($verifyResult['code'] ?? -1) !== 0) {
             return ['code' => -1, 'msg' => '验证码错误或已过期'];
         }
-        $result = $this->db->exec("UPDATE pre_user SET email='' WHERE uid=:uid", [':uid' => $this->uid]);
+        $result = $this->db->exec("UPDATE kd_user SET email='' WHERE uid=:uid", [':uid' => $this->uid]);
         if ($result !== false) {
-            return ['code' => 0, 'msg' => '邮箱解绑成功', 'new_csrf' => Security::csrfToken()];
+            return ['code' => 0, 'msg' => '邮箱解绑成功'];
         }
         return ['code' => -1, 'msg' => '邮箱解绑失败，请稍后重试'];
     }
@@ -253,7 +264,6 @@ final class AccountCenterService
         $redeemResult = (new CardService($this->db))->redeemCardResult($cardCode, $this->uid);
         $result = $redeemResult->toArray();
         if ($redeemResult->isSucceeded()) {
-            $result['new_csrf'] = Security::csrfToken();
             $summary = (new QuotaService($this->db, $this->conf))->resourceSummary($this->uid);
             if ($summary !== null) {
                 $result['resource_info'] = $summary->toArray();
@@ -262,9 +272,6 @@ final class AccountCenterService
         return $result;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function getResource(): array
     {
         $summary = (new QuotaService($this->db, $this->conf))->resourceSummary($this->uid);

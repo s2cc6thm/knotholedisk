@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-/* 显式 SQL 函数表达式值对象，避免在 insert/update 中将普通字符串隐式当作 SQL 片段执行。 */
-
-namespace RainbowDrive\Database;
+namespace KnotholeDisk\Database;
 
 use InvalidArgumentException;
 

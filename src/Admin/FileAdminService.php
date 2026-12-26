@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Admin;
+namespace KnotholeDisk\Admin;
 
-use RainbowDrive\Admin\Input\AdminFileBulkInput;
-use RainbowDrive\Admin\Input\AdminFileQuery;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileRecord;
-use RainbowDrive\Storage\StorageInterface;
+use KnotholeDisk\Admin\Input\AdminFileBulkInput;
+use KnotholeDisk\Admin\Input\AdminFileQuery;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileRecord;
+use KnotholeDisk\Storage\StorageInterface;
 
 final class FileAdminService
 {
@@ -19,9 +19,6 @@ final class FileAdminService
     private FileAdminQuery $queries;
     private FileLifecycleService $lifecycle;
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public function __construct(
         private ConnectionInterface $db,
         StorageInterface $stor,
@@ -52,7 +49,7 @@ final class FileAdminService
                 $this->deleteByHash($hash);
             } else {
                 $this->db->exec(
-                    'UPDATE pre_file SET block=:block WHERE hash=:hash',
+                    'UPDATE kd_file SET block=:block WHERE hash=:hash',
                     [':block' => $do === 'ban' ? 1 : 0, ':hash' => $hash]
                 );
             }
@@ -61,10 +58,6 @@ final class FileAdminService
         return ['code' => ApiCode::OK->value, 'msg' => $message];
     }
 
-    /**
-     * @param array<int|string, mixed> $rawIds
-     * @return list<string>
-     */
     private function normalizeHashes(array $rawIds): array
     {
         $hashes = [];
@@ -82,7 +75,7 @@ final class FileAdminService
 
     private function deleteByHash(string $hash): void
     {
-        $rows = $this->db->getAll('SELECT id,uid,size,hash FROM pre_file WHERE hash=:hash', [':hash' => $hash]);
+        $rows = $this->db->getAll('SELECT id,uid,size,hash FROM kd_file WHERE hash=:hash', [':hash' => $hash]);
         foreach (is_array($rows) ? $rows : [] as $row) {
             $this->lifecycle->hardDelete(FileRecord::fromRow($row), 'admin', 0, 'file.deleted_by_admin');
         }

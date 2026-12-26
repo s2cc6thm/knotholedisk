@@ -1,6 +1,5 @@
-/* WebDAV 配置管理页面样式 */
 
-/* WebDAV 页面头部与接入说明区域样式 */
+
 .webdav-page, .webdav-page *, .webdav-page *::before, .webdav-page *::after {
   box-sizing: border-box;
 }
@@ -294,8 +293,6 @@
   color: #014f77;
 }
 
-
-/* WebDAV 创建账号与配置表单样式 */
 .webdav-card {
   background: var(--cb-surface, #ffffff);
   border: 1px solid var(--cb-border, #e4e7ed);
@@ -532,8 +529,6 @@
   color: #a96406;
 }
 
-
-/* WebDAV 独立账号列表与权限卡片样式 */
 .webdav-list-head {
   display: flex;
   align-items: center;
@@ -905,8 +900,6 @@
   background: #92400e;
 }
 
-
-/* WebDAV 页面移动端响应式适配样式 */
 @media (max-width: 768px) {
   .webdav-page {
     padding-bottom: 32px;

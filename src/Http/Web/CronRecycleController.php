@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Web;
+namespace KnotholeDisk\Http\Web;
 
-use RainbowDrive\Http\Controller;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Core\Logger;
+use KnotholeDisk\Http\Controller;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Core\Logger;
 use Throwable;
 
 final class CronRecycleController extends Controller
@@ -42,10 +42,10 @@ final class CronRecycleController extends Controller
         return Response::text(
             'ok purged=' . $purged
             . ' physical_deleted=' . $physical
-            . ' order_reminded=' . $orders['reminded']
-            . ' order_deleted=' . $orders['deleted']
-            . ' order_retained=' . $orders['retained']
-            . ' order_failed=' . $orders['failed'] . "\n"
+            . ' order_reminded=' . $orders->reminded
+            . ' order_deleted=' . $orders->deleted
+            . ' order_retained=' . $orders->retained
+            . ' order_failed=' . $orders->failed . "\n"
         );
     }
 }

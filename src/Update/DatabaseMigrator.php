@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Update;
+namespace KnotholeDisk\Update;
 
 use Throwable;
 use RuntimeException;
 use PDO;
-use RainbowDrive\Database\ConnectionInterface;
+use KnotholeDisk\Database\ConnectionInterface;
 
 final class DatabaseMigrator
 {
@@ -29,13 +29,13 @@ final class DatabaseMigrator
     public function ensureTable(): void
     {
         if ($this->driver === 'sqlite') {
-            $sql = "CREATE TABLE IF NOT EXISTS pre_migrations (
+            $sql = "CREATE TABLE IF NOT EXISTS kd_migrations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 version VARCHAR(120) NOT NULL UNIQUE,
                 executed_at VARCHAR(32) NOT NULL
             )";
         } else {
-            $sql = "CREATE TABLE IF NOT EXISTS `pre_migrations` (
+            $sql = "CREATE TABLE IF NOT EXISTS `kd_migrations` (
                 `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
                 `version` varchar(120) NOT NULL,
                 `executed_at` datetime NOT NULL,
@@ -90,7 +90,7 @@ final class DatabaseMigrator
     public function getExecutedVersions(): array
     {
         $this->ensureTable();
-        $rows = $this->fetchAll('SELECT version FROM pre_migrations ORDER BY version ASC');
+        $rows = $this->fetchAll('SELECT version FROM kd_migrations ORDER BY version ASC');
         $versions = [];
         foreach ($rows as $row) {
             if (isset($row['version']) && is_string($row['version'])) {
@@ -195,8 +195,8 @@ final class DatabaseMigrator
     public function syncVersion(string $version): bool
     {
         $sql = $this->driver === 'sqlite'
-            ? 'INSERT OR REPLACE INTO pre_config (k, v) VALUES (:k, :v)'
-            : 'REPLACE INTO `pre_config` (`k`, `v`) VALUES (:k, :v)';
+            ? 'INSERT OR REPLACE INTO kd_config (k, v) VALUES (:k, :v)'
+            : 'REPLACE INTO `kd_config` (`k`, `v`) VALUES (:k, :v)';
 
         return $this->execSql($sql, [':k' => 'version', ':v' => $version]) !== false;
     }
@@ -205,9 +205,9 @@ final class DatabaseMigrator
     {
         $now = date('Y-m-d H:i:s');
         if ($this->driver === 'sqlite') {
-            $sql = 'INSERT OR IGNORE INTO pre_migrations (version, executed_at) VALUES (:version, :executed_at)';
+            $sql = 'INSERT OR IGNORE INTO kd_migrations (version, executed_at) VALUES (:version, :executed_at)';
         } else {
-            $sql = 'INSERT IGNORE INTO `pre_migrations` (`version`, `executed_at`) VALUES (:version, :executed_at)';
+            $sql = 'INSERT IGNORE INTO `kd_migrations` (`version`, `executed_at`) VALUES (:version, :executed_at)';
         }
 
         $result = $this->execSql($sql, [
@@ -220,7 +220,7 @@ final class DatabaseMigrator
 
     private function currentVersion(): string
     {
-        $rows = $this->fetchAll("SELECT v FROM pre_config WHERE k = 'version'");
+        $rows = $this->fetchAll("SELECT v FROM kd_config WHERE k = 'version'");
         if (empty($rows) || !isset($rows[0]['v'])) {
             return '';
         }

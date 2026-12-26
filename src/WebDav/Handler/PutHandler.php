@@ -2,24 +2,22 @@
 
 declare(strict_types=1);
 
-/* WebDAV PUT 处理器：校验路径与配额，保存上传内容并更新或创建文件记录。 */
+namespace KnotholeDisk\WebDav\Handler;
 
-namespace RainbowDrive\WebDav\Handler;
-
-use RainbowDrive\File\BlobStorageService;
-use RainbowDrive\File\FileDelivery;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\File\FileNameHelper;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaResource;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\WebDav\WebDavHttp;
-use RainbowDrive\WebDav\WebDavPathResolver;
+use KnotholeDisk\File\BlobStorageService;
+use KnotholeDisk\File\FileDelivery;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\File\FileNameHelper;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaResource;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\WebDav\WebDavHttp;
+use KnotholeDisk\WebDav\WebDavPathResolver;
 
 final class PutHandler
 {
@@ -35,11 +33,6 @@ final class PutHandler
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $server
-     * @param array<string, mixed> $account
-     * @param list<string> $parts
-     */
     public function handle(array $server, array $account, array $parts): Response
     {
         if ($parts === []) {

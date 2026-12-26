@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Tests\Support\FakeConnection;
-use RainbowDrive\User\Input\OAuthCallbackInput;
-use RainbowDrive\User\OAuth\OAuthAccountLinker;
-use RainbowDrive\User\OAuth\OAuthProfileClient;
-use RainbowDrive\User\OAuth\OAuthStateService;
-use RainbowDrive\User\UserAuthRepository;
-use RainbowDrive\User\UserOAuthService;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Tests\Support\FakeConnection;
+use KnotholeDisk\User\Input\OAuthCallbackInput;
+use KnotholeDisk\User\OAuth\OAuthAccountLinker;
+use KnotholeDisk\User\OAuth\OAuthProfileClient;
+use KnotholeDisk\User\OAuth\OAuthStateService;
+use KnotholeDisk\User\UserAuthRepository;
+use KnotholeDisk\User\UserOAuthService;
 
 final class OAuthServiceSplitTest extends TestCase
 {
@@ -30,7 +30,7 @@ final class OAuthServiceSplitTest extends TestCase
     public function testStateServicePersistsValidatesAndClearsCallbackContext(): void
     {
         $store = new ArraySessionStore();
-        $service = new OAuthStateService($store);
+        $service = new OAuthStateService($store, SYS_KEY);
 
         $this->assertTrue($service->supports('qq'));
         $this->assertTrue($service->supports('wx'));
@@ -70,7 +70,7 @@ final class OAuthServiceSplitTest extends TestCase
         $store->set('Oauth_state', 'session-state');
         $store->set('Oauth_type', 'wx');
         $store->set('Oauth_flow', 'quick_register');
-        $service = new OAuthStateService($store);
+        $service = new OAuthStateService($store, SYS_KEY);
 
         $this->assertNull($service->callbackContext());
         $this->assertTrue($service->verifyCallbackState(new OAuthCallbackInput('code', 'session-state', null), null));
@@ -125,7 +125,8 @@ final class OAuthServiceSplitTest extends TestCase
             [],
             'https://site.example',
             'hash',
-            new ArraySessionStore()
+            new ArraySessionStore(),
+            SYS_KEY
         );
 
         $this->assertSame(['code' => -1, 'msg' => 'no type'], $service->connect('', null, null));
@@ -137,7 +138,7 @@ final class OAuthServiceSplitTest extends TestCase
     public function testCallbackRejectsStateMismatchBeforeFetchingProfile(): void
     {
         $store = new ArraySessionStore();
-        $state = new OAuthStateService($store);
+        $state = new OAuthStateService($store, SYS_KEY);
         $state->persist('qq', 'expected-state', null, null);
 
         $service = new UserOAuthService(
@@ -145,7 +146,8 @@ final class OAuthServiceSplitTest extends TestCase
             [],
             'https://site.example',
             'hash',
-            $store
+            $store,
+            SYS_KEY
         );
         $result = $service->handleCallback(new OAuthCallbackInput('bad-code', 'wrong-state', 'qq'), 0);
 
@@ -157,8 +159,8 @@ final class OAuthServiceSplitTest extends TestCase
     {
         $db = new FakeConnection();
         $store = new ArraySessionStore();
-        $state = new OAuthStateService($store);
-        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, [], 'hash', $state);
+        $state = new OAuthStateService($store, SYS_KEY);
+        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, [], 'hash', $state, SYS_KEY);
 
         $state->persist('qq', 'state', 'bind', null);
         $guestResult = $linker->bind(0, 'qq', 'QQ', 'openid-1', 'face.png');
@@ -188,9 +190,9 @@ final class OAuthServiceSplitTest extends TestCase
         $db = new FakeConnection();
         $db->insertId = 123;
         $store = new ArraySessionStore();
-        $state = new OAuthStateService($store);
+        $state = new OAuthStateService($store, SYS_KEY);
         $state->persist('wx', 'state', null, 'quick_register');
-        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, ['title' => 'Demo'], 'hash', $state);
+        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, ['title' => 'Demo'], 'hash', $state, SYS_KEY);
 
         $result = $linker->quickRegister('wx', 'openid-12345678', 'Alice', 'face.png');
 
@@ -201,7 +203,7 @@ final class OAuthServiceSplitTest extends TestCase
         $this->assertSame('注册成功 - Demo', $result['title']);
         $this->assertNull($store->get('Oauth_state'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('INSERT INTO pre_user', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('INSERT INTO kd_user', (string) $execCalls[0][1]);
         $this->assertTrue(password_verify($result['password'], (string) $execCalls[0][2][':password']));
         $this->assertSame('openid-12345678', $execCalls[0][2][':wx_openid']);
         $this->assertNull($execCalls[0][2][':qq_openid']);
@@ -212,9 +214,9 @@ final class OAuthServiceSplitTest extends TestCase
         $db = new FakeConnection();
         $db->execResult = false;
         $store = new ArraySessionStore();
-        $state = new OAuthStateService($store);
+        $state = new OAuthStateService($store, SYS_KEY);
         $state->persist('qq', 'state', null, 'quick_register');
-        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, [], 'hash', $state);
+        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, [], 'hash', $state, SYS_KEY);
 
         $result = $linker->quickRegister('qq', 'openid-12345678', 'Alice', '');
 
@@ -226,35 +228,35 @@ final class OAuthServiceSplitTest extends TestCase
     public function testAccountLinkerAutoLoginExistingUserAndDisabledUser(): void
     {
         $db = new FakeConnection();
-        $db->rows['FROM pre_user WHERE qq_openid=:openid'] = [
+        $db->rows['FROM kd_user WHERE qq_openid=:openid'] = [
             'uid' => 42,
             'username' => 'alice',
             'password' => 'stored-hash',
             'enable' => 1,
         ];
         $store = new ArraySessionStore();
-        $state = new OAuthStateService($store);
+        $state = new OAuthStateService($store, SYS_KEY);
         $state->persist('qq', 'state', null, null);
-        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, [], 'hash', $state);
+        $linker = new OAuthAccountLinker(new UserAuthRepository($db), $store, [], 'hash', $state, SYS_KEY);
 
         $result = $linker->autoLogin('qq', 'openid-1', 'Alice', 'face.png');
         $this->assertSame('redirect', $result['action']);
         $this->assertSame('disk.php', $result['location']);
         $this->assertNull($store->get('Oauth_state'));
         $execCalls = array_values(array_filter($db->calls, static fn (array $call): bool => $call[0] === 'exec'));
-        $this->assertStringContainsString('UPDATE pre_user SET loginip=:loginip', (string) $execCalls[0][1]);
+        $this->assertStringContainsString('UPDATE kd_user SET loginip=:loginip', (string) $execCalls[0][1]);
 
         $disabledDb = new FakeConnection();
-        $disabledDb->rows['FROM pre_user WHERE qq_openid=:openid'] = [
+        $disabledDb->rows['FROM kd_user WHERE qq_openid=:openid'] = [
             'uid' => 42,
             'username' => 'alice',
             'password' => 'stored-hash',
             'enable' => 0,
         ];
         $disabledStore = new ArraySessionStore();
-        $disabledState = new OAuthStateService($disabledStore);
+        $disabledState = new OAuthStateService($disabledStore, SYS_KEY);
         $disabledState->persist('qq', 'state', null, null);
-        $disabledLinker = new OAuthAccountLinker(new UserAuthRepository($disabledDb), $disabledStore, [], 'hash', $disabledState);
+        $disabledLinker = new OAuthAccountLinker(new UserAuthRepository($disabledDb), $disabledStore, [], 'hash', $disabledState, SYS_KEY);
         $disabled = $disabledLinker->autoLogin('qq', 'openid-1', 'Alice', 'face.png');
         $this->assertSame('sysmsg', $disabled['action']);
         $this->assertSame('当前用户已被禁止登录', $disabled['message']);

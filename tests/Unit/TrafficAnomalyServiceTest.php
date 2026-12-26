@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PDOStatement;
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\User\TrafficAnomalyService;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\User\TrafficAnomalyService;
 
 final class TrafficAnomalyServiceTest extends TestCase
 {
@@ -72,6 +72,16 @@ final class TrafficAnomalyServiceTest extends TestCase
             public function table(string $name): string
             {
                 return $name;
+            }
+
+            public function inTransaction(): bool
+            {
+                return false;
+            }
+
+            public function transaction(callable $callback): mixed
+            {
+                return $callback($this);
             }
 
             public function beginTransaction(): bool

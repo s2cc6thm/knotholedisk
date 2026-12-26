@@ -2,19 +2,15 @@
 
 declare(strict_types=1);
 
-/* 商城与订单格式化工具，站点根 URL 优先取自运行时上下文 App::siteUrl()。 */
+namespace KnotholeDisk\Billing;
 
-namespace RainbowDrive\Billing;
-
-use RainbowDrive\Core\App;
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\Support\Http;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\Support\Http;
 
 final class ShopFormatter
 {
-    public static function baseUrl(): string
+    public static function baseUrl(string $siteUrl): string
     {
-        $siteUrl = App::siteUrl();
         if ($siteUrl !== '' && $siteUrl !== '/') {
             $normalized = rtrim($siteUrl, '/');
             if (preg_match('#/(user|admin|pay)$#', $normalized) === 1) {
@@ -27,9 +23,6 @@ final class ShopFormatter
         return $https . '://localhost/';
     }
 
-    /**
-     * @return array<string, string>
-     */
     public static function paymentLabels(): array
     {
         return [

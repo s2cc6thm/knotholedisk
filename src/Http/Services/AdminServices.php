@@ -2,27 +2,28 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Http\Services;
+namespace KnotholeDisk\Http\Services;
 
-use RainbowDrive\Admin\AdminLoginService;
-use RainbowDrive\Admin\AnnouncementAdminService;
-use RainbowDrive\Admin\CardAdminService;
-use RainbowDrive\Admin\DashboardAdminService;
-use RainbowDrive\Admin\EmailAdminService;
-use RainbowDrive\Admin\IpBanAdminService;
-use RainbowDrive\Admin\MessageAdminService;
-use RainbowDrive\Admin\OperationsAdminService;
-use RainbowDrive\Admin\OrderAdminService;
-use RainbowDrive\Admin\PaymentAdminService;
-use RainbowDrive\Admin\RecycleCronService;
-use RainbowDrive\Admin\SettingsAdminService;
-use RainbowDrive\Admin\ShopAdminService;
-use RainbowDrive\Admin\TrafficAdminService;
-use RainbowDrive\Admin\TrafficResetDiagnosticService;
-use RainbowDrive\Admin\UpdateAdminService;
-use RainbowDrive\Admin\UserAdminService;
-use RainbowDrive\Admin\WithdrawalAdminService;
-use RainbowDrive\Http\ApplicationContext;
+use KnotholeDisk\Admin\AdminLoginService;
+use KnotholeDisk\Admin\AnnouncementAdminService;
+use KnotholeDisk\Admin\CardAdminService;
+use KnotholeDisk\Admin\DashboardAdminService;
+use KnotholeDisk\Admin\EmailAdminService;
+use KnotholeDisk\Admin\IpBanAdminService;
+use KnotholeDisk\Admin\MessageAdminService;
+use KnotholeDisk\Admin\OperationsAdminService;
+use KnotholeDisk\Admin\OrderAdminService;
+use KnotholeDisk\Admin\PaymentAdminService;
+use KnotholeDisk\Admin\RecycleCronService;
+use KnotholeDisk\Admin\SettingsAdminService;
+use KnotholeDisk\Admin\ShopAdminService;
+use KnotholeDisk\Admin\TrafficAdminService;
+use KnotholeDisk\Admin\TrafficResetDiagnosticService;
+use KnotholeDisk\Admin\UpdateAdminService;
+use KnotholeDisk\Admin\UserAdminService;
+use KnotholeDisk\Admin\WithdrawalAdminService;
+use KnotholeDisk\Http\ApplicationContext;
+use KnotholeDisk\Core\App;
 
 final class AdminServices
 {
@@ -61,7 +62,6 @@ final class AdminServices
     public function adminLogin(): AdminLoginService
     {
         return $this->adminLogin ??= new AdminLoginService(
-            $this->ctx->db,
             $this->ctx->conf,
             $this->ctx->passwordHash
         );
@@ -69,7 +69,14 @@ final class AdminServices
 
     public function settingsAdmin(): SettingsAdminService
     {
-        return $this->settingsAdmin ??= new SettingsAdminService($this->ctx->db);
+        return $this->settingsAdmin ??= new SettingsAdminService(
+            $this->ctx->db,
+            $this->ctx->siteUrl(),
+            function (string $key, mixed $value): void {
+                App::setSettingValue($key, $value);
+                $this->ctx->setSetting($key, $value);
+            }
+        );
     }
 
     public function announcementAdmin(): AnnouncementAdminService
@@ -99,7 +106,7 @@ final class AdminServices
 
     public function orderAdmin(): OrderAdminService
     {
-        return $this->orderAdmin ??= new OrderAdminService($this->ctx->db, $this->ctx->conf);
+        return $this->orderAdmin ??= new OrderAdminService($this->ctx->db, $this->ctx->conf, $this->ctx->siteUrl(), $this->ctx->session);
     }
 
     public function paymentAdmin(): PaymentAdminService
@@ -141,7 +148,7 @@ final class AdminServices
 
     public function userAdmin(): UserAdminService
     {
-        return $this->userAdmin ??= new UserAdminService($this->ctx->db, $this->ctx->conf);
+        return $this->userAdmin ??= new UserAdminService($this->ctx->db, $this->ctx->conf, $this->ctx->stor);
     }
 
     public function cardAdmin(): CardAdminService

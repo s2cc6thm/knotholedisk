@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $flash = (string) ($data['flash'] ?? '');

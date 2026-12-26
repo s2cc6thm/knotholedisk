@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileLimits;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\User\QuotaSummary;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileLimits;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\User\QuotaSummary;
 
 final class DriveStorage
 {

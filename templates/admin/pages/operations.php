@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\File\FileFormatter;
-use RainbowDrive\Support\View;
+use KnotholeDisk\File\FileFormatter;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $fileStats = is_array($data['fileStats'] ?? null) ? $data['fileStats'] : [];

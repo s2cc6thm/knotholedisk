@@ -2,16 +2,14 @@
 
 declare(strict_types=1);
 
-/* AuthContext 单元测试：验证 Token 签名、自动解封、无超全局 SessionStore 注入与 UnauthenticatedException。 */
-
-namespace RainbowDrive\Tests\Unit;
+namespace KnotholeDisk\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
-use RainbowDrive\Core\ArraySessionStore;
-use RainbowDrive\Core\AuthContext;
-use RainbowDrive\Core\UnauthenticatedException;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Tests\Support\FakeConnection;
+use KnotholeDisk\Core\ArraySessionStore;
+use KnotholeDisk\Core\AuthContext;
+use KnotholeDisk\Core\UnauthenticatedException;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Tests\Support\FakeConnection;
 
 final class AuthContextTest extends TestCase
 {
@@ -21,14 +19,11 @@ final class AuthContextTest extends TestCase
         $_SESSION = [];
     }
 
-    /**
-     * @param array<string, mixed>|null $userRow
-     */
     private function fakeDb(?array $userRow): FakeConnection
     {
         $db = new FakeConnection();
         if ($userRow !== null) {
-            $db->rows['FROM pre_user'] = $userRow;
+            $db->rows['FROM kd_user'] = $userRow;
         }
         return $db;
     }
@@ -37,7 +32,7 @@ final class AuthContextTest extends TestCase
     {
         $secret = hash('sha256', $passwordHash . "\t" . SYS_KEY);
         $signature = hash_hmac('sha256', $username . "\t" . $password, $secret);
-        return Security::authcode($uid . "\t" . $signature . "\t" . $expire, 'ENCODE', SYS_KEY);
+        return Security::encryptToken($uid . "\t" . $signature . "\t" . $expire, SYS_KEY);
     }
 
     public function testInvalidSignatureDoesNotLeakUserIdOrRow(): void
@@ -50,7 +45,7 @@ final class AuthContextTest extends TestCase
             'ban_until' => null,
         ];
         $db = $this->fakeDb($row);
-        $_COOKIE['user_token'] = Security::authcode("42\twrong-sid\t" . (time() + 3600), 'ENCODE', SYS_KEY);
+        $_COOKIE['user_token'] = Security::encryptToken("42\twrong-sid\t" . (time() + 3600), SYS_KEY);
 
         $ctx = AuthContext::detect($db, [], 'salt', new ArraySessionStore());
 
@@ -141,7 +136,7 @@ final class AuthContextTest extends TestCase
         $conf = ['admin_user' => 'admin', 'admin_pwd' => 'stored-admin-hash'];
         $secret = hash('sha256', 'salt' . "\t" . SYS_KEY);
         $signature = hash_hmac('sha256', "admin\tstored-admin-hash", $secret);
-        $_COOKIE['admin_token'] = Security::authcode("admin\t{$signature}\t" . (time() + 3600), 'ENCODE', SYS_KEY);
+        $_COOKIE['admin_token'] = Security::encryptToken("admin\t{$signature}\t" . (time() + 3600), SYS_KEY);
 
         $ctx = AuthContext::detect($this->fakeDb(null), $conf, 'salt', new ArraySessionStore());
 

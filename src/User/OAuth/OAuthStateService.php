@@ -2,14 +2,12 @@
 
 declare(strict_types=1);
 
-/* OAuth 回调状态与流程上下文服务：负责 state 持久化/校验、平台元数据与回调参数解析。 */
+namespace KnotholeDisk\User\OAuth;
 
-namespace RainbowDrive\User\OAuth;
-
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\Input\OAuthCallbackInput;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Support\Http;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\User\Input\OAuthCallbackInput;
 
 final class OAuthStateService
 {
@@ -18,7 +16,7 @@ final class OAuthStateService
         'wx' => '微信',
     ];
 
-    public function __construct(private SessionStoreInterface $session)
+    public function __construct(private SessionStoreInterface $session, private string $systemKey)
     {
     }
 
@@ -42,10 +40,9 @@ final class OAuthStateService
             'return' => $bindMode === 'bind' ? 'user_center.php' : './',
             'ts' => time(),
         ];
-        $ctxToken = Security::authcode(
+        $ctxToken = Security::encryptToken(
             (string) json_encode($ctx, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'ENCODE',
-            SYS_KEY,
+            $this->systemKey,
             600
         );
         $this->session->setCookie('clogin_ctx', $ctxToken, [
@@ -80,16 +77,13 @@ final class OAuthStateService
         $this->session->remove('Oauth_state');
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
     public function callbackContext(): ?array
     {
         $rawCookie = $this->session->getCookie('clogin_ctx');
         if ($rawCookie === null || $rawCookie === '') {
             return null;
         }
-        $ctxRaw = Security::authcode($rawCookie, 'DECODE', SYS_KEY);
+        $ctxRaw = Security::decryptToken($rawCookie, $this->systemKey);
         if ($ctxRaw === '') {
             return null;
         }
@@ -97,9 +91,6 @@ final class OAuthStateService
         return is_array($decoded) ? $decoded : null;
     }
 
-    /**
-     * @param array<string, mixed>|null $ctx
-     */
     public function verifyCallbackState(OAuthCallbackInput $input, ?array $ctx): bool
     {
         $state = $input->state;
@@ -115,9 +106,6 @@ final class OAuthStateService
         return $stateExpected !== null && is_string($state) && hash_equals($stateExpected, $state);
     }
 
-    /**
-     * @param array<string, mixed>|null $ctx
-     */
     public function resolveType(OAuthCallbackInput $input, ?array $ctx): string
     {
         if ($input->type !== null && $this->supports($input->type)) {
@@ -133,9 +121,6 @@ final class OAuthStateService
         return 'qq';
     }
 
-    /**
-     * @param array<string, mixed>|null $ctx
-     */
     public function resolveContextValue(?array $ctx, string $ctxKey, string $sessionKey): ?string
     {
         if (is_array($ctx) && isset($ctx[$ctxKey]) && is_string($ctx[$ctxKey])) {

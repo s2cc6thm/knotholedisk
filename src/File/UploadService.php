@@ -2,36 +2,29 @@
 
 declare(strict_types=1);
 
-/*
- * Web 端文件上传服务：协调预上传（秒传/直传/分片初始化）、分片写入与上传完成落库。
- * 校验、传输与落库细节分别由 Upload 命名空间下的协作者承担。
- */
-
-namespace RainbowDrive\File;
+namespace KnotholeDisk\File;
 
 use Throwable;
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\BusinessException;
-use RainbowDrive\Core\Logger;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\Upload\UploadChunkService;
-use RainbowDrive\File\Upload\UploadFilePersister;
-use RainbowDrive\File\Upload\UploadPayloadValidator;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\User\Upload\UploadCompleteInput;
-use RainbowDrive\User\Upload\UploadPartInput;
-use RainbowDrive\User\Upload\UploadPrecheckInput;
-use RainbowDrive\User\Upload\UploadRequestInput;
-use RainbowDrive\User\UserRecord;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\Core\BusinessException;
+use KnotholeDisk\Core\Logger;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\Upload\UploadChunkService;
+use KnotholeDisk\File\Upload\UploadFilePersister;
+use KnotholeDisk\File\Upload\UploadPayloadValidator;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\User\Upload\UploadCompleteInput;
+use KnotholeDisk\User\Upload\UploadPartInput;
+use KnotholeDisk\User\Upload\UploadPrecheckInput;
+use KnotholeDisk\User\Upload\UploadRequestInput;
+use KnotholeDisk\User\UserRecord;
 
 final class UploadService
 {
-    /** @var array<string, mixed> */
+
     private array $conf;
     private UploadSessionStore $sessions;
     private FileRepository $files;
@@ -48,13 +41,14 @@ final class UploadService
         int $uid,
         string $clientIp,
         bool $isLoggedIn,
-        ?UserRecord $user = null,
-        ?SessionStoreInterface $session = null
+        ?UserRecord $user,
+        SessionStoreInterface $session,
+        string $siteUrl
     ) {
         $this->uid = $uid;
         $this->isLoggedIn = $isLoggedIn;
         $this->conf = UploadPolicy::resolveEffectiveConfig($conf, $isLoggedIn, $user);
-        $store = $session ?? App::session();
+        $store = $session;
         $this->sessions = new UploadSessionStore($uid, $store);
         $this->files = new FileRepository($db);
         $writes = new FileWriteRepository($db);
@@ -65,7 +59,8 @@ final class UploadService
             $isLoggedIn,
             $this->files,
             new FolderRepository($db),
-            $writes
+            $writes,
+            $siteUrl
         );
         $this->validator = new UploadPayloadValidator($policy, $this->conf);
         $this->chunks = new UploadChunkService($this->sessions, $stor, $this->conf);
@@ -79,7 +74,8 @@ final class UploadService
             $policy,
             $store,
             $uid,
-            $clientIp
+            $clientIp,
+            (string) ($conf['syskey'] ?? '')
         );
     }
 
@@ -91,9 +87,6 @@ final class UploadService
             }
             if ($request->act === null || $request->act === '') {
                 return ['code' => ApiCode::NO_ACTION->value, 'msg' => 'No Act'];
-            }
-            if (!Security::csrfVerify($request->csrfToken)) {
-                throw new BusinessException('CSRF TOKEN ERROR', ApiCode::ERROR->value);
             }
             return match ($request->act) {
                 'pre_upload' => $this->preUpload($request->precheck),

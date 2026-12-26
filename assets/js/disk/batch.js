@@ -114,8 +114,8 @@
                 type: 1,
                 title: '编辑文件公告',
                 area: ['min(92vw,560px)', 'auto'],
-                content: '<div style="padding:18px">' +
-                    '<p style="color:#718096;font-size:13px">公告会显示在该文件的分享页面。</p>' +
+                content: '<div class="file-modal-body">' +
+                    '<p class="file-modal-help">公告会显示在该文件的分享页面。</p>' +
                     '<textarea id="file-share-notice" class="form-control" rows="7" maxlength="20000" ' +
                     'placeholder="输入文件公告（支持 HTML 标签）">' +
                     notice +
@@ -128,7 +128,7 @@
                         share_notice: $('#file-share-notice').val(),
                         direct_share_enabled: data.direct_share_enabled,
                         normal_share_enabled: data.normal_share_enabled,
-                        share_expiry: 'keep'
+                        expiry: 'keep'
                     }).done(function (saveRes) {
                         if (saveRes.code === 0) {
                             layer.close(index);
@@ -189,7 +189,7 @@
                         return;
                     }
                 }
-                const data = { target_id: targetId, file_ids: fileIds };
+                const data = { target_folder_id: targetId, file_ids: fileIds };
                 if (action === 'move') {
                     data.folder_ids = folderIds;
                 }

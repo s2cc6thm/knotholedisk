@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $products = is_array($data['products'] ?? null) ? $data['products'] : [];
@@ -20,7 +20,7 @@ return static function (array $data): void {
         <span>资源扩容</span>
         <h1>配额商城</h1>
         <p>按需购买存储空间与下载流量，审核或支付成功后自动发放到当前账户。</p>
-        <a href="quota.php" class="shop-back"><i class="fa fa-angle-left"></i> 返回资源配额</a>
+        <a href="user_center.php?view=quota" class="shop-back"><i class="fa fa-angle-left"></i> 返回资源配额</a>
     </section>
     <?php if ($products === []): ?>
     <div class="shop-empty">
@@ -56,7 +56,7 @@ return static function (array $data): void {
             </div>
             <form method="post" action="../pay/create_order.php" class="shop-buy-form">
                 <input type="hidden" name="product_id" value="<?= intval($product['id'] ?? 0) ?>">
-                <input type="hidden" name="csrf_token" value="<?= View::e(Security::csrfToken()) ?>">
+                <input type="hidden" name="csrf_token" value="<?= View::e(($data['csrfToken'] ?? '')) ?>">
                 <label>支付方式</label>
                 <div class="shop-payment-options">
                     <?php if ($walletEnabled): ?>

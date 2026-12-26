@@ -2,60 +2,45 @@
 
 declare(strict_types=1);
 
-/* 用户中心内容面板服务：分享概览、回收站操作、配额商城视图与人工支付验证码准备。 */
+namespace KnotholeDisk\User;
 
-namespace RainbowDrive\User;
-
-use RainbowDrive\Billing\CardType;
-use RainbowDrive\Billing\OrderStatus;
-use RainbowDrive\Billing\PaymentType;
-use RainbowDrive\Billing\ShopFormatter;
-use RainbowDrive\Billing\ShopHelper;
-use RainbowDrive\Core\App;
-use RainbowDrive\Core\AuditLogger;
-use RainbowDrive\Core\SessionStoreInterface;
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\BlobStorageService;
-use RainbowDrive\File\FileSharePolicy;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\Support\Http;
-use RainbowDrive\Support\Security;
-use RainbowDrive\User\Input\RecycleActionInput;
+use KnotholeDisk\Billing\CardType;
+use KnotholeDisk\Billing\OrderStatus;
+use KnotholeDisk\Billing\PaymentType;
+use KnotholeDisk\Billing\ShopFormatter;
+use KnotholeDisk\Billing\ShopHelper;
+use KnotholeDisk\Core\SessionStoreInterface;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileSharePolicy;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\User\Input\RecycleActionInput;
 
 final class UserContentService
 {
     private UserPanelRepository $repo;
     private QuotaService $quota;
     private QuotaAlertService $alerts;
-    private AuditLogger $audit;
-    private BlobStorageService $blobs;
     private ShopHelper $shop;
     private WalletService $wallet;
     private SessionStoreInterface $session;
 
-    /**
-     * @param array<string, mixed> $conf
-     */
     public function __construct(
-        ConnectionInterface $db,
+        private ConnectionInterface $db,
         private array $conf,
-        StorageInterface $stor,
-        string $clientIp,
-        ?SessionStoreInterface $session = null
+        private StorageInterface $stor,
+        private string $clientIp,
+        SessionStoreInterface $session
     ) {
         $this->repo = new UserPanelRepository($db);
         $this->quota = new QuotaService($db, $conf);
         $this->alerts = new QuotaAlertService($db, $conf);
-        $this->audit = new AuditLogger($db, $clientIp);
-        $this->blobs = new BlobStorageService($db, $stor);
         $this->shop = new ShopHelper($db, $conf);
         $this->wallet = new WalletService($db);
-        $this->session = $session ?? App::session();
+        $this->session = $session;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function sharesData(int $uid): array
     {
         $files = [];
@@ -100,48 +85,38 @@ final class UserContentService
 
     public function handleRecyclePost(int $uid, RecycleActionInput $input): string
     {
-        if (!Http::checkRefererHost()) {
-            return '请求来源无效，请刷新页面后重试。';
-        }
-        if (!Security::csrfVerify($input->csrfToken)) {
-            return '请求已过期，请刷新后重试。';
-        }
         $id = $input->id;
         $file = $this->repo->recycleFile($id, $uid);
         if ($file === null) {
             return '文件不存在或已被处理。';
         }
         $action = $input->action;
-        $fileSize = $file->size;
-        $fileHash = $file->hash;
+        $lifecycle = new FileLifecycleService($this->db, $this->stor, $this->conf, $this->clientIp);
         if ($action === 'restore') {
             $user = $this->repo->userRow($uid);
             $userArray = $user !== null ? $user->toArray() : null;
-            $quota = $this->quota->evaluateQuota($userArray, false, QuotaResource::STORAGE, $fileSize);
+            $quota = $this->quota->evaluateQuota($userArray, false, QuotaResource::STORAGE, $file->size);
             if (!$quota->isAllowed()) {
                 return '空间不足，无法恢复该文件。';
             }
-            if ($this->repo->restoreRecycleFile($id, $uid)) {
-                $this->repo->incrementStorageUsed($uid, $fileSize);
+            $targetFolderId = $file->folderId;
+            if ($targetFolderId > 0 && (new FolderRepository($this->db))->findById($targetFolderId, $uid) === null) {
+                $targetFolderId = 0;
+            }
+            if ($lifecycle->restore($file, $targetFolderId, $uid, 'user')) {
                 $this->alerts->checkAndSendQuotaAlert($uid, QuotaResource::STORAGE);
-                $this->audit->logEvent('file', $id, 'file.restored', ['hash' => $fileHash, 'size' => $fileSize], 'user', $uid);
                 return '文件已恢复。';
             }
             return '';
         }
         if ($action === 'purge') {
-            if ($this->repo->purgeRecycleFile($id, $uid)) {
-                $this->blobs->deleteIfUnreferenced($fileHash);
-                $this->audit->logEvent('file', $id, 'file.purged', ['hash' => $fileHash, 'size' => $fileSize], 'user', $uid);
+            if ($lifecycle->purge($file, $uid, 'user')) {
                 return '文件已彻底删除。';
             }
         }
         return '';
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function shopData(int $uid): array
     {
         $products = [];
@@ -174,9 +149,6 @@ final class UserContentService
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     public function delayPaymentData(int $uid, string $orderNo): array
     {
         $order = $this->repo->orderByNoForUser($orderNo, $uid);

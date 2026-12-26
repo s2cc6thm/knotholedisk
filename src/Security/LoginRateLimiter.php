@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Security;
+namespace KnotholeDisk\Security;
 
 final class LoginRateLimiter
 {
@@ -27,7 +27,7 @@ final class LoginRateLimiter
         $windowSeconds = max(60, $windowSeconds);
         $directory = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
             . DIRECTORY_SEPARATOR
-            . 'rainbow_login_limits_'
+            . 'kd_login_limits_'
             . substr(hash('sha256', __DIR__), 0, 16);
         if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
             return false;

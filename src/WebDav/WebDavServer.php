@@ -2,26 +2,24 @@
 
 declare(strict_types=1);
 
-/* WebDAV 协议入口：负责 OPTIONS/鉴权/方法分发与统一 DAV 响应头，具体方法由 Handler 执行。 */
+namespace KnotholeDisk\WebDav;
 
-namespace RainbowDrive\WebDav;
-
-use RainbowDrive\Database\ConnectionInterface;
-use RainbowDrive\File\BlobStorageService;
-use RainbowDrive\File\FileLifecycleService;
-use RainbowDrive\File\FileRepository;
-use RainbowDrive\File\FileWriteRepository;
-use RainbowDrive\File\FolderRepository;
-use RainbowDrive\Http\Response;
-use RainbowDrive\Storage\StorageInterface;
-use RainbowDrive\User\QuotaAlertService;
-use RainbowDrive\User\QuotaService;
-use RainbowDrive\WebDav\Handler\DeleteHandler;
-use RainbowDrive\WebDav\Handler\GetHandler;
-use RainbowDrive\WebDav\Handler\MkcolHandler;
-use RainbowDrive\WebDav\Handler\MoveCopyHandler;
-use RainbowDrive\WebDav\Handler\PropfindHandler;
-use RainbowDrive\WebDav\Handler\PutHandler;
+use KnotholeDisk\Database\ConnectionInterface;
+use KnotholeDisk\File\BlobStorageService;
+use KnotholeDisk\File\FileLifecycleService;
+use KnotholeDisk\File\FileRepository;
+use KnotholeDisk\File\FileWriteRepository;
+use KnotholeDisk\File\FolderRepository;
+use KnotholeDisk\Http\Response;
+use KnotholeDisk\Storage\StorageInterface;
+use KnotholeDisk\User\QuotaAlertService;
+use KnotholeDisk\User\QuotaService;
+use KnotholeDisk\WebDav\Handler\DeleteHandler;
+use KnotholeDisk\WebDav\Handler\GetHandler;
+use KnotholeDisk\WebDav\Handler\MkcolHandler;
+use KnotholeDisk\WebDav\Handler\MoveCopyHandler;
+use KnotholeDisk\WebDav\Handler\PropfindHandler;
+use KnotholeDisk\WebDav\Handler\PutHandler;
 
 final class WebDavServer
 {
@@ -58,9 +56,6 @@ final class WebDavServer
         $this->moveCopy = new MoveCopyHandler($this->resolver, $folders, $writes, $lifecycle, $quota, $alerts, $clientIp);
     }
 
-    /**
-     * @param array<string, mixed>|null $server
-     */
     public function handle(?array $server = null): Response
     {
         $server = $server ?? [];
@@ -75,9 +70,6 @@ final class WebDavServer
             ->withHeader('Allow', 'OPTIONS, PROPFIND, GET, HEAD, PUT, MKCOL, DELETE, MOVE, COPY');
     }
 
-    /**
-     * @param array<string, mixed> $server
-     */
     private function dispatch(array $server): Response
     {
         $method = strtoupper((string) ($server['REQUEST_METHOD'] ?? 'GET'));

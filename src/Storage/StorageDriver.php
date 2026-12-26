@@ -2,13 +2,11 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Storage;
+namespace KnotholeDisk\Storage;
 
 enum StorageDriver: string
 {
     case LOCAL = 'local';
-    case SAE = 'sae';
-    case ACE = 'ace';
     case OSS = 'oss';
     case QCLOUD = 'qcloud';
     case OBS = 'obs';

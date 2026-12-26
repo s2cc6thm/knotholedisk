@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RainbowDrive\Api;
+namespace KnotholeDisk\Api;
 
-use RainbowDrive\Core\ApiCode;
-use RainbowDrive\File\FileLimits;
+use KnotholeDisk\Core\ApiCode;
+use KnotholeDisk\File\FileLimits;
 
 final class DriveNameValidator
 {

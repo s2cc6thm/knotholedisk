@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use RainbowDrive\Support\Security;
-use RainbowDrive\Support\View;
+use KnotholeDisk\Support\Security;
+use KnotholeDisk\Support\View;
 
 return static function (array $data): void {
     $order = is_array($data['order'] ?? null) ? $data['order'] : [];
@@ -38,7 +38,7 @@ return static function (array $data): void {
         <?php if ($canSubmit): ?>
         <form class="delay-confirm-form" method="post" action="../pay/delay_submit.php">
             <input type="hidden" name="order" value="<?= View::e($order['order_no'] ?? '') ?>">
-            <input type="hidden" name="csrf_token" value="<?= View::e(Security::csrfToken()) ?>">
+            <input type="hidden" name="csrf_token" value="<?= View::e(($data['csrfToken'] ?? '')) ?>">
             <label for="captcha">第 2 步：完成验证码 <b><?= $left ?> + <?= $right ?> = ?</b></label>
             <input id="captcha" name="captcha" inputmode="numeric" autocomplete="off" required placeholder="请输入计算结果">
             <p>确认已付款且备注用户名后，再提交审核。每个账户同一时间仅允许一笔待审核人工订单。</p>
